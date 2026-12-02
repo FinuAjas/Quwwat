@@ -1,0 +1,8 @@
+<!doctype html><script>addEventListener('error',e=>fetch('/log',{method:'POST',body:'PAGE ERROR '+e.message+' '+(e.filename||'').split('/').pop()+':'+e.lineno+':'+e.colno}).then(()=>fetch('/done',{method:'POST',body:'error'})),true)</script><script type=module>
+import { log, done, initGPU, camera, makeSky, develop, texToAcc, sunIrr } from './lib/rt.js';
+const V=JSON.parse(decodeURIComponent(new URLSearchParams(location.search).get('v')));
+try{ const dev=await initGPU(), Z=JSON.parse(new URLSearchParams(location.search).get('z')||'null'), W=Z?Z[2]:560,H=Z?Z[3]:315,c=new OffscreenCanvas(W*3,H*Math.ceil(V.length/3)),g=c.getContext('2d'); const cam=camera({pos:[-24.5,6.6,55.5],yaw:33.4,hfov:50.5,horizon:.655},Z?3840:W,Z?2160:H); if(Z){cam.cx-=Z[0];cam.cy-=Z[1];}
+ for(let i=0;i<V.length;i++){ const v={el:25,az:31,turb:2,cover:.33,cir:.3,cira:.5,seed:[.13,.57,.31,.72],...V[i]}; const el=v.el*Math.PI/180,az=v.az*Math.PI/180,sun=[Math.cos(el)*Math.sin(az),Math.sin(el),Math.cos(el)*Math.cos(az)]; const s=await makeSky(dev,{sun,E:10,turb:v.turb,cover:v.cover,seed:v.seed,cirrus:[v.cir,v.cira,0,0],erode:v.er,dens:v.dn,steps:v.st,ramp:v.rp,fine:v.fi,envW:64,bgSpp:2},cam,W,H); g.putImageData(await develop(dev,await texToAcc(dev,s.bg),W,H,{exp:1.35,bloom:.02,vig:.1,grain:0,sat:1.28,contrast:1.28,wb:[.95,1,1.1]}),(i%3)*W,Math.floor(i/3)*H); g.fillStyle='#fff'; g.font='16px sans-serif'; g.fillText(String(i),(i%3)*W+8,Math.floor(i/3)*H+20); s.bg.destroy(); s.env.destroy(); }
+ const b=await c.convertToBlob({type:'image/jpeg',quality:.9}); await fetch('/save?name='+(new URLSearchParams(location.search).get('n')||'skies')+'.jpg',{method:'POST',body:b});
+}catch(e){await log('ERR '+e.message+' '+(e.stack||'').slice(0,400))} done();
+</script>
