@@ -32,6 +32,8 @@ main .btn--ghost:hover { background: var(--text); color: var(--paper); }
 main .section:not(.section--dark) .btn--sand { background: var(--text); color: var(--paper); }
 main .section:not(.section--dark) .btn--sand:hover { background: #333a31; }
 .nav .nav__cta { padding: 11px 20px; }
+@media (max-width: 760px) { .nav .nav__cta { padding: 9px 14px; font-size: 11px; letter-spacing: .12em; } }
+@media (max-width: 420px) { .nav .nav__cta { padding: 8px 10px; font-size: 10.5px; letter-spacing: .08em; } }
 
 /* ---------- header: transparent over the image, solid forest once the page scrolls ---------- */
 .nav--page { position: fixed; transition: background .3s, padding .3s, box-shadow .3s; }
@@ -72,6 +74,12 @@ main .section:not(.section--dark) .btn--sand:hover { background: #333a31; }
 .split__media { margin: 0; }
 .split__media img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 2px; background: var(--paper-2); }
 .split__media figcaption { margin-top: 12px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-soft); }
+
+/* brand card: the Quwwat Group logo on the About page */
+.brand-card { margin: 0; aspect-ratio: 4 / 3; display: grid; place-items: center; align-content: center; gap: 28px; padding: clamp(32px, 6vw, 72px);
+  background: var(--paper-2); border: 1px solid var(--rule); border-radius: 2px; }
+.brand-card img { display: block; width: min(78%, 340px); height: auto; }
+.brand-card figcaption { text-align: center; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-soft); }
 
 /* numbered points: hairline above each, no boxes */
 .points { counter-reset: pt; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(32px, 4vw, 56px) clamp(24px, 4vw, 48px); }
