@@ -13,6 +13,7 @@ and accepts two uploads from the project's own tools:
 """
 import argparse
 import gzip
+import hashlib
 import http.server
 import re
 import socketserver
@@ -20,7 +21,13 @@ import sys
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+try:  # pip install brotli — optional; without it everything is served gzipped as before
+    import brotli
+except ImportError:
+    brotli = None
+
 ROOT = Path(__file__).resolve().parent
+BR_CACHE = ROOT / ".cache" / "br"  # brotli copies of served files, rebuilt when a file changes (git-ignored)
 sys.path.insert(0, str(ROOT / "tools"))
 from glb_quantize import quantize as quantize_glb  # noqa: E402
 
@@ -57,31 +64,51 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
-    # gzip text/binary assets like a production CDN would (the .glb shrinks ~2.5x).
+    # Compress text/binary assets like a production host should: brotli (max quality, cached on disk, about a third
+    # smaller than gzip for the .glb models) when the browser accepts it, gzip otherwise.
     GZIP_EXT = {".glb", ".js", ".mjs", ".css", ".html", ".svg", ".json", ".gltf"}
     _gz_cache = {}
 
-    def do_GET(self):
-        path = Path(self.translate_path(self.path))
-        if path.is_dir():
-            path = path / "index.html"
-        if (path.suffix in self.GZIP_EXT and path.is_file()
-                and "gzip" in self.headers.get("Accept-Encoding", "")):
-            stat = path.stat()
+    def _compressed(self, path, stat):
+        accept = self.headers.get("Accept-Encoding", "")
+        if brotli and "br" in accept:
+            tag = hashlib.sha1(f"{path}|{stat.st_mtime_ns}|{stat.st_size}".encode()).hexdigest()[:16]
+            cached = BR_CACHE / f"{path.name}.{tag}.br"
+            if not cached.is_file():
+                BR_CACHE.mkdir(parents=True, exist_ok=True)
+                for old in BR_CACHE.glob(f"{path.name}.*.br"):
+                    old.unlink(missing_ok=True)
+                tmp = cached.with_suffix(".tmp")
+                tmp.write_bytes(brotli.compress(path.read_bytes(), quality=11))
+                tmp.replace(cached)
+            return "br", cached.read_bytes()
+        if "gzip" in accept:
             key = (str(path), stat.st_mtime_ns)
             body = self._gz_cache.get(key)
             if body is None:
                 body = gzip.compress(path.read_bytes(), compresslevel=6)
                 self._gz_cache.clear() if len(self._gz_cache) > 64 else None
                 self._gz_cache[key] = body
-            self.send_response(200)
-            self.send_header("Content-Type", self.guess_type(str(path)))
-            self.send_header("Content-Encoding", "gzip")
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("X-Uncompressed-Length", str(stat.st_size))
-            self.end_headers()
-            self.wfile.write(body)
-            return
+            return "gzip", body
+        return None, None
+
+    def do_GET(self):
+        path = Path(self.translate_path(self.path))
+        if path.is_dir():
+            path = path / "index.html"
+        if path.suffix in self.GZIP_EXT and path.is_file():
+            stat = path.stat()
+            encoding, body = self._compressed(path, stat)
+            if body is not None:
+                self.send_response(200)
+                self.send_header("Content-Type", self.guess_type(str(path)))
+                self.send_header("Content-Encoding", encoding)
+                self.send_header("Vary", "Accept-Encoding")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("X-Uncompressed-Length", str(stat.st_size))
+                self.end_headers()
+                self.wfile.write(body)
+                return
         super().do_GET()
 
     def do_POST(self):

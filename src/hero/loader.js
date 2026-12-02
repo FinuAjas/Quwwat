@@ -1,18 +1,51 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { CONFIG, TIER } from './config.js';
 import { createWater } from './water.js';
 import { takePrefetched } from './prefetch.js';
 
-/** GLTFLoader that understands Draco, Meshopt and KTX2/Basis textures (decoders are fetched only if a file needs them). */
+/** The `extensionsUsed` list of a .glb (or .gltf JSON) file, read from its bytes without parsing the model. */
+function extensionsUsed(buffer) {
+  try {
+    const head = new DataView(buffer, 0, Math.min(buffer.byteLength, 20));
+    const isGlb = head.byteLength >= 20 && head.getUint32(0, true) === 0x46546c67; // "glTF"
+    const json = isGlb ? new Uint8Array(buffer, 20, head.getUint32(12, true)) : new Uint8Array(buffer);
+    return JSON.parse(new TextDecoder().decode(json)).extensionsUsed ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * GLTFLoader that understands Draco, Meshopt and KTX2/Basis. The decoders are separate modules (7 more files
+ * from the CDN), so they are imported only when a file lists their extension; the current models use none of them.
+ * `load(url, onProgress, buffer?)` downloads (or takes the given bytes), attaches what the file needs, then parses.
+ */
 export function createGLTFLoader(renderer) {
-  const draco = new DRACOLoader().setDecoderPath(CONFIG.dracoPath);
-  const ktx2 = new KTX2Loader().setTranscoderPath(CONFIG.basisPath).detectSupport(renderer);
-  const loader = new GLTFLoader().setDRACOLoader(draco).setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
-  return { loader, dispose: () => { draco.dispose(); ktx2.dispose(); } };
+  const loader = new GLTFLoader();
+  const file = new THREE.FileLoader().setResponseType('arraybuffer');
+  const disposers = [];
+  let draco, ktx2, meshopt;
+  async function attach(ext) {
+    if (ext.includes('KHR_draco_mesh_compression')) draco ??= import('three/addons/loaders/DRACOLoader.js').then(({ DRACOLoader }) => {
+      const d = new DRACOLoader().setDecoderPath(CONFIG.dracoPath);
+      loader.setDRACOLoader(d); disposers.push(() => d.dispose());
+    });
+    if (ext.includes('KHR_texture_basisu')) ktx2 ??= import('three/addons/loaders/KTX2Loader.js').then(({ KTX2Loader }) => {
+      const k = new KTX2Loader().setTranscoderPath(CONFIG.basisPath).detectSupport(renderer);
+      loader.setKTX2Loader(k); disposers.push(() => k.dispose());
+    });
+    if (ext.some((e) => e === 'EXT_meshopt_compression' || e === 'KHR_meshopt_compression')) meshopt ??= import('three/addons/libs/meshopt_decoder.module.js')
+      .then(({ MeshoptDecoder }) => { loader.setMeshoptDecoder(MeshoptDecoder); });
+    await Promise.all([draco, ktx2, meshopt]);
+  }
+  async function load(url, onProgress = () => {}, buffer = null) {
+    // With gzip/brotli the reported total may be the compressed size (or 0), so clamp.
+    buffer ??= await file.loadAsync(url, (e) => { if (e.total) onProgress(Math.min(0.99, e.loaded / e.total)); });
+    await attach(extensionsUsed(buffer));
+    return loader.parseAsync(buffer, url.slice(0, url.lastIndexOf('/') + 1));
+  }
+  return { loader, load, dispose: () => disposers.splice(0).forEach((d) => d()) };
 }
 
 /**
@@ -22,7 +55,7 @@ export function createGLTFLoader(renderer) {
  * animated water, baked lightmaps, frozen matrices and fewer trees on low-tier devices.
  */
 export async function loadSite(renderer, onProgress = () => {}) {
-  const { loader, dispose } = createGLTFLoader(renderer);
+  const gltfLoader = createGLTFLoader(renderer), dispose = gltfLoader.dispose;
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const texLoader = new THREE.TextureLoader();
   const clickable = [];
@@ -76,13 +109,12 @@ export async function loadSite(renderer, onProgress = () => {}) {
     if (early) {
       early.onProgress(progress);
       try {
-        return await loader.parseAsync(await early.buffer, url.slice(0, url.lastIndexOf('/') + 1));
+        return await gltfLoader.load(url, progress, await early.buffer);
       } catch (err) {
         console.warn(`Prefetched model could not be used, loading it again: ${url}`, err);
       }
     }
-    // With gzip/brotli the reported total may be the compressed size (or 0), so clamp.
-    return loader.loadAsync(url, (e) => { if (e.total) progress(Math.min(0.99, e.loaded / e.total)); });
+    return gltfLoader.load(url, progress);
   }
 
   // Start every download now: the extras arrive while the core is being prepared, not after it.

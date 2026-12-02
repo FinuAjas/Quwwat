@@ -21,19 +21,28 @@ function frame() {
   top.classList.toggle('is-shown', y > 900);
   if (bannerImg && !calm && y < innerHeight) bannerImg.style.transform = `translate3d(0, ${(y * 0.2).toFixed(1)}px, 0) scale(1.06)`;
 }
-addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(frame); } }, { passive: true });
-frame();
+addEventListener('scroll', () => {
+  reveal(); // not in the frame: it must also run when animation frames are paused (background tab)
+  if (!ticking) { ticking = true; requestAnimationFrame(frame); }
+}, { passive: true });
 
 // ---------- reveal on scroll ----------
-const items = [...document.querySelectorAll('.reveal')];
-if ('IntersectionObserver' in window && !calm) {
-  const io = new IntersectionObserver((entries) => entries.forEach((e) => {
-    if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); }
-  }), { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
-  items.forEach((el, i) => { el.style.setProperty('--d', `${(i % 3) * 0.08}s`); io.observe(el); });
-} else {
-  items.forEach((el) => el.classList.add('is-in'));
+// By position, checked on load, scroll and resize: anything above the bottom of the screen is shown, including
+// sections skipped by a jump (#location link, Home / End, dragging the scrollbar), which an observer can miss.
+let pendingReveal = [...document.querySelectorAll('.reveal')];
+pendingReveal.forEach((el, i) => el.style.setProperty('--d', `${(i % 3) * 0.08}s`));
+function reveal() {
+  if (!pendingReveal.length) return;
+  const edge = innerHeight * 0.94;
+  pendingReveal = pendingReveal.filter((el) => {
+    if (!calm && el.getBoundingClientRect().top > edge) return true;
+    el.classList.add('is-in');
+    return false;
+  });
 }
+addEventListener('resize', reveal, { passive: true });
+frame(); // header state and back-to-top
+reveal();
 
 // ---------- enquiry form ----------
 // There is no server behind this site yet: the form opens the visitor's mail app with the enquiry filled in.
@@ -43,7 +52,8 @@ const ENQUIRY_EMAIL = 'enquiries@mountaincourtyard.example';
 const form = document.getElementById('enquiry');
 if (form) {
   const status = document.getElementById('form-status');
-  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date(), pad = (n) => String(n).padStart(2, '0');
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`; // local date, not UTC
   form.elements.date.min = today;
   const rules = {
     name: (v) => (v.trim().length >= 2 ? '' : 'Please enter your name.'),

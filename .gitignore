@@ -4,3 +4,6 @@ tools/plan3/*/*.png
 
 # Python bytecode (serve.py imports tools/glb_quantize.py)
 __pycache__/
+
+# brotli copies made by serve.py
+.cache/
