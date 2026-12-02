@@ -60,7 +60,7 @@ export function createPopups({ scene, camera, stage, hero, hotspots, onResize })
         <p class="card__text">${esc(c.text ?? '')}</p>
         ${c.tags?.length ? `<ul class="card__tags">${c.tags.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
         <div class="card__actions">
-          <a class="btn btn--sand btn--sm" href="#contact">Enquire <span aria-hidden="true">→</span></a>
+          <a class="btn btn--sand btn--sm" href="contact.html#enquire">Enquire <span aria-hidden="true">→</span></a>
         </div>
       </div>
       <button class="card__close" type="button" aria-label="Close">×</button>`;

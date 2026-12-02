@@ -10,7 +10,7 @@ const ZONES = {
 const BUDGET = { tris: 1.5e6, calls: 150, materials: 40, terrainTris: 150e3, sizeMB: 10, tex: 2048, terrainTex: 4096 };
 
 const renderer = new THREE.WebGLRenderer();
-const { loader } = createGLTFLoader(renderer);
+const gltf = createGLTFLoader(renderer);
 const report = document.getElementById('report'), summary = document.getElementById('summary');
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const fmt = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)} M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)} k` : String(Math.round(n)));
@@ -131,7 +131,7 @@ async function check(urls, label, size) {
       for (const url of urls) size += Number((await fetch(url, { method: 'HEAD' })).headers.get('X-Uncompressed-Length') ?? 0) || (await (await fetch(url)).arrayBuffer()).byteLength;
     }
     const scenes = [];
-    for (const url of urls) scenes.push((await loader.loadAsync(url)).scene);
+    for (const url of urls) scenes.push((await gltf.load(url)).scene);
     const whole = scenes.length === 1 ? scenes[0] : new THREE.Group().add(...scenes);
     render(validate(whole, size), label);
   } catch (err) {

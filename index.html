@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Mountain Courtyard — Quwwat Group</title>
-  <meta name="description" content="Mountain Courtyard is a destination wedding centre by Quwwat Group: a convention hall, pool, amphitheatre and gardens in a forested valley." />
+  <title>Mountain Courtyard — Destination Wedding Centre, Nellamkandi</title>
+  <meta name="description" content="Mountain Courtyard is a destination wedding centre at Nellamkandi: a convention centre, lawns, pool and amphitheatre in a forested valley. A Quwwat Group project." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <!-- Fonts load without holding up the first paint (text shows in the fallback face, then swaps) -->
@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="./src/styles/hero.css" />
   <link rel="stylesheet" href="./src/styles/pages.css" />
   <link rel="modulepreload" href="./src/hero/main.js" />
+  <script>document.documentElement.classList.add('js')</script>
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -27,24 +28,18 @@
     <div class="hero__vignette" aria-hidden="true"></div>
 
     <header class="nav">
-      <a class="nav__brand" href="index.html" aria-label="Quwwat Group — Mountain Courtyard">
+      <a class="nav__brand" href="index.html" aria-label="Quwwat Group — Mountain Courtyard, home">
         <img src="./public/assets/logos/quwwat_group_logo_white.webp" width="136" height="32" alt="Quwwat Group" class="nav__logo nav__logo--group" />
         <span class="nav__divider" aria-hidden="true"></span>
         <img src="./public/assets/logos/mountain_courtyard_logo_white.webp" width="135" height="64" alt="Mountain Courtyard" class="nav__logo nav__logo--project" />
       </a>
       <nav class="nav__links" id="nav-links" aria-label="Primary">
-        <div class="nav__dropdown">
-          <button class="nav__trigger" type="button" aria-expanded="false" aria-haspopup="true" aria-controls="nav-projects">Projects <span class="nav__caret" aria-hidden="true">▾</span></button>
-          <ul class="nav__menu" id="nav-projects">
-            <li><a href="index.html">Mountain Courtyard</a></li>
-            <li><a href="">Goodhope Luxury Flates</a></li>
-          </ul>
-        </div>
-        <a href="investment.html">Investment Management</a>
+        <a href="index.html#venue">The Venue</a>
         <a href="about.html">About Us</a>
+        <a href="contact.html#location">Location</a>
         <a href="contact.html">Contact Us</a>
       </nav>
-      <a href="contact.html" class="btn btn--sand nav__cta">Enquire Now <span aria-hidden="true">→</span></a>
+      <a href="contact.html#enquire" class="btn btn--sand nav__cta">Enquire Now</a>
       <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="nav-links" aria-label="Open menu"><span></span><span></span><span></span></button>
     </header>
 
@@ -83,7 +78,7 @@
         <button class="shot" data-preset="amphitheater"><span>Amphitheatre</span></button>
         <button class="shot" data-preset="prayer-hall"><span>Prayer Hall</span></button>
         <button class="shot" data-preset="parking"><span>Visitor Parking</span></button>
-        <button class="shot" data-preset="gate-south"><span>Nellankandi Gate</span></button>
+        <button class="shot" data-preset="gate-south"><span>Nellamkandi Gate</span></button>
         <button class="shot" data-preset="gate-west"><span>West Pergola Gate</span></button>
       </div>
       <button class="shots__arrow" data-dir="1" aria-label="Next">›</button>
@@ -103,40 +98,70 @@
     </div>
   </section>
 
-  <main id="about-project">
+  <main id="venue">
   <section class="section"><div class="wrap">
     <div class="split">
-      <div>
-        <p class="eyebrow">About the project</p>
+      <div class="reveal">
+        <p class="eyebrow">The venue</p>
         <h2>A destination wedding centre in the hills</h2>
-        <p>Mountain Courtyard is a destination wedding centre by Quwwat Group, set in a forested valley above Nellankandi. The ceremony, the celebration and the guests' stay come together in one landscaped setting.</p>
-        <p>A convention centre anchors the site for the main event. Around it sit lawns, an infinity-edge pool, an open-air amphitheatre and a children's play area, with a quiet prayer hall on the upper slope. Roads follow the land, buildings sit among the trees, and two gateways with landscaped parking keep arrival simple.</p>
-        <ul class="ticks">
-          <li>Convention centre for weddings, banquets and celebrations</li>
-          <li>Pool, amphitheatre and play area for guests of every age</li>
-          <li>Prayer hall, lawns and garden paths within a short walk</li>
-        </ul>
+        <p>Mountain Courtyard brings the ceremony, the celebration and your guests together in one landscaped setting, in a forested valley above Nellamkandi.</p>
+        <p>A convention centre anchors the day. Around it are lawns, an infinity-edge pool, an open-air amphitheatre and gardens, all a short walk apart.</p>
       </div>
-      <figure class="split__media"><img src="./public/assets/images/site-render.webp" alt="Rendered layout of the Mountain Courtyard site" loading="lazy" decoding="async" /><figcaption>The Mountain Courtyard site plan</figcaption></figure>
+      <figure class="split__media reveal"><img src="./public/assets/images/site-render-900.webp" srcset="./public/assets/images/site-render-900.webp 900w, ./public/assets/images/site-render.webp 1600w" sizes="(max-width: 1000px) calc(100vw - 32px), 560px" width="1600" height="1203" alt="Rendered layout of the Mountain Courtyard site" loading="lazy" decoding="async" /><figcaption>The site plan</figcaption></figure>
     </div>
   </div></section>
-  <section class="section section--alt"><div class="wrap"><div class="cta">
-    <h2>Plan your celebration</h2>
-    <p>Get in touch to arrange a visit or ask about hosting your wedding at Mountain Courtyard.</p>
-    <a class="btn btn--sand" href="contact.html">Enquire now <span aria-hidden="true">→</span></a>
-    <a class="btn btn--ghost" href="about.html">About Quwwat Group</a>
+  <section class="section section--alt"><div class="wrap">
+    <div class="section__head reveal">
+      <p class="eyebrow">Spaces</p>
+      <h2>Every part of the day, on one site</h2>
+    </div>
+    <ol class="points">
+      <li class="reveal"><h3>Convention Centre</h3><p>The main hall for weddings, receptions and banquets.</p></li>
+      <li class="reveal"><h3>Lawns &amp; gardens</h3><p>Open lawns for ceremonies, photographs and evening gatherings.</p></li>
+      <li class="reveal"><h3>Infinity pool</h3><p>A pool with a fountain and pergola walk above the valley.</p></li>
+      <li class="reveal"><h3>Amphitheatre</h3><p>Tiered seating in the slope, facing an open-air stage.</p></li>
+      <li class="reveal"><h3>Prayer hall</h3><p>A quiet hall on the upper slope, reached by a garden path.</p></li>
+      <li class="reveal"><h3>Play area</h3><p>A safe space for the youngest guests, beside the gardens.</p></li>
+    </ol>
+  </div></section>
+  <section class="section" id="location"><div class="wrap">
+    <div class="location">
+      <div class="location__text reveal">
+        <p class="eyebrow">Location</p>
+        <h2>Find us at Nellamkandi</h2>
+        <p>Mountain Courtyard sits in a forested valley above Nellamkandi. The main gate opens from the Nellamkandi road, and a tree-lined approach winds up to landscaped parking beside the convention centre.</p>
+        <dl class="facts">
+          <div><dt>Address</dt><dd>Mountain Courtyard, Nellamkandi<br />Full address to be confirmed</dd></div>
+          <div><dt>Arrival</dt><dd>Main gate from Nellamkandi, with a second pergola gate to the west</dd></div>
+          <div><dt>Parking</dt><dd>On site, around the courtyard and along the access road</dd></div>
+        </dl>
+        <a class="btn btn--ghost" href="https://www.google.com/maps/search/?api=1&amp;query=Nellamkandi" target="_blank" rel="noopener">Get directions <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="map reveal">
+        <iframe title="Map of Nellamkandi, the location of Mountain Courtyard" src="https://maps.google.com/maps?q=Nellamkandi&amp;z=14&amp;output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+      </div>
+    </div>
+  </div></section>
+  <section class="section section--dark"><div class="wrap"><div class="cta reveal">
+    <p class="eyebrow">Plan your celebration</p>
+    <h2>Celebrate at Mountain Courtyard</h2>
+    <p>Ask about dates, or arrange a visit to see the venue.</p>
+    <div class="cta__actions">
+      <a class="btn btn--sand" href="contact.html#enquire">Make an enquiry <span aria-hidden="true">→</span></a>
+      <a class="btn btn--line" href="about.html">About the venue</a>
+    </div>
   </div></div></section>
   </main>
   <footer class="footer">
     <div class="footer__top">
       <div class="footer__brand">
         <img src="./public/assets/logos/mountain_courtyard_logo_white.webp" width="135" height="64" alt="Mountain Courtyard" />
-        <p>A destination wedding centre by Quwwat Group.</p>
+        <p>A destination wedding centre in the hills of Nellamkandi.</p>
       </div>
       <div>
         <h4>Explore</h4>
         <ul>
-          <li><a href="investment.html">Investment Management</a></li>
+          <li><a href="index.html#venue">The Venue</a></li>
           <li><a href="about.html">About Us</a></li>
           <li><a href="contact.html">Contact Us</a></li>
         </ul>
@@ -144,12 +169,16 @@
       <div>
         <h4>Visit</h4>
         <ul>
-          <li>Nellankandi</li>
-          <li><a href="contact.html">Plan a visit</a></li>
+          <li>Nellamkandi</li>
+          <li><a href="contact.html#location">Location map</a></li>
+          <li><a href="contact.html#enquire">Make an enquiry</a></li>
         </ul>
       </div>
     </div>
-    <p class="footer__bottom">© 2026 Quwwat Group. All rights reserved.</p>
+    <div class="footer__bottom">
+      <p>© 2026 Mountain Courtyard. All rights reserved.</p>
+      <p class="footer__by">A project of <img src="./public/assets/logos/quwwat_group_logo_white.webp" width="136" height="32" alt="Quwwat Group" /></p>
+    </div>
   </footer>
 
   <script>
@@ -161,5 +190,6 @@
     }
   </script>
   <script type="module" src="./src/hero/main.js"></script>
+  <script type="module" src="./src/pages/site.js"></script>
 </body>
 </html>

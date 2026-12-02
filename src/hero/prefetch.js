@@ -25,6 +25,17 @@ const THREE_MODULES = [
   'examples/jsm/postprocessing/GTAOPass.js',
   'examples/jsm/postprocessing/UnrealBloomPass.js',
   'examples/jsm/renderers/CSS2DRenderer.js',
+  // imported by the modules above: listed too, so they do not wait for their importer to arrive
+  'examples/jsm/utils/BufferGeometryUtils.js',
+  'examples/jsm/postprocessing/Pass.js',
+  'examples/jsm/postprocessing/RenderPass.js',
+  'examples/jsm/postprocessing/ShaderPass.js',
+  'examples/jsm/postprocessing/MaskPass.js',
+  'examples/jsm/shaders/CopyShader.js',
+  'examples/jsm/shaders/GTAOShader.js',
+  'examples/jsm/shaders/PoissonDenoiseShader.js',
+  'examples/jsm/shaders/LuminosityHighPassShader.js',
+  'examples/jsm/math/SimplexNoise.js',
 ];
 
 const pending = new Map(); // absolute URL -> { buffer: Promise<ArrayBuffer>, progress }

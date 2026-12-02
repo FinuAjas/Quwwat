@@ -1,8 +1,61 @@
-# Index page test log
+# Site test log
 
 Manual + scripted browser test of `index.html`, run against `python serve.py` (http://localhost:5173) in the
 Claude desktop app's built-in browser (Chromium). Each run adds a section at the top; open items are carried
 forward until they are fixed.
+
+---
+
+## Run 2 — 2026-12-02
+
+**Build:** branch `p3-south-area`, on top of `494151c` (site made Mountain Courtyard only, minimal look) plus this run's fixes.
+**Pages:** `index.html`, `about.html`, `contact.html`. **Viewports:** 320, 375, 768, 1024, 1440 px wide.
+**Note:** the app's browser pane was off screen for this run, so it delivered scroll events and animation frames late;
+timings below are relative (before / after), not absolute.
+
+### Fixes made in this run
+
+| Fix | Files |
+|---|---|
+| "Enquire" button in every 3D info card linked to `#contact`, which no longer exists (did nothing). Now opens `contact.html#enquire`. | `src/hero/popups.js` |
+| Info-card button had grown to full size with the new button style; small size restored. | `src/styles/pages.css` |
+| Sections jumped past (a `#location` link, End key, dragging the scrollbar) could stay invisible: the reveal used an observer that can miss skipped elements. Reveal is now by position on load, scroll and resize. | `src/pages/site.js` |
+| Enquiry form at 1024 px: "Preferred date (optional)" wrapped and pushed its box 11 px lower than Occasion / Guests; the native date box was also 2 px taller. Row aligned, one-line fields fixed at 48 px. | `src/styles/pages.css` |
+| Earliest allowed event date used UTC, so in India between midnight and 05:30 it still allowed yesterday. Uses the local date now. | `src/pages/site.js` |
+| Two images without width / height (layout could jump while they load). | `index.html`, `about.html` |
+| Enquiry form had no heading for screen-reader navigation; hidden "Enquiry form" heading added. | `contact.html`, `src/styles/pages.css` |
+
+### Speed changes
+
+| Change | Effect | Files |
+|---|---|---|
+| Draco, KTX2 and Meshopt decoders are imported only when a model file lists their extension. The models use none of them. | 7 fewer CDN files (24 → 17) | `src/hero/loader.js`, `tools/validate-model.js` |
+| The post-processing helpers imported by the first three.js modules are preloaded with them instead of one level later. | three.js finished ~330 ms sooner in this run (477 → 145 ms after start) | `src/hero/prefetch.js` |
+| Dev server serves brotli (quality 11, cached in `.cache/br/`) when the browser accepts it, gzip otherwise. | models 1.88 MB → 1.27 MB; home page 2.16 MB → 1.59 MB | `serve.py`, `.gitignore` |
+| Site plan on the home page: 900 px version for normal screens (`srcset`), full 1600 px kept for large ones. | 117 KB → 43 KB | `index.html`, `public/assets/images/site-render-900.webp` |
+| About page aerial photo uses the phone poster on phones (already downloaded for the banner). | 172 KB less on phones | `about.html` |
+
+### Results
+
+| | Check | Result |
+|---|---|---|
+| ✅ | Every internal link, anchor, image, script and stylesheet on the 3 pages resolves | |
+| ✅ | No sideways scroll, no header overlap, nothing off screen at 320 / 375 / 768 / 1024 / 1440 px on all 3 pages | 15 of 15 |
+| ✅ | 3D model loads, 8 labels, presets, info card open / Escape, zoom, reset, labels toggle, 9 preset thumbnails | |
+| ✅ | Enquiry form: name, phone, email, occasion, past date, 0 / 2.5 guests all rejected with a message; valid values accepted; every field has a label | |
+| ✅ | Location map loads (Nellamkandi, near Koduvally) on home and contact pages | |
+| ✅ | Mobile menu opens, closes on outside click / Escape / link tap | |
+| ✅ | No console errors from the site's own code | |
+| ⚠️ | Browser message "Transition was aborted because of invalid state" on page changes | Raised by Chrome's page-change fade while the pane is off screen; not catchable from page code. Check in a visible Chrome / Edge window. |
+| ⚠️ | Submitting the form opens the visitor's mail app | not triggered here (it would open the mail app on this computer) |
+
+### Open items (carry forward)
+
+1. **Production hosting** — serve the `.glb`, `.js`, `.css`, `.html` and `.svg` files with brotli (precompressed if the host allows) and long cache headers for `public/` (the dev server sends `no-store`). Without brotli the 3D models are a third larger.
+2. **Placeholder contact details** — address, phone and `enquiries@mountaincourtyard.example` (the form sends to this address).
+3. **Model size** — the models are 1.27 MB with brotli; meshopt compression in the model build could roughly halve that again (the decoder now loads only when a file needs it).
+4. **Map pin** — the map searches "Nellamkandi"; set exact coordinates once the site pin is confirmed (`MAP_Q` in the location block).
+5. Run 1 items 3 and 4 (fullscreen in a normal browser window, real phones) still apply. Run 1 items 1 and 2 are gone with the old header.
 
 ---
 
@@ -53,11 +106,10 @@ Legend: ✅ pass · ❌ fail (open) · 🔧 failed, fixed in this run · ⚠️ 
 #### Navigation
 | | Check | Result |
 |---|---|---|
-| ✅ | Projects dropdown opens on click, closes on outside click and on Escape | |
+| ✅ | Mobile menu closes on outside click and on Escape | |
 | ✅ | Menu button hidden on desktop | |
 | ❌ | "Contact Us" and "Enquire Now" link to `#contact`, but the page has no element with `id="contact"` | **open** — clicking does nothing |
 | ❌ | "Goodhope Luxury Flates" has `href=""` (reloads this page); label reads "Flates" (likely "Flats") | **open** — needs the real URL and spelling |
-| ⚠️ | "Investment Management" and "About Us" link to `#` | placeholders, as authored |
 
 #### View tabs and gallery
 | | Check | Result |
@@ -93,7 +145,7 @@ Legend: ✅ pass · ❌ fail (open) · 🔧 failed, fixed in this run · ⚠️ 
 |---|---|---|
 | 🔧 | Menu button fully on screen at 375 px | was at 368–397 px of 376; now 322–360 |
 | ✅ | Same at 414 px (361–399 of 415) and 320 px (267–305 of 321, "Enquire Now" hidden) | |
-| ✅ | Menu opens, shows Projects + 3 links, Projects submenu opens, tapping a link closes the menu | |
+| ✅ | Menu opens, shows The Venue, About Us, Location, Contact Us; tapping a link closes the menu | |
 | ✅ | Hotspot card opens as a bottom sheet that fits the screen width | 12–364 of 376 px |
 | ✅ | Overlays (tabs, thumbnails, map controls, copy, nav) do not overlap | |
 
