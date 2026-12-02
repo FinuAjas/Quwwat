@@ -53,11 +53,10 @@ Legend: ✅ pass · ❌ fail (open) · 🔧 failed, fixed in this run · ⚠️ 
 #### Navigation
 | | Check | Result |
 |---|---|---|
-| ✅ | Projects dropdown opens on click, closes on outside click and on Escape | |
+| ✅ | Mobile menu closes on outside click and on Escape | |
 | ✅ | Menu button hidden on desktop | |
 | ❌ | "Contact Us" and "Enquire Now" link to `#contact`, but the page has no element with `id="contact"` | **open** — clicking does nothing |
 | ❌ | "Goodhope Luxury Flates" has `href=""` (reloads this page); label reads "Flates" (likely "Flats") | **open** — needs the real URL and spelling |
-| ⚠️ | "Investment Management" and "About Us" link to `#` | placeholders, as authored |
 
 #### View tabs and gallery
 | | Check | Result |
@@ -93,7 +92,7 @@ Legend: ✅ pass · ❌ fail (open) · 🔧 failed, fixed in this run · ⚠️ 
 |---|---|---|
 | 🔧 | Menu button fully on screen at 375 px | was at 368–397 px of 376; now 322–360 |
 | ✅ | Same at 414 px (361–399 of 415) and 320 px (267–305 of 321, "Enquire Now" hidden) | |
-| ✅ | Menu opens, shows Projects + 3 links, Projects submenu opens, tapping a link closes the menu | |
+| ✅ | Menu opens, shows The Venue, About Us, Location, Contact Us; tapping a link closes the menu | |
 | ✅ | Hotspot card opens as a bottom sheet that fits the screen width | 12–364 of 376 px |
 | ✅ | Overlays (tabs, thumbnails, map controls, copy, nav) do not overlap | |
 

@@ -34,8 +34,8 @@ export const HOTSPOT_CONTENT = {
     tags: ['Ring road', 'Landscaped bays'],
   },
   'gate-south': {
-    label: 'Nellankandi Gate', eyebrow: 'Entrance', priority: 2,
-    text: 'The main entrance from Nellankandi, with a security cabin and a tree-lined winding approach road up the hillside.',
+    label: 'Nellamkandi Gate', eyebrow: 'Entrance', priority: 2,
+    text: 'The main entrance from Nellamkandi, with a security cabin and a tree-lined winding approach road up the hillside.',
     tags: ['Security cabin', 'Hairpin approach'],
   },
   'gate-west': {

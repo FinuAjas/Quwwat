@@ -8,7 +8,7 @@ export function bindPage(hero, { onViewChange = () => {} } = {}) {
   const $ = (s) => hero.querySelector(s);
   const $$ = (s) => [...hero.querySelectorAll(s)];
 
-  bindNav(hero); // mobile menu + Projects dropdown
+  bindNav(hero); // mobile menu
 
   // ---------- gallery ----------
   const gallery = [{ src: './public/assets/images/site-render.webp', caption: 'Rendered site layout', alt: 'Rendered aerial layout of Mountain Courtyard' }];
