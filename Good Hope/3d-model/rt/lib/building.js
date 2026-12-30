@@ -65,8 +65,9 @@ export function letters(m, text, xc, yBase, hgt, z, dep = .06, mat = M.letters, 
   for (let x = 0; x <= w + 10; x++) for (let y = 40; y < 240; y++) { const v = on(x, y); if (v && !on(x, y - 1)) m.quad([X(x), Y(y), z + dep], [X(x + 1), Y(y), z + dep], [X(x + 1), Y(y), z], [X(x), Y(y), z], mat); if (v && !on(x, y + 1)) m.quad([X(x), Y(y + 1), z], [X(x + 1), Y(y + 1), z], [X(x + 1), Y(y + 1), z + dep], [X(x), Y(y + 1), z + dep], mat); }
 }
 export const DEP = 15, X = { b1: 3.24, f0: 3.754, f1: 5.744, s0: 6.55, s1: 12.34, c0: 12.02, c1: 16.39, g0: 12.62, g1: 15.83, r0: 16.27, r1: 22.135, k1: 25.58, k0: 23.16, k2: 25.08, e: 29.0 };
-export function building() {
-  const m = new Mesh(), W = M.white, CH = .014;
+export const MID = -7.95; // the complete building is two mirrored halves that meet here (floor plan: 15.9 m deep)
+export function building(o = {}) { // full: half of the complete building (see complete()); sign: false leaves the name off the tower
+  const m = new Mesh(), W = M.white, CH = .014, full = !!o.full, zk = full ? MID : -8.4;
   // ---- corner balcony bays: left (mirror=false) and right
   const corner = (mir) => {
     const x0 = mir ? X.k1 : 0, x1 = mir ? X.e : X.b1, D = 1.54, ox = mir ? X.e : 0, ix = mir ? X.k1 : X.b1, sg = mir ? -1 : 1, PR = .035;
@@ -82,7 +83,7 @@ export function building() {
       const wa = mir ? X.e - 2.74 : 1.45, da = mir ? X.e - 1.18 : .24;
       wall(m, { p: -D - .06, a0: x0 + (mir ? 0 : .05), a1: x1 - (mir ? .05 : 0), y0: y - .1, y1: y + 2.95, mat: M.greywall, holes: [{ a0: wa, a1: wa + 1.29, y0: y + 1.12, y1: y + 2.27 }, { a0: da, a1: da + .94, y0: y, y1: y + 2.18 }] });
       place(m, windowUnit(1.29, 1.15, { on: true }), wa, y + 1.12, -D - .06); place(m, windowUnit(.94, 2.18, { panes: 1, door: true }), da, y, -D - .06);
-      roomBox(m, mir ? X.k1 + .08 : .32, mir ? X.e - .32 : X.b1 - .08, y, y + 2.78, -D - .22, mir ? -5.8 : -3.48, { on: R() < .9 });
+      roomBox(m, mir ? X.k1 + .08 : .32, mir ? X.e - .32 : X.b1 - .08, y, y + 2.78, -D - .22, full ? -2.7 : mir ? -5.8 : -3.48, { on: R() < .9 });
       // inner side wall with a glazed door leaf
       wall(m, { ax: 'x', p: ix, dir: mir ? 1 : -1, a0: -D - .1, a1: 0, y0: y - .1, y1: y + 2.95, mat: M.greywall, holes: [{ a0: -1.18, a1: -.42, y0: y, y1: y + 2.15, rev: .12 }] }); const u = windowUnit(.76, 2.15, { panes: 1, door: true, set: .05, on: true, drape: .5 }); place(m, u, ix, y, mir ? -.42 : -1.18, mir ? 'right' : 'left');
     }
@@ -91,7 +92,7 @@ export function building() {
   };
   corner(false); corner(true);
   // side piers beside the balconies, full height
-  m.box(-.0, 0, -2.55, .3, TB(5), -1.54, W, CH); m.box(X.e - .3, 0, -2.55, X.e, TB(5), -1.54, W, CH);
+  if (!full) m.box(-.0, 0, -2.55, .3, TB(5), -1.54, W, CH); if (!full) m.box(X.e - .3, 0, -2.55, X.e, TB(5), -1.54, W, CH);
   // ---- bedroom bays with the projecting box frame
   const bay = (x0, x1, f0, f1, mat, p, top, mir) => {
     const holes = [], J = .165; const wx = mir ? f1 - J - 1.42 : f0 + .326; for (let n = 0; n < 5; n++) holes.push({ a0: wx, a1: wx + 1.24, y0: F(n) + 1.0, y1: F(n) + 2.13, rev: .14 });
@@ -134,15 +135,15 @@ export function building() {
   m.box(X.s0, TB(5) - .05, ZB - .16, 11.63, 16.83, ZB - .004, W, CH); // tall parapet, left half
   // ---- core tower
   const zc = -1.2, top = 19.77; const oc = M.ochre;
-  wall(m, { p: zc, a0: X.c0, a1: X.c1, y0: 3.4, y1: top, mat: oc, holes: [{ a0: X.g0, a1: X.g1, y0: 3.92, y1: 15.60, rev: .05 }] }); wall(m, { ax: 'x', p: X.c0, dir: -1, a0: -8.4, a1: zc, y0: 0, y1: top, mat: oc }); wall(m, { ax: 'x', p: X.c1, dir: 1, a0: -8.4, a1: zc, y0: 0, y1: top, mat: oc }); wall(m, { p: -8.4, dir: -1, a0: X.c0, a1: X.c1, y0: 15, y1: top, mat: oc }); m.box(X.c0, top - .1, -8.4, X.c1, top, zc, oc, 0);
+  wall(m, { p: zc, a0: X.c0, a1: X.c1, y0: 3.4, y1: top, mat: oc, holes: [{ a0: X.g0, a1: X.g1, y0: 3.92, y1: 15.60, rev: .05 }] }); wall(m, { ax: 'x', p: X.c0, dir: -1, a0: zk, a1: zc, y0: 0, y1: top, mat: oc }); wall(m, { ax: 'x', p: X.c1, dir: 1, a0: zk, a1: zc, y0: 0, y1: top, mat: oc }); if (!full) wall(m, { p: -8.4, dir: -1, a0: X.c0, a1: X.c1, y0: 15, y1: top, mat: oc }); m.box(X.c0, top - .1, zk, X.c1, top, zc, oc, 0);
   { // glass curtain wall: 4 x 8 panes with fine joints, set just proud of the tower
     const nx = 4, ny = 8, w = (X.g1 - X.g0) / nx, y0 = 3.92, h = (15.60 - y0) / ny, z = zc + .02, g = .010; m.uvf = p => [(p[0] - X.g0) / w, (p[1] - y0) / h];
     for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const a = X.g0 + i * w + g, b = X.g0 + (i + 1) * w - g, c = y0 + j * h + g, d = y0 + (j + 1) * h - g; m.quad([a, c, z], [b, c, z], [b, d, z], [a, d, z], M.blueglass); } m.uvf = null;
     m.quad([X.g0, y0, z - .02], [X.g1, y0, z - .02], [X.g1, 15.6, z - .02], [X.g0, 15.6, z - .02], M.black); for (const [a, b, c, d] of [[X.g0 - .03, y0 - .03, X.g1 + .03, y0], [X.g0 - .03, 15.6, X.g1 + .03, 15.63], [X.g0 - .03, y0, X.g0, 15.6], [X.g1, y0, X.g1 + .03, 15.6]]) m.box(a, b, z - .05, c, d, z + .025, M.black, .004);
   }
-  letters(m, 'GOOD', 14.18, 17.88, .56, zc); letters(m, 'HOPE', 14.18, 17.17, .56, zc);
+  if (o.sign !== false) letters(m, 'GOOD', 14.18, 17.88, .56, zc); if (o.sign !== false) letters(m, 'HOPE', 14.18, 17.17, .56, zc);
   { // roof pergola round the tower top
-    const x0 = 11.14, x1 = 17.14, z1 = -.42, z0 = -9.0, y0 = 19.52, y1 = 19.77; m.box(x0, y0, z1 - .22, x1, y1, z1, W, CH); m.box(x0, y0, z0, x0 + .22, y1, z1 - .22, W, CH); m.box(x1 - .22, y0, z0, x1, y1, z1 - .22, W, CH); m.box(x0, y0, z0 - .22, x1, y1, z0, W, CH);
+    const x0 = 11.14, x1 = 17.14, z1 = -.42, z0 = full ? MID : -9.0, y0 = 19.52, y1 = 19.77; m.box(x0, y0, z1 - .22, x1, y1, z1, W, CH); m.box(x0, y0, z0, x0 + .22, y1, z1 - .22, W, CH); m.box(x1 - .22, y0, z0, x1, y1, z1 - .22, W, CH); if (!full) m.box(x0, y0, z0 - .22, x1, y1, z0, W, CH);
     for (const x of [12.45, 13.72, 14.99, 16.2]) m.box(x, y0 + .03, zc, x + .16, y1 - .03, z1 - .22, W, .01); for (let z = -1.5; z > z0 + .5; z -= 1.25) { m.box(x0 + .22, y0 + .03, z - .16, X.c0, y1 - .03, z, W, .01); m.box(X.c1, y0 + .03, z - .16, x1 - .22, y1 - .03, z, W, .01); }
   }
   { // entrance: slab canopy on tie rods, diagonal batten wall, glazed lobby
@@ -155,7 +156,9 @@ export function building() {
     place(m, windowUnit(1.75, 2.52, { panes: 2, door: true, on: true, transom: 0, drape: 0, sheer: 0 }), 14.35, F(0), zc - .35); roomBox(m, X.c0 + .1, X.c1 - .1, F(0), 3.30, zc - .56, -5.8, { on: true });
     for (let i = 0; i < 4; i++) m.box(12.2, 0, zc - .36, 16.3, F(0) - i * .15, .35 + i * .32, M.path, .012); // steps
   }
-  // ---- left side: ochre block with deep windows, white rear block
+  if (full) { // closed inside so no light leaks through
+    m.box(3.1, 0, MID, X.e - 3.1, 15.6, -5.92, W, 0, '-z'); m.box(0, 15.6, MID, X.e, F(5) - .02, -6.0, M.concrete, 0, '-z'); m.box(.3, 15.72, -6.0, X.e - .3, F(5) - .02, -2.5, M.concrete, 0);
+  } else {
   { const xo = -.34, z0 = -6.81, z1 = -2.55, H = 17.10, hs = []; for (let n = 0; n < 5; n++) hs.push({ a0: -5.365, a1: -3.80, y0: F(n) + .73, y1: F(n) + 2.19, rev: .29 }); wall(m, { ax: 'x', p: xo, dir: -1, a0: z0, a1: z1, y0: 0, y1: H, mat: oc, holes: hs }); wall(m, { p: z1, a0: xo, a1: .3, y0: 0, y1: H, mat: oc }); wall(m, { p: z0, dir: -1, a0: xo, a1: .3, y0: 14, y1: H, mat: oc }); wall(m, { ax: 'x', p: 2.6, dir: 1, a0: z0, a1: z1, y0: 15, y1: H, mat: oc }); wall(m, { p: z1, a0: .3, a1: 2.6, y0: 15, y1: H, mat: oc }); m.box(xo - .10, H, z0 - .1, 2.7, H + .11, z1 + .10, W, .012);
     for (let n = 0; n < 5; n++) { place(m, windowUnit(1.565, 1.46, { set: .22, panes: 3, on: true, drape: .4 }), xo, F(n) + .73, -5.365, 'left'); const rm = new Mesh(); roomBox(rm, -1.3, 1.565 + .2, -.73, 2.05, -.34, -3.4, { on: R() < .9 }); place(m, rm, xo, F(n) + .73, -5.365, 'left'); } }
   { const xw = -.82, z0 = -12.47, z1 = -6.81, H = 16.2; wall(m, { ax: 'x', p: xw, dir: -1, a0: z0, a1: z1, y0: 0, y1: H, mat: W }); wall(m, { p: z1, a0: xw, a1: 0, y0: 0, y1: H, mat: W }); m.box(xw - .05, H - .10, -14.0, .4, H, z1 + .05, W, .012);
@@ -165,9 +168,37 @@ export function building() {
     for (let n = 1; n <= 5; n++) { m.box(xw - .035, TB(n) - .4, -14.0, 2.4, TB(n), z0 + .02, W, CH); slats(m, -13.95, z0, TB(n) - .4, xw + .012, 'z'); if (n < 5) railing(m, -13.95, z0, TB(n), xw + .045, 'z', 1.4); } }
   // ---- everything else: closed shell so no light leaks through
   m.box(.3, 0, -DEP, X.e - .3, 15.75, -5.9, W, 0); wall(m, { ax: 'x', p: X.e - .02, dir: 1, a0: -DEP, a1: -2.5, y0: 0, y1: 16.2, mat: W }); m.box(.3, 15.72, -DEP, X.e - .3, F(5) - .02, -2.5, M.concrete, 0); m.box(.3, 15.7, -DEP, X.e - .3, 16.55, -DEP + .2, W, CH);
+  }
   m.box(X.r0, F(5) - .02, -4.2, X.r1, F(5), ZR, M.floor, 0); wall(m, { p: -4.2, a0: X.c1, a1: X.r1, y0: F(5), y1: F(5) + .95, mat: W });
   // shell roofs over the room boxes behind the front walls
   m.box(.3, 15.60, -6.2, X.s0, 15.72, -1.7, M.concrete, 0); m.box(X.s0, 15.60, -6.2, X.r1, 15.72, -2.7, M.concrete, 0); m.box(X.r1, 15.60, -6.2, X.e - .3, 15.72, -.2, M.concrete, 0);
   return m;
+}
+// One half of an end wall (x = 0, facing -x), from the site photos: a window panel with sunshade and ledge, a blank panel, and half of the pipe recess.
+function sideHalf(mat) {
+  const m = new Mesh(), W = M.white, e = -1.54, r = -7.2, xi = 3.1, w0 = -4.62, w1 = -3.20, p0 = -5.02, p1 = -2.42, q1 = -5.32, t = -.026, hs = [];
+  for (let n = 0; n < 5; n++) hs.push({ a0: w0, a1: w1, y0: F(n) + (n ? 1.0 : .82), y1: F(n) + 2.24, rev: .13 });
+  wall(m, { ax: 'x', p: 0, dir: -1, a0: r, a1: e, y0: 0, y1: 15.6, mat, holes: hs });
+  for (let n = 0; n < 5; n++) {
+    const y = F(n), h = hs[n], b = y + (n ? .46 : .10), c = y + 2.84;
+    // plaster panels standing slightly proud of the wall
+    const P = (z0, z1, y0, y1) => m.box(t, y0, z0, 0, y1, z1, mat, 0, '+x'); P(p0, w0, b, c); P(w1, p1, b, c); P(w0, w1, b, h.y0); P(w0, w1, h.y1, c); P(r, q1, b, c);
+    if (n) { m.box(-.12, b - .11, p0 - .05, 0, b, p1 + .05, mat, .008); m.box(-.12, b - .11, r - .10, 0, b, q1 + .05, mat, .008); m.box(0, b - .11, r - .10, xi, b, r, W, .008); }
+    m.box(-.47, y + 2.44, w0 - .30, 0, y + 2.52, w1 + .30, mat, .008); // sunshade
+    place(m, windowUnit(w1 - w0, h.y1 - h.y0, { set: .06, panes: 2, slide: true, transom: 0, on: R() < .7, drape: .3 }), 0, h.y0, w0, 'left');
+    const rm = new Mesh(); roomBox(rm, -.42, 1.86, y - h.y0, y - h.y0 + 2.78, -.28, -2.95, { on: R() < .62 }); place(m, rm, 0, h.y0, w0, 'left');
+    // bathroom ventilator facing the recess
+    const vx = 1.05, vy = y + 1.72; m.box(vx, vy, r - .03, vx + .62, vy + .62, r + .05, M.frame, .006); m.box(vx + .05, vy + .05, r - .034, vx + .57, vy + .57, r - .02, M.black, 0); for (let i = 0; i < 5; i++) m.box(vx + .05, vy + .07 + i * .10, r - .055, vx + .57, vy + .10 + i * .10, r - .03, M.darkglass, .004);
+  }
+  wall(m, { p: r, dir: -1, a0: 0, a1: xi, y0: 0, y1: 15.6, mat: W });
+  for (const [px, pr] of [[.30, .055], [.62, .042]]) { m.tube([[px, .1, r - .12], [px, 15.45, r - .12]], pr, 12, M.slate); for (let y = 1.6; y < 15; y += 3.05) m.box(px - pr - .012, y, r - .12 - pr - .008, px + pr + .012, y + .05, r, M.slate, .004); }
+  m.box(-.05, 0, r, 0, .36, e, W, .01); // painted plinth
+  m.box(-.03, 15.6, MID, .18, 17.10, -2.62, W, .012, '-z'); m.box(-.15, 15.5, MID, .02, 15.61, e - .05, W, .008, '-z'); m.box(0, 15.45, MID, xi, 15.6, r, W, 0, '-z');
+  return m;
+}
+export function complete() { // front, both ends and back
+  const m = new Mesh(), mz = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 2 * MID], mx = [-1, 0, 0, X.e, 0, 1, 0, 0, 0, 0, 1, 0], mb = [-1, 0, 0, X.e, 0, 1, 0, 0, 0, 0, -1, 2 * MID];
+  m.append(building({ full: true })); m.append(building({ full: true, sign: false }), mz);
+  m.append(sideHalf(M.tan)); m.append(sideHalf(M.white), mz); m.append(sideHalf(M.tan), mx); m.append(sideHalf(M.white), mb); return m;
 }
 function chair(m, x, y, z, ry) { const c = new Mesh(), k = M.batten, f = M.fabricwhite; for (const [a, b] of [[-.26, -.24], [.26, -.24], [-.26, .24], [.26, .24]]) c.box(a - .018, 0, b - .018, a + .018, b < 0 ? .78 : .60, b + .018, k, .004); c.box(-.28, .34, -.26, .28, .38, .26, k, .006); c.box(-.25, .38, -.22, .25, .47, .24, f, .03); c.box(-.25, .47, -.25, .25, .82, -.16, f, .035); for (const s of [-.28, .24]) c.box(s, .58, -.24, s + .04, .61, .27, k, .006); m.append(c, xf(x, y, z, ry)); }
