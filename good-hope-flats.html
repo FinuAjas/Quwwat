@@ -40,15 +40,40 @@
 
   <main id="main">
   <section class="hero hero--still">
-    <picture class="hero__still">
-      <source media="(max-width: 760px), (orientation: portrait)" srcset="./public/assets/images/good-hope/building-mobile.webp" />
-      <img src="./public/assets/images/good-hope/building.webp" width="1920" height="1080" fetchpriority="high" decoding="async"
-        alt="Good Hope Flats: a white building with a balcony on every floor, a blue glass front and the name at the top" />
+    <picture class="hero__still is-active" data-view="front">
+      <source media="(max-width: 760px), (orientation: portrait)" srcset="./public/assets/images/good-hope/view-front-mobile.webp" />
+      <img src="./public/assets/images/good-hope/view-front.webp" width="1920" height="1080" fetchpriority="high" decoding="async"
+        alt="Front of Good Hope Flats from the road: a white building with a balcony on every floor, a blue glass front and the name at the top, among palm trees" />
+    </picture>
+    <picture class="hero__still" data-view="right" hidden>
+      <source media="(max-width: 760px), (orientation: portrait)" srcset="./public/assets/images/good-hope/view-right-mobile.webp" />
+      <img src="./public/assets/images/good-hope/view-right.webp" width="1920" height="1080" loading="lazy" fetchpriority="low" decoding="async"
+        alt="Right side of Good Hope Flats: a cream and white wall with windows on every floor, and cars at the side entrance" />
+    </picture>
+    <picture class="hero__still" data-view="back" hidden>
+      <source media="(max-width: 760px), (orientation: portrait)" srcset="./public/assets/images/good-hope/view-back-mobile.webp" />
+      <img src="./public/assets/images/good-hope/view-back.webp" width="1920" height="1080" loading="lazy" fetchpriority="low" decoding="async"
+        alt="Back of Good Hope Flats: balconies on every floor, a red tower and a blue glass panel" />
+    </picture>
+    <picture class="hero__still" data-view="left" hidden>
+      <source media="(max-width: 760px), (orientation: portrait)" srcset="./public/assets/images/good-hope/view-left-mobile.webp" />
+      <img src="./public/assets/images/good-hope/view-left.webp" width="1920" height="1080" loading="lazy" fetchpriority="low" decoding="async"
+        alt="Left side of Good Hope Flats: a white and cream wall with windows on every floor, and a car at the side entrance" />
     </picture>
     <div class="hero__vignette" aria-hidden="true"></div>
     <div class="hero__copy">
       <h1 class="hero__title"><img src="./public/assets/logos/good_hope_logo_white.svg" width="720" height="537" alt="Good Hope Luxury Flats" class="hero__logo" /></h1>
       <p class="hero__lead">Two-bedroom flats on High School Road, Koduvally</p>
+    </div>
+    <div class="shots" role="group" aria-label="Views of the building">
+      <button class="shots__arrow" type="button" data-dir="-1" aria-label="Previous view">‹</button>
+      <div class="shots__track">
+        <button class="shot is-active" type="button" data-preset="front" aria-pressed="true" style="background-image: url('./public/assets/images/good-hope/view-front-thumb.webp')"><span>Front</span></button>
+        <button class="shot" type="button" data-preset="right" aria-pressed="false" style="background-image: url('./public/assets/images/good-hope/view-right-thumb.webp')"><span>Right Side</span></button>
+        <button class="shot" type="button" data-preset="back" aria-pressed="false" style="background-image: url('./public/assets/images/good-hope/view-back-thumb.webp')"><span>Back</span></button>
+        <button class="shot" type="button" data-preset="left" aria-pressed="false" style="background-image: url('./public/assets/images/good-hope/view-left-thumb.webp')"><span>Left Side</span></button>
+      </div>
+      <button class="shots__arrow" type="button" data-dir="1" aria-label="Next view">›</button>
     </div>
   </section>
   <section class="section"><div class="wrap">
@@ -185,5 +210,6 @@
     </div>
   </footer>
   <script type="module" src="./src/pages/site.js"></script>
+  <script type="module" src="./src/pages/views.js"></script>
 </body>
 </html>
