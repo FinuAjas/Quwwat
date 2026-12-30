@@ -71,7 +71,8 @@ export function createPost(renderer, scene, camera) {
     bloom = new UnrealBloomPass(new THREE.Vector2(w0, h0), P.bloom.strength, P.bloom.radius, P.bloom.threshold);
     // a glint is thousands of times brighter than what is around it: cap it, or one spark of sun would veil the whole picture
     const bright = bloom.materialHighPassFilter;
-    bright.fragmentShader = bright.fragmentShader.replace('texture2D( tDiffuse, vUv );', `min( texture2D( tDiffuse, vUv ), vec4( ${P.bloom.cap.toFixed(1)} ) );`);
+    bright.uniforms.cap = { value: P.bloom.cap };
+    bright.fragmentShader = `uniform float cap;\n${bright.fragmentShader.replace('texture2D( tDiffuse, vUv );', 'min( texture2D( tDiffuse, vUv ), vec4( cap ) );')}`;
     composer.addPass(bloom);
   }
 

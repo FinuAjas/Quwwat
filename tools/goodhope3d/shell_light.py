@@ -19,7 +19,7 @@ LEVEL = {'gh_asphalt', 'gh_drive', 'gh_soil', 'gh_verge', 'gh_line', 'gh_paving'
 WIDTH = 2048
 NEAR = dict(rect=(-17., -20., 41., 28.), step=.045)   # x0, y0, x1, y1 in metres, metres per pixel
 FAR = dict(rect=(-150., -130., 190., 150.), step=.5)
-SPP = int(sys.argv[1]) if len(sys.argv) > 1 else 96
+SPP = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 96
 
 
 def corners(P, N, keep):

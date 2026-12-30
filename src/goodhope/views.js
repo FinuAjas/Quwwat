@@ -1,4 +1,6 @@
-import { floorHeight } from './config.js';
+import * as THREE from 'three';
+import { floorHeight, isNarrowView, lens } from './config.js';
+import { FLATS, LOBBY, place } from './plan.js';
 import { fromPlan } from './rig.js';
 
 /**
@@ -15,5 +17,26 @@ export const OUTSIDE = {
 };
 export const WALK = { start: fromPlan({ pos: [3.6, -7.75, 1.62], target: [14.2, -0.9, 1.62], mm: 17.5, shift: 0.10 }), phone: fromPlan({ pos: [6.6, -8.1, 1.62], target: [14.6, -0.6, 1.62], mm: 22, shift: 0.16 }) };
 
+/** Rooms, in flat coordinates (see plan.js): eye [u, v], looks at [u, v], height of the eye, lens, picture moved up; `phone` = lens and shift for upright screens. */
+const ROOM_VIEWS = {
+  L: {
+    living: { name: 'Living & Dining', eye: [8.90, 7.55], at: [6.35, 3.9], h: 1.38, mm: 18.5, shift: -0.045, phone: [15, -0.02] }, kitchen: { name: 'Kitchen', eye: [9.32, 5.98], at: [11.35, 3.35], h: 1.45, mm: 17.5, shift: -0.05, phone: [14, -0.02] },
+    bedroom: { name: 'Bedroom', eye: [2.44, 5.27], at: [1.02, 2.42], h: 1.45, mm: 17, shift: -0.07, phone: [14, -0.03] }, bedroom2: { name: 'Bedroom 2', eye: [3.72, 3.0], at: [5.6, 0.9], h: 1.45, mm: 17, shift: -0.06, phone: [14, -0.03] },
+    sitout: { name: 'Sit-out', eye: [6.98, 2.22], at: [10.9, 0.35], h: 1.42, mm: 20, shift: -0.03, phone: [17, 0] },
+  },
+  R: {
+    living: { name: 'Living & Dining', eye: [9.46, 7.5], at: [6.85, 3.9], h: 1.38, mm: 18.5, shift: -0.045, phone: [15, -0.02] }, kitchen: { name: 'Kitchen', eye: [9.95, 5.95], at: [12.0, 3.3], h: 1.45, mm: 17.5, shift: -0.05, phone: [14, -0.02] },
+    bedroom: { name: 'Bedroom', eye: [2.60, 5.27], at: [1.12, 2.42], h: 1.45, mm: 17, shift: -0.07, phone: [14, -0.03] }, bedroom2: { name: 'Bedroom 2', eye: [3.92, 3.0], at: [5.85, 0.9], h: 1.45, mm: 17, shift: -0.06, phone: [14, -0.03] },
+    sitout: { name: 'Sit-out', eye: [7.4, 2.2], at: [11.4, 0.35], h: 1.42, mm: 20, shift: -0.03, phone: [17, 0] },
+  },
+};
+export const LOBBY_VIEW = { name: 'Lift Lobby', eye: [16.02, 5.35], at: [13.35, 9.75], h: 1.45, mm: 19, shift: -0.03, phone: [16, 0] };
+/** Rooms one can choose in a flat; the second staircase takes the place of flat D's sit-out. */
+export const roomViews = (flat) => (flat === LOBBY ? { lobby: LOBBY_VIEW } : flat === 3 ? Object.fromEntries(Object.entries(ROOM_VIEWS.R).filter(([k]) => k !== 'sitout')) : ROOM_VIEWS[FLATS[flat].side]);
+export function roomView(flat, name, level) {
+  const v = roomViews(flat)[name], [px, py, pz] = place(flat, ...v.eye, v.h, level), [tx, ty, tz] = place(flat, ...v.at, v.h, level), upright = isNarrowView();
+  return { name: v.name, pos: new THREE.Vector3(px, py, pz), target: new THREE.Vector3(tx, ty, tz), fov: lens(upright ? v.phone[0] : v.mm), shift: upright ? v.phone[1] : v.shift };
+}
+
 /** The opened building: floor `n` seen from above. */
-export const opened = (n) => fromPlan({ pos: [7.6, -11.2, 43.5 - 6.7 + floorHeight(n)], target: [14.6, 7.3, floorHeight(n) + 0.5], mm: 33, shift: 0 });
+export const opened = (n) => fromPlan({ pos: [7.6, -11.2, 43.5 - 6.7 + floorHeight(n)], target: [14.6, 7.3, floorHeight(n) + 0.5], mm: 33 });

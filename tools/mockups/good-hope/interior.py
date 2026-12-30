@@ -31,6 +31,8 @@ BED_TOP = dict(bedA=.48, bedB=.54, bedC=.69)  # height of the mattress, printed 
 
 
 class Floor:
+    doors_open = False  # True for the live 3D: every bedroom and the bath beside it can be walked into
+
     def __init__(s, H=CEIL, seed=2, shift=0, sill_end=1.0):
         """H below the ceiling height cuts the walls open, to look in from above"""
         s.k, s.H, s.cut, s.items, s.shift, s.sill_end = Kit(seed), H, H < CEIL - .05, [], shift, sill_end
@@ -399,9 +401,9 @@ class Floor:
         s.skirt([(i, .22), (sw - T, .22), (sw - T, 3.34), (i, 3.34)], [('y', i, .42, 1.18), ('x', 3.34, b + .15, b + 1.06)])
 
         # ---- doors
-        s.door('y', 4.54, 5.41, b, i, 2.1, 1, -1, 90 if front else 40)
-        s.door('x', b + .21, b + 1.0, 3.34, 3.49, 2.1, 0, -1, 82 if front else 30)
-        s.door('x', 2.28, 3.01, 5.49, 5.64, 2.05, 0, 1, 12)
+        s.door('y', 4.54, 5.41, b, i, 2.1, 1, -1, 90 if front or s.doors_open else 40)
+        s.door('x', b + .21, b + 1.0, 3.34, 3.49, 2.1, 0, -1, 82 if front or s.doors_open else 30)
+        s.door('x', 2.28, 3.01, 5.49, 5.64, 2.05, 0, 1, 84 if s.doors_open else 12)
         s.door('x', b + .41, b + 1.16, 5.49, 5.64, 2.05, 1, 1, 0)
         s.door('y', 5.17, 6.03, kw, kw + T, 2.1, 1, 1, 86)
         s.door('y', 6.95, 7.85, c, c + T, 2.1, 1, -1, 0, leaf='walnut', style='flush')

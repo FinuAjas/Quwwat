@@ -32,7 +32,7 @@ const FRAG = /* glsl */`
   #include <common>
   #include <fog_pars_fragment>
   #include <clipping_planes_pars_fragment>
-  uniform float uMirror; uniform vec3 uSun; varying vec3 vN; varying vec2 vJs; flat varying int vId;
+  uniform float uMirror; uniform vec2 uStorey; uniform vec3 uSun; varying vec3 vN; varying vec2 vJs; flat varying int vId;
   ${AROUND_GLSL}${NOISE_GLSL}
   void main() {
     #include <clipping_planes_fragment>
@@ -50,14 +50,15 @@ const FRAG = /* glsl */`
       if (!gl_FrontFacing) n = -n;
       n = normalize(n + (vec3(nA(q, 1.3), nA(q + 7.0, 1.3), nA(q + 13.0, 1.3)) - 0.5) * 0.006);
       float s = 1.0 - max(dot(n, v), 0.0), fr = 0.076 + 0.924 * s * s * s * s * s; vec3 tint = vId == ID_SMOKE ? vec3(0.16, 0.175, 0.195) : vec3(0.93, 0.955, 0.945);
-      vec3 c = haze(aroundView(reflect(-v, n), 0.0), p) * fogColor * fr * uMirror;
-      gl_FragColor = vec4(c, 1.0 - (1.0 - fr * uMirror) * tint.g);
+      float m = p.y > uStorey.x && p.y < uStorey.y ? uMirror : 1.0; // panes of the storey one is in, or looks into from above, mirror less
+      vec3 c = haze(aroundView(reflect(-v, n), 0.0), p) * fogColor * fr * m;
+      gl_FragColor = vec4(c, 1.0 - (1.0 - fr * m) * tint.g);
     #endif
   }`;
 
-export function createGlass({ file, light, around, cut }) {
+export function createGlass({ file, light, around, cut, uStorey }) {
   const ids = `#define ID_GLASS ${file.meta.materials.indexOf('glass')}\n#define ID_SMOKE ${file.meta.materials.indexOf('smoke')}\n#define ID_BLUEGLASS ${file.meta.materials.indexOf('blueglass')}\n#define UNIT ${f(CONFIG.unit)}\n`;
-  const uniforms = { tNoise: light.uniforms.tNoise, uSun: light.uniforms.uSun, tAround: { value: around }, uMirror: { value: 1 } };
+  const uniforms = { tNoise: light.uniforms.tNoise, uSun: light.uniforms.uSun, tAround: { value: around }, uMirror: { value: 1 }, uStorey };
   const make = (kind, more) => {
     const m = new THREE.ShaderMaterial({ name: `Glass_${kind}`, fog: true, clipping: true, clippingPlanes: [cut], defines: { KIND: kind }, vertexShader: VERT, fragmentShader: ids + FRAG, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...uniforms }, ...more });
     return m;

@@ -68,7 +68,7 @@ const FRAG = /* glsl */`
 export async function createGrass({ light, lights }) {
   const files = await pack('litter'), [x0, y0, x1, y1] = files.meta.grass.rect, map = texture(`${DIR}grass.png`, { generateMipmaps: false, minFilter: THREE.LinearFilter }), wind = { value: new THREE.Vector2(0, reducedMotion ? 0 : 1) };
   let seed = 77; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), group = new THREE.Group(); group.name = 'Grass';
-  const sunLight = lights.sun.color.clone().multiplyScalar(lights.sun.intensity / Math.PI);
+  const { sunLight } = lights;
   RINGS.forEach((ring, i) => {
     const steps = i === 0 ? 3 : i === 1 ? 2 : 1, B = [], I = []; // points along a blade
     for (let b = 0; b < ring.blades; b++) { const at = B.length / 4; for (let s = 0; s < steps; s++) B.push(-1, s / steps, b, rnd(), 1, s / steps, b, rnd()); B.push(0, 1, b, rnd()); for (let s = 0; s < steps - 1; s++) I.push(at + s * 2, at + s * 2 + 1, at + s * 2 + 3, at + s * 2, at + s * 2 + 3, at + s * 2 + 2); I.push(at + steps * 2 - 2, at + steps * 2 - 1, at + steps * 2); }

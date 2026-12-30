@@ -262,3 +262,34 @@ def picture(L, light, width):
         im[new] = s[new] / k[new][:, None]
         have |= new
     return im
+
+
+def inside(corner, width, height, *more):
+    """Corners of a large face may lie outside the picture, where nobody can see the face; the file cannot store such
+    places. Cuts those faces along the border of the picture. corner: (n, 3, 2) pixels, more: (n, 3, k) arrays that are cut the
+    same way. Returns the numbers of the faces that were replaced, and for the new ones: number of the old face, corner, more"""
+    lo, hi = corner.reshape(len(corner), -1, 2).min(1), corner.reshape(len(corner), -1, 2).max(1)
+    out = np.flatnonzero((lo < 0).any(1) | (hi[:, 0] > width) | (hi[:, 1] > height))
+    of, rows = [], []
+    k = np.cumsum([0, 2] + [m.shape[-1] for m in more])
+    for i in out:
+        poly = np.concatenate([corner[i]] + [m[i] for m in more], -1).astype('f8')
+        for axis, limit, sign in ((0, 0, 1), (0, width, -1), (1, 0, 1), (1, height, -1)):
+            d = (poly[:, axis] - limit) * sign
+            new = []
+            for a in range(len(poly)):
+                b = (a + 1) % len(poly)
+                if d[a] >= 0:
+                    new.append(poly[a])
+                if (d[a] >= 0) != (d[b] >= 0):
+                    new.append(poly[a] + (poly[b] - poly[a]) * d[a] / (d[a] - d[b]))
+            poly = np.array(new)
+            if len(poly) < 3:
+                break
+        for a in range(1, len(poly) - 1):
+            of.append(i)
+            rows.append(poly[[0, a, a + 1]])
+    if not rows:
+        return out, np.zeros(0, int), *(np.zeros((0, 3, b - a)) for a, b in zip(k, k[1:]))
+    r = np.array(rows)
+    return out, np.array(of), *(r[..., a:b] for a, b in zip(k, k[1:]))

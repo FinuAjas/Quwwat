@@ -7,6 +7,15 @@ from common import *
 FOREST = os.path.join(HERE, '..', '..', 'public', 'live3d', 'trees', '128', 'trees.json')
 
 
+BACK = np.array([41., 32.]), np.array([16.6, 13.4])  # camera of the back view and the point it looks at
+
+
+def in_the_way(x, y):
+    """a tree of the ring right in front of the back view's camera"""
+    d, f = np.array([x, y]) - BACK[0], (BACK[1] - BACK[0]) / np.linalg.norm(BACK[1] - BACK[0])
+    return 0 < d @ f < 9 and abs(d[0] * f[1] - d[1] * f[0]) < 4
+
+
 def main():
     kinds = [t['name'] for t in json.load(open(FOREST))['trees']]
     g, r = load('garden'), load('ring')
@@ -17,6 +26,8 @@ def main():
             for M in src.get(name, ()):
                 k = np.linalg.norm(M[:3, 2])
                 x, y, z = M[:3, 3]
+                if src is r and in_the_way(x, y):
+                    continue
                 rows.append((x, z, -y, k, kinds.index(name)))
     a = np.array(rows)
     n = len(a)

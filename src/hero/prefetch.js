@@ -119,11 +119,12 @@ const absolute = (path) => new URL(path, document.baseURI).href;
 /** Start the downloads of the Mountain Courtyard scene and preload three.js. Safe to call more than once. */
 export const prefetchHero = () => prefetchFiles(Object.fromEntries(Object.entries({ ...FILES.all, ...(getTier() === 'low' ? FILES.small : FILES.full) }).map(([name, kb]) => [LIVE + name, kb])));
 
-/** The same for any list of files: { path: size in KB }. Only the first list counts. */
-export function prefetchFiles(files) {
+/** The same for any list of files: { path: size in KB }. Only the first list counts. `without` = modules this page does not use. */
+export function prefetchFiles(files, { without = null } = {}) {
   if (started) return;
   started = true;
   for (const path of THREE_MODULES) {
+    if (without?.test(path)) continue;
     const link = document.createElement('link');
     link.rel = 'modulepreload';
     link.crossOrigin = 'anonymous';

@@ -3,6 +3,7 @@ import sys
 
 import numpy as np
 from PIL import Image
+import denoise
 import charts
 from common import *
 from webfile import WebFile, oct8, to_three
@@ -35,7 +36,7 @@ def load_part(part):
     E, ok = np.zeros((len(L['used']), 3), 'f4'), L['used'].copy()
     E[L['used']] = b['light']
     ok[L['used']] &= ~b['hid']
-    light = charts.finish(L, E, ok)
+    light = denoise.clean(L, E, ok)
     # corners inside a wall take the light of the open corners of the same part, or of the triangle's others
     e, hid = c['light'].astype('f8'), c['hid']
     inv = a['inv'].reshape(-1, 3)
@@ -116,12 +117,25 @@ def main():
     top = {'building': 0, 'ground': b['L']['height']}
     for name, p in (('building', b), ('ground', g)):
         uv = np.zeros((len(p['P']), 3, 2))
-        uv[p['flat']] = (p['L']['corner'] + [0, top[name]]) / [WIDTH, H]
+        uv[p['flat']] = p['L']['corner'] + [0, top[name]]
         e = np.zeros((len(p['P']), 3, 3))
         e[p['rest']] = corner_light(p)
+        # faces that reach beyond the picture end at its border
+        w = np.flatnonzero(p['flat'])
+        over, of, c2, P2, N2, js2 = charts.inside(uv[w], WIDTH, H, p['P'][w], p['N'][w], p['js'][w])
+        p['flat'] = p['flat'].copy()
+        p['flat'][w[over]] = False
+        of = w[of]
+        yes = np.ones(len(of), bool)
+        p.update({k: np.concatenate([p[k], v]) for k, v in dict(P=P2, N=N2, js=js2, mat=p['mat'][of], r=p['r'][of], flat=yes, rest=~yes, level=~yes).items()})
+        uv, e = np.concatenate([uv, c2]) / [WIDTH, H], np.concatenate([e, np.zeros((len(of), 3, 3))])
+        log(name, len(over), 'faces cut at the border of the light picture')
         c = p['P'].mean(1)
         near = (np.abs(p['P'][..., 0] - 11.5) < 27).all(1) & (np.abs(p['P'][..., 1] - 8) < 30).all(1)
         glass = np.isin(p['mat'], [MATS.index(m) for m in GLASS])
+        # the sides of the road and of its painted lines: 1 cm high and 500 m long, which some browsers draw as stray dots
+        p['rest'] = p['rest'] & ~(np.isin(p['mat'], [MATS.index('line'), MATS.index('asphalt')]) & ~near)
+        p['flat'] = p['flat'] & ~(np.isin(p['mat'], [MATS.index('line'), MATS.index('asphalt')]) & ~near)
 
         def put(key, q, scale, kind):
             if not q.any():

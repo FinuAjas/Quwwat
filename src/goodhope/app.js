@@ -19,6 +19,9 @@ import { createVehicles } from './vehicles.js';
 import { createPeople } from './people.js';
 import { loadMap } from './walkmap.js';
 import { createRig } from './rig.js';
+import { createTour } from './tour.js';
+import { createUi } from './ui.js';
+import { createWindows } from './windows.js';
 import { OUTSIDE } from './views.js';
 
 /** Ground heights for the light between the trees: flat, except that the building shades what stands behind it. */
@@ -28,11 +31,11 @@ function siteHeight() {
   return at;
 }
 
-export async function startGoodHope({ hero, onProgress = () => {}, onStatus = () => {} }) {
+export async function startGoodHope({ hero, dock = null, onProgress = () => {}, onStatus = () => {} }) {
   const stage = hero.querySelector('#stage');
   const { renderer, scene, camera, onResize } = createScene(stage);
   onDownload((share) => onProgress(share * 0.85));
-  const lights = setupLighting(scene, renderer);
+  const lights = setupLighting(scene, renderer); lights.sunLight = lights.sun.color.clone().multiplyScalar(lights.sun.intensity / Math.PI); // shared by plants, grass and people
   const post = createPost(renderer, scene, camera);
   onResize((w, h) => post.setSize(w, h));
   const perf = createPerformance(renderer, stage, { onPixelRatio: () => post.setSize(stage.clientWidth, stage.clientHeight) });
@@ -40,12 +43,13 @@ export async function startGoodHope({ hero, onProgress = () => {}, onStatus = ()
   renderer.shadowMap.autoUpdate = false; // nothing in the big shadow map moves: it is drawn once
   renderer.info.autoReset = false;
 
-  const file = await pack('shell');
+  const [file, balconies] = await Promise.all([pack('shell'), pack('balconies')]);
   const light = createLight({ renderer, lights, ground: file.meta.ground });
-  const shell = await createShell({ file, light, lights });
+  const shell = await createShell({ file, balconies, light, lights });
   const around = texture(`${CONFIG.sky.path}around.webp`, { minFilter: THREE.LinearFilter, generateMipmaps: false, wrapS: THREE.RepeatWrapping });
-  const glass = createGlass({ file, light, around, cut: shell.cut });
-  scene.add(shell.group, glass.group);
+  const glass = createGlass({ file, light, around, cut: shell.cut, uStorey: shell.uniforms.uStorey });
+  const windows = createWindows({ cut: shell.cut }); // the rooms as seen from outside
+  scene.add(shell.group, glass.group, windows.mesh);
   const heightAt = siteHeight();
   const forest = await createForest({ renderer, scene, lights, heightAt });
   const trees = await createNearTrees({ renderer, forest });
@@ -70,7 +74,7 @@ export async function startGoodHope({ hero, onProgress = () => {}, onStatus = ()
   }
 
   onStatus('Preparing the model…'); onProgress(0.9);
-  await Promise.all([lights.ready, light.ready, shell.ready, around.ready, grass.ready]);
+  await Promise.all([lights.ready, light.ready, shell.ready, around.ready, grass.ready, windows.ready]);
   const fit = fitSun();
   const compile = () => { const before = renderer.getRenderTarget(); renderer.setRenderTarget(post.composer.readBuffer); try { return renderer.compileAsync(scene, camera); } finally { renderer.setRenderTarget(before); } };
   await compile();
@@ -82,15 +86,22 @@ export async function startGoodHope({ hero, onProgress = () => {}, onStatus = ()
   }
   vehicles.cars.update(camera); trees.update(0, camera); drawShadows();
 
+  /** The furnished floor is fetched when somebody wants to look inside. */
+  let rooms = null, ui = null;
+  async function loadRooms() { const { createRooms } = await import('./rooms.js'); rooms = await createRooms({ renderer, scene, camera, lights, light, garden: [plants.group, grass.group, vehicles.group, people.group] }); scene.add(rooms.group); return rooms; }
+  const tour = createTour({ renderer, scene, camera, lights, post, light, shell, glass, windows, plants, people, rig, map, loadRooms, fitSun, drawShadows, onStatus: (text) => ui?.status(text) });
+
   const clock = new THREE.Clock(); let now = 0;
   function draw(t = now, dt = 0) {
-    renderer.info.reset(); rig.update(dt); lights.update(t); trees.update(t, camera); plants.update(t, camera); grass.update(t); vehicles.cars.update(camera); vehicles.traffic.update(dt); people.update(dt, camera); birds.update(t, camera);
+    renderer.info.reset(); rig.update(dt); tour.update(dt); lights.update(t); trees.update(t, camera); plants.update(t, camera); grass.update(t); vehicles.cars.update(camera); vehicles.traffic.update(dt); people.update(dt, camera); birds.update(t, camera); ui?.update(dt);
     light.drawMoving([...vehicles.moving, ...people.moving]); post.update(t); post.render();
   }
   function frame() { const dt = Math.min(clock.getDelta(), 0.1); now += dt; if (perf.tick()) draw(now, dt); }
+  const app = { THREE, CONFIG, QUALITY, OUTSIDE, renderer, scene, camera, lights, light, shell, glass, windows, forest, trees, plants, grass, vehicles, people, map, birds, post, perf, rig, tour, draw, drawShadows, fit, fitSun, get rooms() { return rooms; }, get ui() { return ui; } };
+  if (dock) ui = createUi({ hero, stage, app, dock });
   onProgress(1);
   people.finer();
   if (!new URLSearchParams(location.search).has('still')) renderer.setAnimationLoop(frame);
-  window.__gh = { THREE, CONFIG, QUALITY, OUTSIDE, renderer, scene, camera, lights, light, shell, glass, forest, trees, plants, grass, vehicles, people, map, birds, post, perf, rig, draw, drawShadows, fit, fitSun };
-  return window.__gh;
+  window.__gh = app; // for tests
+  return app;
 }

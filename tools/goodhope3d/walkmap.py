@@ -85,6 +85,47 @@ def outside():
     write('walk', reach, ground, (x0, y0, x1, y1), s)
 
 
+def rooms():
+    """the furnished floor with its balconies; glass doors to them count as open"""
+    from interior import SIDES
+    x0, y0, x1, y1, s = -.5, -2.0, 29.5, 17.9, .05
+    W, H = round((x1 - x0) / s), round((y1 - y0) / s)
+    cell = lambda p: (((y1 - p[:, 1]) / s).astype(int), ((p[:, 0] - x0) / s).astype(int))
+    F2 = .6 + 3.05 * 2
+    parts = [load('rooms')['P'].astype('f8'), load('shell_building')['P'].astype('f8') - [0, 0, F2]]
+    geo = load('pieces')
+    for name, M in undump('rooms')['items']:
+        if not name.startswith(('rug', 'throw', 'pil')):
+            M = np.array(M)
+            parts.append((geo[name + '.P'] @ M[:3, :3].T + M[:3, 3])[geo[name + '.I']])
+    P = np.concatenate(parts)
+    P = P[(P[..., 2].max(1) > .16) & (P[..., 2].min(1) < 1.7)]
+    q = samples(P, s / 2.2)
+    q = q[(q[:, 2] > .16) & (q[:, 2] < 1.7) & (q[:, 0] > x0) & (q[:, 0] < x1) & (q[:, 1] > y0) & (q[:, 1] < y1)]
+    block = np.zeros((H, W), bool)
+    block[cell(q)] = True
+    X, Y = x0 + (np.arange(W) + .5) * s, y1 - (np.arange(H) + .5) * s
+    yy, xx = np.meshgrid(Y, X, indexing='ij')
+    for side, d in SIDES.items():  # the glass doors
+        for back in (False, True):
+            u, v = xx if side == 'L' else 29 - xx, yy if not back else 15.9 - yy
+            if not (side == 'R' and back):
+                block &= ~((u > d['door'][0] + .06) & (u < d['door'][1] - .06) & (v > 2.3) & (v < 2.95))
+            block &= ~((u > .24 + .05) & (u < 1.18 - .05) & (v > 1.45) & (v < 1.95)) & ~((v > .42 + .05) & (v < 1.18 - .05) & (u > d['b'] - .12) & (u < d['b'] + .30))
+    ok = distance_transform_edt(~block) * s > .215
+    ok &= (xx > 0) & (xx < 29) & (yy > -1.9) & (yy < 17.8)
+    ok &= ~((xx > 12.4) & (xx < 15.0) & (yy > 1.5) & (yy < 5.72))  # the stairs
+    lab, _ = label(ok)
+    keep = np.zeros_like(ok)
+    for x, y in ((8.6, 3.2), (29 - 8.6, 3.2), (8.6, 12.7), (29 - 8.6, 12.7), (14.2, 8.)):
+        j, i = cell(np.array([[x, y]]))
+        near = np.hypot(xx - x, yy - y) + 9 * ~ok
+        k = np.unravel_index(near.argmin(), near.shape)
+        keep |= lab == lab[k]
+        log('from', (x, y), 'free', (lab == lab[k]).sum() * s * s, 'm2')
+    write('rooms-walk', keep, np.zeros((H, W)), (x0, y0, x1, y1), s)
+
+
 def write(name, ok, ground, rect, s):
     im = np.zeros((*ok.shape, 3), 'u1')
     im[..., 0], im[..., 1] = (ground * 100).round().clip(0, 255), ok * 255
@@ -96,4 +137,7 @@ def write(name, ok, ground, rect, s):
 
 
 if __name__ == '__main__':
-    outside()
+    if 'rooms' in sys.argv:
+        rooms()
+    else:
+        outside()

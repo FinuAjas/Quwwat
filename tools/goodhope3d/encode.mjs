@@ -14,7 +14,7 @@ const read = (file) => { const b = fs.readFileSync(file); return new Uint8Array(
 
 const meshes = job.meshes.map((m) => {
   let count = m.vertices, index = m.indices ? new Uint32Array(read(m.index).buffer) : null, remap = null;
-  if (index) { const [map, unique] = MeshoptEncoder.reorderMesh(index, true, false); remap = map; count = unique; } // `index` now points at the new order
+  if (index && !m.info?.fixed) { const [map, unique] = MeshoptEncoder.reorderMesh(index, true, false); remap = map; count = unique; } // `index` now points at the new order
   const streams = m.streams.map((s) => {
     const stride = s.size * BYTES[s.type]; let data = read(s.file);
     if (remap) { const out = new Uint8Array(count * stride); for (let i = 0; i < m.vertices; i++) if (remap[i] !== 0xffffffff) out.set(data.subarray(i * stride, i * stride + stride), remap[i] * stride); data = out; }

@@ -139,7 +139,7 @@ export async function createPlants({ lights }) {
   const data = new Uint16Array(rows.length * 8 * 4), H = THREE.DataUtils.toHalfFloat, one = H(1);
   rows.forEach((r, j) => { for (let i = 0; i < 6; i++) { for (let c = 0; c < 3; c++) data[(j * 8 + i) * 4 + c] = H((r[i * 3 + c] / 255) ** 2 * meta.light * CONFIG.unit); data[(j * 8 + i) * 4 + 3] = one; } data[(j * 8 + 6) * 4] = H(r[18] / 255); });
   const table = new THREE.DataTexture(data, 8, rows.length, THREE.RGBAFormat, THREE.HalfFloatType); table.needsUpdate = true;
-  const shared = { tCube: { value: table }, uWind: wind, uSun: { value: lights.sunDir }, uSunLight: { value: lights.sun.color.clone().multiplyScalar(lights.sun.intensity / Math.PI) } };
+  const shared = { tCube: { value: table }, uWind: wind, uSun: { value: lights.sunDir }, uSunLight: { value: lights.sunLight } };
 
   for (const kind of kinds) {
     const k = meta.kinds[kind.name], n = kind.items.length, uniforms = () => ({ ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...shared, uScale: { value: k.scale }, uTint: { value: new THREE.Vector3(...(k.tint ?? [1, 1, 1])) }, uGlow: { value: new THREE.Vector3(...(k.glow ?? [1, 1, 1])) }, uOwn: { value: k.light ?? 1.2 }, uScatter: { value: k.scatter ?? 1 } });
@@ -168,5 +168,14 @@ export async function createPlants({ lights }) {
       for (const m of kind.meshes) { const n = m.geometry.instanceCount; m.visible = n > 0 && m.geometry.index.count > 0; if (n) for (const k of ['m0', 'm1', 'm2', 'aVary']) { const a = m.geometry.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } }
     }
   }
-  return { group, update, kinds, wind };
+  /** Leave out what stands higher than y, when the building is opened. */
+  function below(y) {
+    for (const kind of kinds) {
+      const { geometry: g } = kind.caster; g.instanceCount = 0;
+      for (const item of kind.items) { item.off = item.M[7] > y; if (!item.off && Math.hypot(item.ball.center.x - 12, item.ball.center.z) < 70) kind.put(g, item, g.userData.grow); }
+      for (const k of ['m0', 'm1', 'm2', 'aVary']) g.attributes[k].needsUpdate = true; kind.caster.visible = g.instanceCount > 0;
+    }
+    last.identity();
+  }
+  return { group, update, below, kinds, wind };
 }

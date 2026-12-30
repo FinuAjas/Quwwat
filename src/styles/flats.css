@@ -1,0 +1,152 @@
+/* The 3D model of Good Hope Flats: bottom bar, labels in the scene, small plans, panels, joystick.
+   Loaded after hero.css and pages.css. `data-mode` on the hero says where the visitor is: outside, walk, opened or room. */
+.hero--flats { min-height: 600px; background: #1c2a1c; color: var(--ink); user-select: none; -webkit-user-select: none; }
+.hero--flats .hero__stage canvas { cursor: grab; }
+.hero--flats .hero__stage canvas:active { cursor: grabbing; }
+.hero--flats .hero__vignette { transition: opacity .6s; background:
+  linear-gradient(180deg, rgba(8, 14, 9, .62) 0%, rgba(8, 14, 9, .26) 9%, transparent 19%),
+  radial-gradient(ellipse 46% 52% at 0% 100%, rgba(8, 14, 9, .72), transparent 72%); }
+.hero--flats:not([data-mode="outside"]) .hero__vignette { background: linear-gradient(180deg, rgba(8, 14, 9, .62) 0%, rgba(8, 14, 9, .26) 9%, transparent 19%); }
+.hero--flats .hero__copy { max-width: min(420px, calc(100% - 2 * var(--gutter) - 760px)); transition: opacity .4s, visibility .4s; }
+.hero--flats .hero__logo { height: clamp(118px, 19vh, 172px); }
+.hero--flats .hero__lead { margin-top: 14px; font-size: 17px; }
+.hero--flats:not([data-mode="outside"]) .hero__copy { opacity: 0; visibility: hidden; }
+.hero--flats .ctl svg { width: 20px; height: 20px; }
+.hero--flats .ctl svg, .views__tab svg, .pin svg, .where__all svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ctl[aria-pressed="false"] { opacity: .6; }
+
+/* pictures of the model: on screen from the first paint, and turned over like a picture book where 3D is not possible */
+.hero--flats .loader__poster { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .7s ease, visibility 0s .7s; }
+.hero--flats .loader__poster.is-active { opacity: 1; visibility: visible; transition: opacity .7s ease; }
+.hero--flats.is-loading .dock, .hero--flats.is-static [data-mode="walk"] { display: none; }
+.hero--flats .loader__status { z-index: 2; }
+.hero--flats.is-static .loader { z-index: auto; background: none; }
+.hero--flats.is-static .loader__status { bottom: auto; top: 112px; }
+
+/* ---------- Outside / Walk around / Inside, with the places of that kind below ---------- */
+.dock { position: absolute; z-index: 2; right: var(--gutter); bottom: 34px; max-width: calc(100% - 2 * var(--gutter)); padding: 12px; border-radius: 22px; background: rgba(14, 22, 16, .68); border: 1px solid var(--line); backdrop-filter: blur(12px); animation: rise .9s var(--ease) both; }
+.dock .views { position: static; transform: none; display: flex; padding: 5px; background: rgba(0, 0, 0, .26); border-color: rgba(255, 255, 255, .16); backdrop-filter: none; }
+.dock .views__tab { flex: 1; justify-content: center; padding: 11px 24px; font-size: 15px; font-weight: 500; }
+.dock .views__tab svg { width: 19px; height: 19px; }
+.dock .views__tab:not(.is-active):hover { color: var(--ink); background: rgba(255, 255, 255, .08); }
+.dock .shots__track { max-width: none; margin: 10px 0 0; padding: 3px 2px 0; gap: 8px; scroll-snap-type: x proximity; }
+.dock .shots__track[hidden] { display: none; }
+.dock .shot { width: 112px; height: 66px; padding: 0; text-align: left; }
+.dock .shot span { left: 8px; bottom: 5px; font-size: 12px; color: #fff; }
+
+/* ---------- labels in the scene ---------- */
+.hero--flats .labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.labels > button { position: absolute; left: 0; top: 0; will-change: transform; transition: opacity .25s; }
+.labels > .is-hidden, .labels > .is-under { opacity: 0; visibility: hidden; }
+.labels--off > button { visibility: hidden; }
+.pin--go .pin__label { display: inline-flex; align-items: center; gap: 8px; background: var(--sand); color: var(--sand-ink); border-color: transparent; font-weight: 600; }
+.pin--go:hover .pin__label, .pin--go:focus-visible .pin__label { background: #f4dcc0; }
+.pin--go svg { width: 17px; height: 17px; stroke-width: 2; }
+.flat { display: grid; justify-items: center; gap: 3px; padding: 9px 15px; border-radius: 14px; background: rgba(14, 22, 16, .74); border: 1px solid rgba(255, 255, 255, .35); text-align: center; cursor: pointer; pointer-events: auto; }
+.flat { transition: background .2s, color .2s, opacity .25s; }
+.flat b { font: 400 21px/1.05 var(--font-display); }
+.flat span { font-size: 12px; color: var(--ink-soft); white-space: nowrap; }
+.flat.is-active, .flat:hover, .flat:focus-visible { background: var(--sand); color: var(--sand-ink); border-color: transparent; }
+.flat.is-active span, .flat:hover span, .flat:focus-visible span { color: rgba(31, 26, 20, .78); }
+.flat:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* ---------- small panels ---------- */
+.panel-glass { position: absolute; z-index: 2; border-radius: 18px; background: var(--glass-strong); border: 1px solid var(--line); backdrop-filter: blur(10px); padding: 14px; animation: panel-in .35s ease; }
+.panel-glass h2 { margin: 0 0 10px; font: 500 14px/1.2 var(--font-ui); letter-spacing: 0; }
+.minimap, .keys, .look, .where, .stick { display: none; }
+[data-mode="walk"] > .minimap { display: block; }
+[data-mode="walk"] > .keys { display: flex; }
+[data-mode="opened"] > .look, [data-mode="room"] > .where { display: block; }
+.minimap, .where { left: var(--gutter); top: 112px; }
+.minimap { width: 236px; }
+.where { width: 262px; }
+.plan svg { display: block; width: 100%; height: auto; border-radius: 10px; }
+.plan__you path { fill: #e8c9a5; opacity: .55; }
+.plan__you circle { fill: #e8c9a5; stroke: #1f1a14; }
+.plan__you--red path { fill: #e2463a; opacity: .32; }
+.plan__you--red circle { fill: #e2463a; stroke: #fff; }
+.stack { display: grid; gap: 12px; margin-top: 12px; }
+.stack > div > span { display: block; margin-bottom: 6px; font-size: 12px; color: var(--ink-soft); }
+.seg { display: flex; gap: 6px; }
+.seg button { flex: 1; min-width: 34px; height: 34px; padding: 0; border-radius: 10px; border: 1px solid var(--line); background: rgba(0, 0, 0, .22); font-size: 14px; cursor: pointer; transition: background .2s; }
+.seg button:hover { background: rgba(255, 255, 255, .16); }
+.seg button.is-active { background: var(--sand); border-color: transparent; color: var(--sand-ink); font-weight: 600; }
+.seg button:focus-visible, .where__all:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.look { left: var(--gutter); bottom: 34px; width: 300px; padding: 18px; }
+.look h2 { font: 400 25px/1.1 var(--font-display); }
+.look p { margin: 0 0 14px; font-size: 14px; line-height: 1.45; color: var(--ink-soft); }
+.where__all { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 4px 2px; border: 0; background: none; color: var(--ink-soft); font-size: 13px; cursor: pointer; }
+.where__all:hover { color: var(--ink); }
+.where__all svg { width: 17px; height: 17px; }
+
+/* ---------- keys and joystick ---------- */
+.keys { left: var(--gutter); bottom: 34px; align-items: center; gap: 18px; padding: 14px 20px 14px 16px; transition: opacity .8s, visibility .8s; }
+.keys.is-learnt { opacity: 0; visibility: hidden; }
+.keys__pad { display: grid; grid-template-columns: repeat(3, 30px); gap: 4px; }
+.keys__pad i { display: grid; place-items: center; height: 26px; border-radius: 7px; border: 1px solid var(--line); background: rgba(0, 0, 0, .25); font: 600 12px/1 var(--font-ui); }
+.keys__pad i:first-child { grid-column: 2; }
+.keys__pad i:nth-child(2) { grid-column: 1; }
+.keys p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-soft); }
+.keys b { color: #fff; font-weight: 600; }
+.stick { position: absolute; z-index: 2; left: 26px; bottom: 124px; width: 112px; height: 112px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .5); background: rgba(14, 22, 16, .35); touch-action: none; }
+.stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; border-radius: 50%; transform: translate(-50%, -50%); background: rgba(255, 255, 255, .88); }
+@media (pointer: coarse) {
+  [data-mode="walk"] > .stick { display: block; }
+  [data-mode="walk"] > .keys { display: none; }
+}
+
+/* ---------- between two places ---------- */
+.veil { position: absolute; inset: 0; background: #0d140e; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .45s ease, visibility 0s .45s; }
+.veil.is-on { opacity: 1; visibility: visible; transition: opacity .24s ease; }
+.hero__note { position: absolute; z-index: 2; left: 50%; top: 46%; transform: translate(-50%, -50%); margin: 0; padding: 12px 20px 12px 46px; border-radius: 999px; background: var(--glass-strong); border: 1px solid var(--line); backdrop-filter: blur(10px); font-size: 14px; }
+.hero__note[hidden] { display: none; }
+.hero__note::before { content: ""; position: absolute; left: 18px; top: 50%; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .3); border-top-color: var(--sand); animation: turn .9s linear infinite; }
+@keyframes turn { to { transform: rotate(1turn); } }
+
+/* ---------- full screen, smaller windows, phones ---------- */
+.hero--flats:fullscreen .hero__copy { opacity: 1; pointer-events: none; }
+.hero--flats:fullscreen .minimap, .hero--flats:fullscreen .where { top: 34px; }
+@media (max-width: 1280px) { .dock .shot { width: 100px; height: 62px; } .hero--flats .hero__copy { max-width: min(420px, calc(100% - 2 * var(--gutter) - 690px)); } }
+@media (max-width: 1100px), (max-height: 700px) {
+  .where { width: 236px; }
+  .keys p { font-size: 13px; }
+}
+@media (max-width: 1100px) {
+  .hero--flats .hero__copy { bottom: 210px; max-width: 420px; }
+  .hero--flats .hero__logo { height: 118px; }
+  .look { bottom: 126px; }
+  .keys { bottom: 126px; }
+}
+@media (max-width: 760px) {
+  .hero--flats .hero__vignette { background: linear-gradient(180deg, rgba(8, 14, 9, .66) 0%, transparent 22%, transparent 50%, rgba(8, 14, 9, .74) 100%); }
+  .hero--flats .hero__copy { left: 18px; right: 18px; bottom: 194px; }
+  .hero--flats .hero__logo { height: 104px; }
+  .hero--flats .hero__lead { font-size: 15px; margin-top: 10px; }
+  .hero--flats .map-controls { top: 88px; right: 12px; }
+  .hero--flats .map-controls .ctl-group, .hero--flats .map-controls [data-action="layers"] { display: none; } /* two fingers do that */
+  .dock { left: 12px; right: 12px; bottom: 30px; max-width: none; padding: 9px; overflow: hidden; }
+  .dock .views__tab { padding: 10px 8px; font-size: 13.5px; gap: 7px; }
+  .dock .shots__track { margin-top: 9px; gap: 8px; }
+  .dock .shot { width: 112px; height: 76px; }
+  .minimap { left: auto; right: 14px; top: auto; bottom: 116px; width: 142px; padding: 9px; }
+  .minimap h2, .where .plan, .where__all, .where .stack > div > span, .look p { display: none; }
+  .where, .look { left: 12px; right: 12px; top: auto; bottom: 194px; width: auto; padding: 11px 12px; }
+  .where h2 { margin-bottom: 9px; }
+  .where .stack { grid-template-columns: 5fr 4fr; gap: 14px; margin-top: 0; }
+  .where .seg, .look .seg { gap: 5px; }
+  .where .seg button { min-width: 0; }
+  .look { bottom: 108px; padding: 14px; }
+  .look h2 { font-size: 21px; }
+  .look .stack { margin-top: 0; }
+  .flat { padding: 6px 10px; border-radius: 11px; }
+  .flat b { font-size: 17px; }
+  .flat span { font-size: 11px; }
+  .hero--flats.is-static .loader__status { top: 96px; right: auto; }
+}
+@media (max-width: 760px) and (max-height: 700px) { .hero--flats .hero__logo { height: 78px; } .hero--flats .hero__lead { display: none; } }
+@media (max-height: 480px) and (min-width: 761px) { /* a phone held sideways */
+  .hero--flats .hero__copy, .minimap h2, .where .plan, .where__all, .look p, .hero--flats .map-controls { display: none; }
+  .dock { bottom: 12px; padding: 8px; } .dock .views__tab { padding: 8px 14px; font-size: 13px; } .dock .shot { width: 84px; height: 46px; }
+  .minimap { width: 120px; top: 74px; } .where, .look { top: 74px; bottom: auto; width: 210px; padding: 10px; } .stick { bottom: 24px; left: 24px; }
+}
+@media (prefers-reduced-motion: reduce) { .dock, .panel-glass { animation: none; } }

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { CONFIG, QUALITY } from './config.js';
+import { CONFIG, QUALITY, floorHeight } from './config.js';
 import { DIR } from './files.js';
 import { GROUND_LIGHT_GLSL, IN_MAP_GLSL, LIGHT_MAX, MOVING_GLSL, UNIT_PI, sunChunk } from './light.js';
 import { NOISE_GLSL } from '../hero/ground.js';
 import { texture } from '../hero/assets.js';
+import { PLAN_GLSL, SIDES } from './plan.js';
 
 /**
  * The building, the walls and houses around it, and the ground, in the approved colours.
@@ -27,7 +28,10 @@ const LOOK = {
   steel: [METAL, [0.56, 0.57, 0.58], 0.30, 0, 1, 0], alloy: [METAL, [0.52, 0.53, 0.55], 0.30, 0, 1, 0], gold: [PAINT, [0.64, 0.47, 0.22], 0.36, 0, 1.1, 0], chrome: [METAL, [0.75, 0.76, 0.78], 0.10, 0, 1, 0],
   letters: [PAINT, [0.86, 0.85, 0.82], 0.35, 0, 1, 0], fabric: [PAINT, [0.74, 0.72, 0.67], 0.9, 0, 0.4, 0], pot: [PAINT, [0.70, 0.69, 0.67], 0.4, 0, 1.1, 0], terra: [PAINT, [0.40, 0.155, 0.075], 0.75, 0, 1, 0], rubber: [PAINT, [0.022, 0.022, 0.023], 0.8, 0, 1, 0],
   lamp: [LAMP, [1, 0.74, 0.42], 0.5, 0, 1, 0],
+  cane: [PAINT, [0.30, 0.128, 0.034], 0.42, 0, 1, 0], caneseat: [PAINT, [0.66, 0.56, 0.44], 0.85, 0, 0.6, 0], blackmetal: [PAINT, [0.059, 0.031, 0.02], 0.45, 0, 1, 0], bowl: [PAINT, [0.46, 0.47, 0.455], 0.3, 0, 1, 0],
+  corewall: [PAINT, [0.81, 0.79, 0.74], 0.65, 0, 0.8, 0], corestep: [PAINT, [0.32, 0.316, 0.30], 0.25, 0, 1.1, 0], corefloor: [PAINT, [0.52, 0.53, 0.485], 0.18, 0, 1, 0], coremarble: [PAINT, [0.60, 0.555, 0.47], 0.15, 0, 1.1, 0], coresteel: [METAL, [0.56, 0.57, 0.58], 0.32, 0, 1, 0], coredark: [PAINT, [0.022, 0.024, 0.024], 0.14, 0, 1.1, 0],
 };
+const LIVING = (wall, more) => `mix(${['L', 'R'].map((k) => (SIDES[k][wall] + more).toFixed(3)).join(', ')}, f_.w)`; // where the living rooms begin and end
 const f = (n) => Number(n).toFixed(5), vec = (a) => `vec${a.length}(${a.map(f).join(', ')})`;
 
 /** Joints between blocks: how much of the pixel is joint; `id` = which block. */
@@ -96,8 +100,8 @@ const LEVEL = /* glsl */`
     c = mix(lawn * uLawn, vec3(0.140, 0.088, 0.050), soil) * vec3(k, k, k * 0.92); rough = 0.95; spec = 0.3; bump = mix((d.r * 0.6 + e.r) * 0.03, l1 * 0.012, fine);
   }`;
 
-export async function createShell({ file, light, lights }) {
-  const mats = file.meta.materials, ids = mats.map((m, i) => `#define ID_${m.toUpperCase()} ${i}`).join('\n'), n = mats.length, of = (m) => LOOK[m] ?? LOOK.white;
+export async function createShell({ file, balconies, light, lights }) {
+  const mats = [...file.meta.materials, ...balconies.meta.materials], ids = mats.map((m, i) => `#define ID_${m.toUpperCase()} ${i}`).join('\n'), n = mats.length, of = (m) => LOOK[m] ?? LOOK.white;
   const tables = `${ids}
     const vec3 BASE[${n}] = vec3[${n}](${mats.map((m) => vec(of(m)[1])).join(', ')});
     const vec4 LOOK[${n}] = vec4[${n}](${mats.map((m) => vec(of(m).slice(2))).join(', ')});
@@ -105,11 +109,11 @@ export async function createShell({ file, light, lights }) {
   const picture = texture(`${DIR}shell-light${QUALITY.fullPictures ? '' : '-small'}.webp`, { generateMipmaps: false, minFilter: THREE.LinearFilter });
   const road = texture(`${DIR}road.webp`, { repeat: true, anisotropy: 8 });
   const cut = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000); // everything above it is left out ("Look inside")
-  const uniforms = { ...light.uniforms, tLight: { value: picture }, tRoad: { value: road }, uLamps: { value: 1 }, uLawn: { value: new THREE.Vector3(1, 1, 1) } };
+  const uniforms = { ...light.uniforms, tLight: { value: picture }, tRoad: { value: road }, uLamps: { value: 1 }, uLawn: { value: new THREE.Vector3(1, 1, 1) }, uStorey: { value: new THREE.Vector2(-9, -8) }, uCutLight: { value: 0 } }; // uStorey: heights between which the rooms can be seen; uCutLight: brightness of cut walls, 0 = not cut
 
   function material(kind, js) {
     const m = new THREE.MeshStandardMaterial({ name: `Shell_${kind}`, color: 0xffffff }), level = kind === 'level';
-    m.shadowSide = THREE.DoubleSide; // faces nobody can see were left out, so walls may have no far side to cast from
+    if (!level) m.side = THREE.DoubleSide; m.shadowSide = THREE.DoubleSide; // faces nobody can see were left out, so walls may have no far side to cast from
     m.clippingPlanes = [cut]; m.clipShadows = true;
     m.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms);
@@ -127,11 +131,13 @@ export async function createShell({ file, light, lights }) {
           ${tables}
           #define UNIT ${f(CONFIG.unit)}
           varying vec3 vPos, vNor; varying float vRnd; flat varying int vId; ${kind === 'flat' ? 'varying vec2 vLightUv; uniform sampler2D tLight;' : kind === 'corner' ? 'varying vec3 vCorner;' : ''} ${js ? 'varying vec2 vJs;' : 'const vec2 vJs = vec2(0.0);'}
-          uniform sampler2D tDetail, tWood, tRoad; uniform vec3 uSun, uLawn; uniform float uLamps;
-          ${NOISE_GLSL}${MOVING_GLSL}${level ? GROUND_LIGHT_GLSL + FINE_GLSL : ''}${JOINTS_GLSL}
+          uniform sampler2D tDetail, tWood, tRoad; uniform vec3 uSun, uLawn; uniform float uLamps, uCutLight; uniform vec2 uStorey;
+          ${NOISE_GLSL}${MOVING_GLSL}${level ? '' : PLAN_GLSL}${level ? GROUND_LIGHT_GLSL + FINE_GLSL : ''}${JOINTS_GLSL}
           float rough = 0.7, metal = 0.0, spec = 1.0, bump = 0.0, sunlit = 1.0; vec3 glow = vec3(0.0), still = vec3(0.0);`)
         .replace('void main() {', `${level ? IN_MAP_GLSL : ''}\nvoid main() {`)
-        .replace('#include <color_fragment>', `{
+        .replace('#include <color_fragment>', `${level ? '' : `if (vPos.y > uStorey.x && vPos.y < uStorey.y) { vec4 f_ = inFlat(vPos); vec2 e_ = vec2(${LIVING('b', 1.622)}, ${LIVING('c', -2.972)}); if (f_.z < 3.5 && f_.x > e_.x && f_.x < e_.y && f_.y > 2.872 && f_.y < 7.878) discard; } // the outer wall of the red tower would show in two living rooms
+            if (uCutLight > 0.0 && !gl_FrontFacing) { gl_FragColor = vec4(vec3(0.045, 0.060, 0.052) * uCutLight, 1.0); return; } // the inside of a cut wall`}
+          {
             vec3 p = vPos, gn = normalize(vNor), c = vec3(0.5); int id = vId; float rnd = vRnd;
             ${level ? LEVEL : WALLS}
             ${kind === 'flat' ? `still = textureLod(tLight, vLightUv, 0.0).rgb; still *= still * ${f(LIGHT_MAX)};` : kind === 'corner' ? 'still = vCorner;' : 'vec4 g = groundLight(p.xz); still = g.rgb; sunlit = mix(g.a, 1.0, inShadowMap());'}
@@ -146,6 +152,7 @@ export async function createShell({ file, light, lights }) {
           }`)
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = glow;')
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= mix(spec, 1.0, metal); material.specularF90 *= mix(min(spec, 1.0), 1.0, metal);')
+        .replace('#include <fog_fragment>', level ? '#include <fog_fragment>' : `{ bool room = vPos.y > uStorey.x && vPos.y < uStorey.y && roomAt(inFlat(vPos)) < 8; gl_FragColor.rgb = haze(gl_FragColor.rgb, vFogWorld) * (room ? vec3(1.0) : fogColor); } // the room's side of windows and doors is not dimmed with the outside`)
         .replace('#include <lights_fragment_begin>', sunChunk())
         .replace('#include <lights_fragment_maps>', `
           irradiance += still * ${UNIT_PI};
@@ -165,5 +172,9 @@ export async function createShell({ file, light, lights }) {
     mesh.receiveShadow = !far || info.kind === 'level'; mesh.castShadow = !far && info.kind !== 'level';
     group.add(mesh); parts[info.name] = mesh;
   }
-  return { group, parts, cut, uniforms, materials: made, ready: Promise.all([picture.ready, road.ready]) };
+  // ---- chairs and tables on the sit-outs: one storey of them, put on every floor but the one whose real rooms are on view ----
+  const chairs = balconies.geometry('floor'), id = chairs.attributes.info.array, { middle, scale } = balconies.info('floor'); for (let i = 2; i < id.length; i += 4) id[i] += file.meta.materials.length;
+  const storeys = [0, 1, 2, 3, 4].map((n) => { const mesh = new THREE.Mesh(chairs, made.get('corner|false') ?? material('corner', false)); mesh.name = `balconies.${n}`; mesh.position.set(middle[0], middle[1] + floorHeight(n), middle[2]); mesh.scale.setScalar(scale); mesh.receiveShadow = mesh.castShadow = true; group.add(mesh); return mesh; });
+  const furnish = (level) => storeys.forEach((s, n) => { s.visible = n !== level; });
+  return { group, parts, cut, uniforms, materials: made, furnish, ready: Promise.all([picture.ready, road.ready]) };
 }

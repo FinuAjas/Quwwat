@@ -35,9 +35,18 @@ export const CONFIG = {
   haze: { density: 0.00022, height: 60, tint: [0.86, 1, 1.22], sun: [0.817, 0.673, 0.494], sky: [0.0282, 0.0507, 0.0926] },
   ground: { brightest: 5 }, // only read by the shared ground module when it loads
   clouds: { size: 210, wind: [5.5, 2.2], cover: 0.4, soft: 0.2 }, cloudShadow: 0,
+  // the sun for the opened building stands higher, so that it shines into the rooms
+  highSun: { color: [1, 0.897, 0.755], intensity: 2.7, position: [-90.4, 182.8, 144.6] },
   exposure: 2 ** -0.85 / UNIT,
   grade: { punch: 1.24, saturation: 1.3, slope: [1, 0.985, 0.985], shadows: [-0.07, 0.01, 0.07], highlights: [0.02, -0.005, -0.015], greens: 0.6 },
   post: { bloom: { strength: 0.1, radius: 0.7, threshold: 0.55, cap: 2 }, vignette: 0.26, grain: 0.012, sharpen: 0.55 },
+  // moods of the places, as in the design pictures: ev = exposure, dim = how much darker the outside looks from a room (the way a photographer balances a bright window)
+  looks: {
+    outside: { ev: -0.85, dim: 1, punch: 1.24, saturation: 1.3, greens: 0.6, vignette: 0.26, grain: 0.012, bloom: 0.1, threshold: 2.7 },
+    walk: { ev: -0.8 }, opened: { ev: -1.0 }, sitout: { ev: -0.05 },
+    room: { ev: 2.3, dim: 0.17, punch: 1.1, saturation: 1.14, greens: 0.35, vignette: 0.16, grain: 0.006, bloom: 0.14, threshold: 1.8 },
+    kitchen: { ev: 2.65 }, bedroom: { ev: 2.35, dim: 0.16 }, bath: { ev: 2.6 }, lobby: { ev: 1.75 },
+  },
   dust: 0.07, // on the lower parts of the cars
   shadows: { softness: 0.03, maxBlur: 1.1, gap: 0.00022 },
 

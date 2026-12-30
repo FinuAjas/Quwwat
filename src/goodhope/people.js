@@ -82,7 +82,7 @@ export async function createPeople({ light, lights, map, traffic }) {
   // three texels per bone (the rows of its matrix), one line per moment; the file stores shares of one with 15 bits, moves in 1/8 mm
   for (let i = 0; i < half.length; i++) half[i] = H(m.array[i] / (i % 4 === 3 ? 8000 : 32000 / 1.02));
   const tBones = new THREE.DataTexture(half, B * 3, frames, THREE.RGBAFormat, THREE.HalfFloatType); tBones.needsUpdate = true;
-  const sunLight = lights.sun.color.clone().multiplyScalar(lights.sun.intensity / Math.PI), group = new THREE.Group(), moving = [], list = [], way = new THREE.Vector3(), here = new THREE.Vector3(), eye = new THREE.Vector3(); group.name = 'People';
+  const { sunLight } = lights, group = new THREE.Group(), moving = [], list = [], way = new THREE.Vector3(), here = new THREE.Vector3(), eye = new THREE.Vector3(); group.name = 'People';
   // soft shade under the feet
   const spot = new THREE.PlaneGeometry(1.1, 0.8).rotateX(-Math.PI / 2), shade = new THREE.ShaderMaterial({
     name: 'Feet', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, vertexShader: 'varying vec2 vP; void main() { vP = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -134,5 +134,7 @@ export async function createPeople({ light, lights, map, traffic }) {
   }
   /** The bodies for close up: fetched after the start. */
   const finer = async () => { if (!QUALITY.bloom) return; const f = await pack('people-near'); for (const p of list) if (f.has(`${p.who}.0`)) p.levels[0] = p.body(f, 0); };
-  return { group, update, list, moving, inGate, finer };
+  /** Leave out who stands higher than y, when the building is opened. */
+  const below = (y) => { for (const p of list) p.hidden = p.pos.y > y; };
+  return { group, update, below, list, moving, inGate, finer };
 }

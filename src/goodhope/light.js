@@ -44,6 +44,7 @@ export function createLight({ renderer, lights, ground }) {
   const size = QUALITY.moving, target = new THREE.WebGLRenderTarget(size, size, { depthBuffer: true });
   target.depthTexture = new THREE.DepthTexture(size, size, THREE.UnsignedIntType);
   target.depthTexture.compareFunction = THREE.LessEqualCompare; target.depthTexture.minFilter = target.depthTexture.magFilter = THREE.LinearFilter;
+  renderer.initRenderTarget(target); // rooms may be photographed before the first frame
   const uniforms = {
     tNear: { value: near }, tFar: { value: far }, uNear: { value: rect(ground.near) }, uFar: { value: rect(ground.far) },
     tNoise: { value: texture(`${LIVE}surface/noise.webp`, { repeat: true, anisotropy: 8 }) }, tDetail: { value: texture(`${LIVE}surface/ground-detail.webp`, { repeat: true, anisotropy: 8 }) }, tWood: { value: texture(`${LIVE}surface/wood.webp`, { repeat: true, anisotropy: 8 }) },
