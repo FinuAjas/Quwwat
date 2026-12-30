@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
+import { LIVE, bytes } from './prefetch.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const smooth = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
@@ -23,10 +24,9 @@ function blur(arr, passes) {
  *
  * The route is sampled once: lane position, road height (from the terrain, so it works on any model) and
  * a speed that drops in bends. Every car is the same function of time, offset from the others, so cars
- * never catch each other. The scene's shadow map is static, so each car carries a soft blob shadow instead.
- * Car shapes and paints are copied from the model's own `Cars_*` meshes when it has them.
+ * never catch each other. The scene's shadow map is static, so each car brings its own shadow (see cars.js).
  */
-export function createTraffic(scene, site, heightAt, sun) {
+export function createTraffic(scene, cars, heightAt) {
   const T = CONFIG.traffic;
   if (!T?.count || reducedMotion) return { update() {} };
 
@@ -69,55 +69,31 @@ export function createTraffic(scene, site, heightAt, sun) {
   for (let i = 1; i <= n; i++) time[i] = time[i - 1] + (2 * (dist[i] - dist[i - 1])) / (speed[i] + speed[i - 1]);
   const length = dist[n], lap = time[n];
 
-  // ---- car meshes ----
+  // ---- the cars ----
   const group = new THREE.Group();
   group.name = 'Traffic';
-  const donors = [];
-  site.root.traverse((o) => { if (o.isMesh && o.name.startsWith('Cars_')) donors.push(o); });
-  const fallback = donors.length ? null : new THREE.BoxGeometry(1.8, 1.3, 4.3).translate(0, 0.75, 0);
-  const sunDir = new THREE.Vector3().fromArray(CONFIG.sun.position).normalize();
-  const reach = Math.min(1.6, (0.7 * Math.hypot(sunDir.x, sunDir.z)) / sunDir.y); // how far the shadow falls beside the car (m)
-  const away = new THREE.Vector2(-sunDir.x, -sunDir.z).normalize().multiplyScalar(reach);
-  const blobMat = new THREE.MeshBasicMaterial({
-    map: blobTexture(), color: 0x000000, transparent: true, depthWrite: false, fog: false,
-    opacity: 0.2 + 0.3 * Math.min(1, sun.intensity / 3.6), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-  });
-  const blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  const cars = [];
-  for (let i = 0; i < T.count; i++) {
-    const donor = donors[i % Math.max(1, donors.length)];
-    const body = new THREE.Mesh(
-      donor?.geometry ?? fallback,
-      donor?.material ?? new THREE.MeshStandardMaterial({ color: T.colors[i % T.colors.length], roughness: 0.4, metalness: 0.3 }),
-    );
-    body.receiveShadow = true; // passes through tree shadows from the static shadow map
-    const blob = new THREE.Mesh(blobGeo, blobMat);
-    blob.scale.set(2.7 + reach, 1, 5.2 + reach);
-    blob.layers.set(1); // overlay layer: skipped by the ambient-occlusion pass
-    const car = new THREE.Group();
-    car.add(body, blob);
+  const list = Array.from({ length: T.count }, (_, i) => {
+    const car = cars.moving(...T.cars[i % T.cars.length]);
     car.rotation.order = 'YXZ';
     group.add(car);
-    cars.push({ car, blob, offset: (i / T.count + (i % 2) * 0.04) * lap });
-  }
+    return { car, offset: (i / T.count + (i % 2) * 0.04) * lap };
+  });
   scene.add(group);
 
   function update(t) {
-    for (const c of cars) {
+    for (const c of list) {
       const tt = (t + c.offset) % lap;
       let lo = 0, hi = n; // last sample at or before tt
       while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (time[mid] <= tt) lo = mid; else hi = mid; }
       const k = (tt - time[lo]) / (time[hi] - time[lo]);
       const dx = px[hi] - px[lo], dy = py[hi] - py[lo], dz = pz[hi] - pz[lo];
-      c.car.position.set(px[lo] + dx * k, py[lo] + dy * k + 0.12, pz[lo] + dz * k);
+      c.car.position.set(px[lo] + dx * k, py[lo] + dy * k + 0.02, pz[lo] + dz * k);
       const yaw = Math.atan2(dx, dz);
       c.car.rotation.set(-Math.atan2(dy, Math.hypot(dx, dz)), yaw, 0);
-      // blob shadow falls away from the sun (world direction → car's local frame)
-      const cs = Math.cos(yaw), sn = Math.sin(yaw);
-      c.blob.position.set(away.x * cs - away.y * sn, 0.05, away.x * sn + away.y * cs);
       // cars grow in / out over a few metres at the gate, where the road leaves the model
       const d = dist[lo] + (dist[hi] - dist[lo]) * k;
       const s = smooth(0, 7, d) * smooth(0, 7, length - d);
+      c.car.userData.drive(d);
       c.car.visible = s > 0.01;
       c.car.scale.setScalar(Math.max(s, 0.01));
     }
@@ -126,63 +102,65 @@ export function createTraffic(scene, site, heightAt, sun) {
   return { group, update, length, lap };
 }
 
-function blobTexture() {
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = 64;
-  const g = cv.getContext('2d'), grad = g.createRadialGradient(32, 32, 6, 32, 32, 32);
-  grad.addColorStop(0, 'rgba(255,255,255,1)');
-  grad.addColorStop(0.55, 'rgba(255,255,255,0.75)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(cv);
-}
-
 /**
- * A loose flock of egrets flying a wide oval round the valley. All birds share one small mesh
- * (two wing triangles each) rebuilt on the CPU every frame — one draw call, a few dozen vertices.
+ * A loose flock of egrets circling over the hill. One sculpted bird (feathers, long neck, trailing legs) in three wing
+ * positions; the vertex shader glides from one to the next, so the wings beat and bend.
+ * birds.bin: vertices n, triangles m; per vertex 9 x int16 (middle position, then two bends; metres x 16000); 3 bytes
+ * colour (square root); triangles. The bird faces +x, z is up.
  */
-export function createBirds(scene) {
+export async function createBirds(scene, sunDir) {
   const B = CONFIG.birds;
-  if (!B?.count || reducedMotion) return { update() {} };
-  const [cx, , cz] = CONFIG.siteCenter, [rx, rz] = B.radius;
-  const pos = new Float32Array(B.count * 18);
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
-  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: B.color, side: THREE.DoubleSide }));
-  mesh.name = 'Birds';
-  mesh.frustumCulled = false;
-  mesh.layers.set(1); // overlay layer: skipped by the ambient-occlusion pass
-  scene.add(mesh);
+  if (!B?.count) return { update() {} };
+  const data = await bytes(`${LIVE}birds.bin`), [n, m] = new Uint32Array(data, 0, 2), p = new Int16Array(data, 8, n * 9), col = new Uint8Array(data, 8 + n * 18, n * 3), at = 8 + n * 21 + ((4 - ((n * 21) % 4)) % 4);
+  const geo = new THREE.BufferGeometry(), part = (k) => { const a = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) a[i * 3 + j] = p[i * 9 + k * 3 + j] / 16000; return new THREE.BufferAttribute(a, 3); };
+  geo.setAttribute('position', part(0)); geo.setAttribute('aBeat', part(1)); geo.setAttribute('aBend', part(2)); geo.setAttribute('aTone', new THREE.BufferAttribute(col, 3, true)); geo.setIndex(new THREE.BufferAttribute(new Uint16Array(data, at, m * 3), 1));
+  const flap = new THREE.InstancedBufferAttribute(new Float32Array(B.count), 1).setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aFlap', flap);
+  const material = new THREE.ShaderMaterial({
+    name: 'Birds', fog: true, side: THREE.DoubleSide,
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uSun: { value: sunDir }, uLight: { value: new THREE.Color(...CONFIG.sun.color).multiplyScalar(CONFIG.sun.intensity / Math.PI) } },
+    vertexShader: /* glsl */`
+      #include <common>
+      #include <fog_pars_vertex>
+      attribute vec3 aBeat, aBend, aTone; attribute float aFlap; varying vec3 vTone;
+      void main() {
+        vec3 q = position + aBeat * aFlap + aBend * aFlap * aFlap; vTone = aTone * aTone;
+        vec4 mvPosition = viewMatrix * instanceMatrix * vec4(q.x, q.z, -q.y, 1.0); gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: /* glsl */`
+      #include <common>
+      #include <fog_pars_fragment>
+      uniform vec3 uSun, uLight; varying vec3 vTone;
+      void main() {
+        vec3 n = normalize(cross(dFdx(vFogWorld), dFdy(vFogWorld))); if (dot(n, cameraPosition - vFogWorld) < 0.0) n = -n;
+        float nl = dot(n, uSun); // feathers let part of the light through
+        gl_FragColor = vec4(vTone * (uLight * (max(nl, 0.0) * 0.8 + max(-nl, 0.0) * 0.35) + mix(vec3(0.030, 0.032, 0.022), vec3(0.075, 0.085, 0.105), n.y * 0.5 + 0.5)), 1.0);
+        #include <fog_fragment>
+      }`,
+  });
+  const mesh = new THREE.InstancedMesh(geo, material, B.count);
+  mesh.name = 'Birds'; mesh.frustumCulled = false; scene.add(mesh);
 
   let seed = 7;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), [cx, cz] = B.centre, [rx, rz] = B.radius;
   const birds = Array.from({ length: B.count }, (_, i) => ({
-    lag: i * 0.022 + rnd() * 0.012,              // position along the path (radians behind the leader)
-    side: (i % 2 ? 1 : -1) * (2 + i * 2.2 + rnd() * 3), // loose V: metres left / right of the path
-    lift: rnd() * 6 - 3, phase: rnd() * 6.28, rate: 15 + rnd() * 3,
+    lag: i * 0.028 + rnd() * 0.014,                       // position along the path (radians behind the leader)
+    side: (i % 2 ? 1 : -1) * (1.5 + i * 1.9 + rnd() * 2.5), // loose V: metres left / right of the path
+    lift: rnd() * 5 - 2.5, phase: rnd() * 6.28, rate: 13 + rnd() * 2.5, rest: rnd() * 6.28,
   }));
-  const w = B.speed / ((rx + rz) / 2); // angular speed for roughly B.speed m/s
-  const half = B.span / 2, body = B.span * 0.3;
-
+  const w = B.speed / ((rx + rz) / 2), M = new THREE.Matrix4(), e = new THREE.Euler(0, 0, 0, 'YXZ'), q = new THREE.Quaternion(), v = new THREE.Vector3(), size = new THREE.Vector3().setScalar(B.size);
   function update(t) {
-    let o = 0;
-    for (const b of birds) {
-      const a = t * w - b.lag, ca = Math.cos(a), sa = Math.sin(a);
-      // forward = path tangent, right = across it (both horizontal)
-      let fx = -sa * rx, fz = ca * rz; const fl = Math.hypot(fx, fz); fx /= fl; fz /= fl;
-      const sx = -fz, sz = fx;
-      const x = cx + ca * rx + sx * b.side, z = cz + sa * rz + sz * b.side;
-      const y = B.height + b.lift + Math.sin(t * 0.5 + b.phase) * 1.5;
-      const flap = Math.sin(t * b.rate + b.phase) * 0.75 + 0.15; // wing angle above / below level
-      const wx = Math.cos(flap) * half, wy = Math.sin(flap) * half;
-      for (const sgn of [-1, 1]) {
-        pos[o++] = x + fx * body; pos[o++] = y; pos[o++] = z + fz * body;                                  // head
-        pos[o++] = x - fx * body; pos[o++] = y; pos[o++] = z - fz * body;                                  // tail
-        pos[o++] = x + sx * wx * sgn - fx * 0.1; pos[o++] = y + wy; pos[o++] = z + sz * wx * sgn - fz * 0.1; // wing tip
-      }
-    }
-    geo.attributes.position.needsUpdate = true;
+    if (reducedMotion) t = 4;
+    birds.forEach((b, i) => {
+      const a = t * w - b.lag, ca = Math.cos(a), sa = Math.sin(a); // oval path; the bird looks along its tangent
+      let fx = -sa * rx, fz = ca * rz; const l = Math.hypot(fx, fz); fx /= l; fz /= l;
+      const beat = smooth(-0.55, -0.25, Math.sin(t * 0.55 + b.rest)), s = Math.sin(t * b.rate + b.phase); // now and then a short glide
+      flap.array[i] = s * beat - 0.12 * (1 - beat);
+      v.set(cx + ca * rx - fz * b.side, B.height + b.lift + Math.sin(t * 0.5 + b.phase) * 1.5 - s * beat * 0.05, cz + sa * rz + fx * b.side);
+      e.set(-0.16, Math.atan2(-fz, fx), 0.03); // leaning into the turn
+      M.compose(v, q.setFromEuler(e), size); mesh.setMatrixAt(i, M);
+    });
+    mesh.instanceMatrix.needsUpdate = flap.needsUpdate = true;
   }
   update(0);
   return { mesh, update };

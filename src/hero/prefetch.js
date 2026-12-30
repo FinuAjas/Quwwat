@@ -1,17 +1,94 @@
 /**
- * Early downloads (no three.js). main.js calls `prefetchHero()` the moment it decides to show the 3D scene, so
- * the model files and the three.js library download alongside the scene code instead of after it: without
- * this, the .glb requests only went out once app.js, three.js and every module they import had arrived.
- * loader.js then takes the downloaded bytes with `takePrefetched()` (and falls back to its own request if a
- * prefetch failed).
+ * All downloads of the 3D scene (no three.js here). main.js calls `prefetchHero()` the moment it decides to show the
+ * scene, so every file in public/live3d and the three.js library download at the same time as the scene's own code
+ * instead of one after the other. The modules then ask for their files with `bytes()`, `json()` and `bitmap()`: they
+ * get the early download when there is one, and a request of their own otherwise.
  */
+import { getTier } from './tier.js';
 
-// `core` (terrain, roads, buildings, cars, hotspots) is shown as soon as it has loaded; the `extras` download at the
-// same time and are added as they arrive. tools/model-builder.html writes all three files.
-// An artist model delivered as one file: set extras to [].
-export const MODELS = {
-  core: './public/models/mountain-courtyard.glb',
-  extras: ['./public/models/mountain-courtyard-vegetation.glb', './public/models/mountain-courtyard-details.glb'],
+export const LIVE = './public/live3d/';
+
+// What is needed for the first picture, with sizes in KB for the progress bar (a wrong size only makes the bar uneven).
+// tools/live3d/manifest.py rewrites this list. full = desktops only (tiers ultra and high), small = phones only (tier low).
+const FILES = {
+  // <files>
+  all: {
+    'birds.bin': 44,
+    'cars.glb': 287,
+    'cars.json': 25,
+    'ground-kind.png': 16,
+    'ground-valley.webp': 348,
+    'people.bin': 1323,
+    'people.json': 38,
+    'places.bin': 65,
+    'places.json': 1,
+    'plants/low.bin': 46,
+    'plants/low.json': 3,
+    'plants/low.webp': 251,
+    'rocks.bin': 255,
+    'rocks.json': 2,
+    'site.glb': 1596,
+    'sky/around.webp': 18,
+    'sky/pool.webp': 26,
+    'sky/sky-dome.webp': 21,
+    'sky/sky-horizon.webp': 50,
+    'stage.webp': 12,
+    'surface/caustics.webp': 24,
+    'surface/ground-detail.webp': 104,
+    'surface/noise.webp': 71,
+    'surface/rock-normal.webp': 32,
+    'surface/rock.webp': 62,
+    'surface/roof-height.webp': 9,
+    'surface/roof.webp': 55,
+    'surface/sandstone.webp': 58,
+    'surface/stone.webp': 75,
+    'surface/water.webp': 7,
+    'surface/wood.webp': 13,
+    'trees/trees.bin': 186,
+  },
+  full: {
+    'ground-light.webp': 561,
+    'plants/bark.webp': 13,
+    'plants/trees.bin': 678,
+    'plants/trees.json': 5,
+    'plants/trees.webp': 244,
+    'trees/128/arecaA.webp': 95,
+    'trees/128/arecaB.webp': 84,
+    'trees/128/ashoka.webp': 172,
+    'trees/128/cocoA.webp': 197,
+    'trees/128/cocoB.webp': 181,
+    'trees/128/cocoC.webp': 225,
+    'trees/128/jackA.webp': 338,
+    'trees/128/jackB.webp': 345,
+    'trees/128/mangoA.webp': 428,
+    'trees/128/mangoB.webp': 343,
+    'trees/128/mangoC.webp': 460,
+    'trees/128/rainA.webp': 355,
+    'trees/128/rainB.webp': 339,
+    'trees/128/shadow.webp': 61,
+    'trees/128/teakA.webp': 289,
+    'trees/128/trees.json': 2,
+  },
+  small: {
+    'ground-light-small.webp': 203,
+    'trees/64/arecaA.webp': 37,
+    'trees/64/arecaB.webp': 33,
+    'trees/64/ashoka.webp': 54,
+    'trees/64/cocoA.webp': 76,
+    'trees/64/cocoB.webp': 69,
+    'trees/64/cocoC.webp': 84,
+    'trees/64/jackA.webp': 97,
+    'trees/64/jackB.webp': 100,
+    'trees/64/mangoA.webp': 124,
+    'trees/64/mangoB.webp': 101,
+    'trees/64/mangoC.webp': 129,
+    'trees/64/rainA.webp': 95,
+    'trees/64/rainB.webp': 93,
+    'trees/64/shadow.webp': 61,
+    'trees/64/teakA.webp': 86,
+    'trees/64/trees.json': 2,
+  },
+  // </files>
 };
 
 // Modules app.js needs from the CDN. Preloaded in parallel instead of being discovered one import level at a time.
@@ -22,9 +99,9 @@ const THREE_MODULES = [
   'examples/jsm/loaders/GLTFLoader.js',
   'examples/jsm/controls/OrbitControls.js',
   'examples/jsm/postprocessing/EffectComposer.js',
-  'examples/jsm/postprocessing/GTAOPass.js',
   'examples/jsm/postprocessing/UnrealBloomPass.js',
   'examples/jsm/renderers/CSS2DRenderer.js',
+  'examples/jsm/libs/meshopt_decoder.module.js',
   // imported by the modules above: listed too, so they do not wait for their importer to arrive
   'examples/jsm/utils/BufferGeometryUtils.js',
   'examples/jsm/postprocessing/Pass.js',
@@ -32,16 +109,14 @@ const THREE_MODULES = [
   'examples/jsm/postprocessing/ShaderPass.js',
   'examples/jsm/postprocessing/MaskPass.js',
   'examples/jsm/shaders/CopyShader.js',
-  'examples/jsm/shaders/GTAOShader.js',
-  'examples/jsm/shaders/PoissonDenoiseShader.js',
   'examples/jsm/shaders/LuminosityHighPassShader.js',
-  'examples/jsm/math/SimplexNoise.js',
 ];
 
-const pending = new Map(); // absolute URL -> { buffer: Promise<ArrayBuffer>, progress }
-let started = false;
+const pending = new Map(); // absolute URL -> Promise<ArrayBuffer>
+let started = false, total = 0, loaded = 0, report = () => {};
+const absolute = (path) => new URL(path, document.baseURI).href;
 
-/** Start the model downloads and preload three.js. Safe to call more than once. */
+/** Start the downloads and preload three.js. Safe to call more than once. */
 export function prefetchHero() {
   if (started) return;
   started = true;
@@ -52,45 +127,46 @@ export function prefetchHero() {
     link.href = THREE_BASE + path;
     document.head.appendChild(link);
   }
-  for (const path of [MODELS.core, ...MODELS.extras]) {
-    const url = new URL(path, document.baseURI).href;
-    const entry = { progress: null };
-    entry.buffer = download(url, entry);
-    entry.buffer.catch(() => {}); // loader.js retries with its own request
-    pending.set(url, entry);
+  for (const [name, kb] of Object.entries({ ...FILES.all, ...(getTier() === 'low' ? FILES.small : FILES.full) })) {
+    const url = absolute(LIVE + name), buffer = download(url, kb * 1024);
+    total += kb * 1024;
+    buffer.catch(() => {}); // `bytes` retries with a request of its own
+    pending.set(url, buffer);
   }
 }
 
-/**
- * The prefetched bytes of `url` as { buffer, onProgress(fn) }, or null if it was never prefetched.
- * Each file can be taken once (the memory is released to the loader).
- */
-export function takePrefetched(url) {
-  const entry = pending.get(url);
-  if (!entry) return null;
-  pending.delete(url);
-  return { buffer: entry.buffer, onProgress: (fn) => { entry.progress = fn; } };
-}
+/** `fn(share)` is called with the share (0-1) of the early downloads that has arrived. */
+export function onDownload(fn) { report = fn; fn(total ? loaded / total : 0); }
 
-async function download(url, entry) {
+async function download(url, size) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
-  // With gzip the Content-Length is the compressed size while the stream yields uncompressed bytes,
-  // so prefer the dev server's uncompressed length and clamp the fraction.
-  const total = Number(res.headers.get('X-Uncompressed-Length') || res.headers.get('Content-Length')) || 0;
-  if (!res.body || !total) return res.arrayBuffer();
-  const reader = res.body.getReader();
-  const chunks = [];
-  let loaded = 0;
+  let counted = 0;
+  const count = (n) => { const step = Math.min(size, counted + n) - counted; counted += step; loaded += step; report(loaded / total); };
+  if (!res.body) { const all = await res.arrayBuffer(); count(size); return all; }
+  const reader = res.body.getReader(), chunks = []; let length = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    chunks.push(value);
-    loaded += value.byteLength;
-    entry.progress?.(Math.min(0.99, loaded / total));
+    chunks.push(value); length += value.byteLength; count(value.byteLength);
   }
-  const out = new Uint8Array(loaded);
-  let at = 0;
+  count(size);
+  const out = new Uint8Array(length); let at = 0;
   for (const c of chunks) { out.set(c, at); at += c.byteLength; }
   return out.buffer;
+}
+
+/** A file's bytes. An early download is handed out once (its memory then belongs to the caller). */
+export async function bytes(path) {
+  const url = absolute(path), early = pending.get(url);
+  if (early) { pending.delete(url); try { return await early; } catch { /* ask again below */ } }
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
+  return res.arrayBuffer();
+}
+export const json = async (path) => JSON.parse(new TextDecoder().decode(await bytes(path)));
+/** A picture, decoded off the main thread, with its stored values untouched (no colour management, no alpha multiplication). */
+export async function bitmap(path) {
+  const blob = new Blob([await bytes(path)]);
+  try { return await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); } catch { return createImageBitmap(blob); }
 }

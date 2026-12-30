@@ -12,7 +12,7 @@ import { frameCamera } from './scene.js';
  * show the last still for a frame; only the image encoding is asynchronous.
  * Returns a promise of { [presetName]: { thumb: objectURL, large: objectURL } }.
  */
-export async function capturePresets(renderer, scene, camera, names, { thumb = [336, 216], large = [1600, 1000], render = () => renderer.render(scene, camera) } = {}) {
+export async function capturePresets(renderer, scene, camera, names, { thumb = [336, 216], large = [1600, 1000], render = () => renderer.render(scene, camera), prepare = () => {} } = {}) {
   const canvas = renderer.domElement;
   if (!canvas.width || !canvas.height) return {}; // page loaded while hidden / zero-sized: skip, thumbnails are optional
   const saved = { pos: camera.position.clone(), quat: camera.quaternion.clone(), view: camera.view && { ...camera.view }, aspect: camera.aspect, fov: camera.fov };
@@ -37,6 +37,7 @@ export async function capturePresets(renderer, scene, camera, names, { thumb = [
     camera.position.fromArray(p.position);
     camera.lookAt(target.fromArray(p.target));
     camera.updateMatrixWorld();
+    prepare(camera); // levels of detail for this position
     render(); // the copies below must be taken in the same task, before the drawing buffer is cleared
     stills.push({ name, thumb: crop(...thumb), large: crop(...large) });
   }
@@ -68,7 +69,7 @@ const POSTERS = [
  * post-processing chain and posts it to serve.py, which writes it into public/assets/images/.
  * Run it before the animation loop starts. Returns [{ file, kb, ok }].
  */
-export async function savePosters(renderer, camera, post, quality = 0.6) {
+export async function savePosters(renderer, camera, post, prepare = () => {}, quality = 0.6) {
   const canvas = renderer.domElement;
   const saved = { size: renderer.getSize(new THREE.Vector2()), ratio: renderer.getPixelRatio(), pos: camera.position.clone(), quat: camera.quaternion.clone() };
   const setFrame = (w, h) => { renderer.setSize(w, h, false); post.setSize(w, h); frameCamera(camera, w, h); };
@@ -81,7 +82,8 @@ export async function savePosters(renderer, camera, post, quality = 0.6) {
       camera.position.fromArray(p.position);
       camera.lookAt(target.fromArray(p.target));
       camera.updateMatrixWorld();
-      post.update(0, target, camera.position.distanceTo(target));
+      prepare(camera);
+      post.update(0);
       post.render(); // the copy below must run in the same task, before the drawing buffer is cleared
       const copy = document.createElement('canvas'); copy.width = w; copy.height = h;
       copy.getContext('2d').drawImage(canvas, 0, 0);
