@@ -136,6 +136,13 @@ main .section:not(.section--dark) .btn--sand:hover { background: #333a31; }
 .points h3 { margin: 0 0 8px; font: 400 24px/1.2 var(--font-display); }
 .points p { margin: 0; font-size: 15px; color: var(--text-soft); }
 
+/* vision and mission: two statements side by side */
+.aims { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(32px, 7vw, 112px); }
+.aims > div { padding-top: 24px; border-top: 1px solid var(--rule); }
+.aims h3 { margin: 0 0 14px; font: 400 clamp(26px, 2.4vw, 32px)/1.2 var(--font-display); }
+.aims p { margin: 0; max-width: 520px; font-size: 17px; line-height: 1.6; color: var(--text-soft); }
+@media (max-width: 760px) { .aims { grid-template-columns: 1fr; } }
+
 /* label / value list (contact details, location facts) */
 .facts { margin: 28px 0 32px; display: grid; }
 .facts div { display: grid; grid-template-columns: 120px 1fr; gap: 16px; padding: 16px 0; border-top: 1px solid var(--rule); }
