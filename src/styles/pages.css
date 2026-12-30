@@ -87,7 +87,7 @@ main .section:not(.section--dark) .btn--sand:hover { background: #333a31; }
 .split--flip > :first-child { order: 2; }
 .split p { margin: 0 0 16px; max-width: 520px; font-size: 17px; color: var(--text-soft); }
 .split__media { margin: 0; }
-.split__media img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 2px; background: var(--paper-2); }
+.split__media img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 2px; background: var(--paper-2); }
 .split__media figcaption { margin-top: 12px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-soft); }
 
 /* picture cards: the places on a site */
