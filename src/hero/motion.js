@@ -21,7 +21,9 @@ export function createMotion() {
 
   function patchSway(mesh) {
     const mat = mesh.material.clone(); // the people without the attribute keep the shared, unpatched material
-    mat.onBeforeCompile = (shader) => {
+    const { onBeforeCompile, customProgramCacheKey } = mesh.material; // clone() drops these: keep the surface detail (surfaces.js)
+    mat.onBeforeCompile = (shader, renderer) => {
+      onBeforeCompile.call(mat, shader, renderer);
       shader.uniforms.uMotionTime = time;
       shader.uniforms.uMotionAmount = amount;
       shader.vertexShader = `attribute vec4 sway;\nuniform float uMotionTime;\nuniform float uMotionAmount;\n${shader.vertexShader}`.replace(
@@ -29,7 +31,7 @@ export function createMotion() {
         `#include <begin_vertex>\ntransformed += sway.xyz * (uMotionAmount * cos(uMotionTime * ${CLAP_RATE.toFixed(4)} + sway.w));`,
       );
     };
-    mat.customProgramCacheKey = () => 'people-sway';
+    mat.customProgramCacheKey = () => `people-sway-${customProgramCacheKey.call(mat)}`;
     mesh.material = mat;
   }
 

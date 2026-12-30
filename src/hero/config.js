@@ -181,6 +181,8 @@ export const CONFIG = {
     tile: ['Pool_Deck'],
     rubber: ['Play_Surface'],
     car: ['Car_White', 'Car_Silver', 'Car_Black', 'Car_Red', 'Car_Blue'],
+    rock: ['Rock'],
+    cloth: ['People'],
   },
   // Grass tufts on the lawns (count per tier: QUALITY.grass). They shrink away between `near` and `far` metres from
   // the camera. area = the part of the terrain to scatter over; lawnGreen = how green (linear vertex colour, 0–1) the

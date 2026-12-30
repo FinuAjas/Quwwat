@@ -67,7 +67,11 @@ export async function loadSite(renderer, onProgress = () => {}) {
       if (o.isMesh) {
         o.castShadow = !!o.userData.castShadow && CONFIG.shadowsFor(o);
         o.receiveShadow = !!o.userData.receiveShadow;
-        if (!o.geometry.attributes.normal || o.userData.recomputeNormals) o.geometry.computeVertexNormals();
+        if (!o.geometry.attributes.normal || o.userData.recomputeNormals) {
+          o.geometry.computeVertexNormals();
+          // GLTFLoader gives meshes stored without normals a flat-shaded material; the normals are smooth now, so use them
+          if (o.material?.flatShading) { o.material.flatShading = false; o.material.needsUpdate = true; }
+        }
         for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) {
           const t = o.material?.[key];
           if (t) t.anisotropy = maxAniso;

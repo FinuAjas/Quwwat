@@ -175,14 +175,14 @@ function broadleaf(shape, seed, lod) {
   limb(soup, new THREE.Vector3(0, -0.03, 0), top, 0.034, 0.02, lod ? 4 : 7);
   if (lod) { // mid: a coarse heart and larger cards — only the outline has to read
     core(main, 0, seed);
-    dress(shape.cards * 0.36, shape.cardSize * 1.65);
+    dress(shape.cards * 0.28, shape.cardSize * 1.8);
   } else {
     core(main, 1, seed);
     sides.forEach((l, i) => {
       core(l, 0, seed + 3 + i);
       limb(soup, top.clone().setY(shape.trunk * 0.8), new THREE.Vector3(l.x * 0.8, l.y - l.r * l.sy * 0.5, l.z * 0.8), 0.022, 0.01, 4);
     });
-    dress(shape.cards * 2.1, shape.cardSize * 0.95);
+    dress(shape.cards * 1.6, shape.cardSize * 1.05);
   }
   return soup.build();
 }

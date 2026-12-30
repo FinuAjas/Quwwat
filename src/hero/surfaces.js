@@ -12,13 +12,15 @@ import { CONFIG } from './config.js';
  *  - roof      : overlapping clay tiles with real relief (they catch the sun and shade each other), each fired a little
  *                differently, with moss and rain-darkened patches
  *  - car       : splits the one car material into paint, glass, rubber and lamps by vertex colour (white = paint)
+ *  - rock      : weathered stone — bedding, cracks, mineral speckle, lichen, moss on top, soil at the foot
+ *  - cloth     : the people — soft creases and weave on clothes, a little warmth and sheen on skin
  *  - relief    : roof, asphalt, terrain, wall and stone also bend the surface normal, so the sun picks out their texture
  *  - every building also gets its own slight lighter / darker, warmer / cooler cast
  * All of it is computed in the fragment shader from world (or object) position: no textures or UVs, on every tier.
  * Fine detail fades out with distance, so the aerial view does not shimmer.
  * Textured artist materials should not be listed: their detail belongs in the textures.
  */
-const KINDS = ['wall', 'roof', 'stone', 'terrain', 'asphalt', 'marking', 'brick', 'flagstone', 'tile', 'rubber', 'timber', 'car'];
+const KINDS = ['wall', 'roof', 'stone', 'terrain', 'asphalt', 'marking', 'brick', 'flagstone', 'tile', 'rubber', 'timber', 'car', 'rock', 'cloth'];
 
 export function createSurfaces() {
   const W = CONFIG.surfaces;
@@ -33,11 +35,16 @@ export function createSurfaces() {
     const mat = material.clone();
     mat.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vWxPos; varying vec3 vWxLocal; varying vec3 vWxNormal; varying float vWxBase; varying float vWxTint;')
+        .replace('#include <common>', `#include <common>\n#define KIND ${kind}\nvarying vec3 vWxPos; varying vec3 vWxLocal; varying vec3 vWxNormal; varying float vWxBase; varying float vWxTint;`)
         .replace('#include <project_vertex>', `#include <project_vertex>
           vWxLocal = transformed;
-          vWxPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-          vWxNormal = normalize(mat3(modelMatrix) * normal);
+          #if defined(USE_INSTANCING) && ${is('rock')}
+            vWxPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;   // every rock its own pattern
+            vWxNormal = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+          #else
+            vWxPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+            vWxNormal = normalize(mat3(modelMatrix) * normal);
+          #endif
           vWxBase = modelMatrix[3].y;                                              // the object's ground level
           vWxTint = fract(sin(dot(modelMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453); // one random value per object`);
       shader.fragmentShader = shader.fragmentShader
@@ -57,6 +64,8 @@ export function createSurfaces() {
             float n = wxNoise(p);
             return vec2(wxNoise(p + vec2(0.12, 0.0)) - n, wxNoise(p + vec2(0.0, 0.12)) - n) / 0.12;
           }
+          // 0–1 noise over all three directions (three projections averaged, contrast restored): no streaks or seams on any side
+          float wx3(vec3 p) { return clamp((wxNoise(p.xy) + wxNoise(p.yz + 7.3) + wxNoise(p.zx + 3.1) - 1.5) * 0.6 + 0.5, 0.0, 1.0); }
           // Pavers: q = position in paver units (rows staggered by half). Returns a per-paver tint in x, the joint mask in y (0 on a joint).
           vec2 wxPavers(vec2 q, float joint) {
             q.x += 0.5 * mod(floor(q.y), 2.0);
@@ -172,6 +181,30 @@ export function createSurfaces() {
                   wxGloss = mix(0.22, 0.6, dust); wxMetal = 0.25;
                 }
               #endif
+            #elif ${is('rock')}
+              vec3 rn = normalize(vWxNormal);
+              float lump = wx3(p * 1.5), grit = wx3(p * 7.0 + 3.0), fleck = wx3(p * 21.0);
+              float bed = wxNoise(vec2(dot(p.xz, vec2(0.6, 0.4)) * 0.6, p.y * 4.0 + lump * 3.0));                           // faint bedding
+              float crack = 1.0 - smoothstep(0.0, 0.07, abs(wx3(p * 1.0 + 17.0) - 0.5) + 0.05 * grit);
+              c *= mix(1.0, (0.4 + 0.55 * lump + 0.16 * bed) * (0.72 + 0.5 * grit) * mix(1.0, 0.65 + 0.7 * fleck, near), ${A});
+              c = mix(c, c * vec3(1.3, 0.93, 0.62), smoothstep(0.5, 0.8, wx3(p * 0.8 + 31.0)) * 0.6 * ${A});                 // iron stain
+              c *= 1.0 - 0.6 * crack * mid * ${A};
+              c = mix(c, vec3(0.24, 0.26, 0.2), smoothstep(0.6, 0.75, wx3(p * 3.0 + 50.0) * 0.6 + fleck * 0.4) * 0.5 * mid * ${A}); // lichen
+              c = mix(c, vec3(0.05, 0.08, 0.022) * (0.6 + 0.9 * grit), smoothstep(0.6, 1.0, rn.y + (lump - 0.5) * 0.9) * smoothstep(0.42, 0.6, wxNoise(p.xz * 0.6 + 8.0)) * 0.8 * ${A}); // moss
+              wxBump = (vec3(wx3(p * 7.0 + vec3(3.2, 3.0, 3.0)), wx3(p * 7.0 + vec3(3.0, 3.2, 3.0)), wx3(p * 7.0 + vec3(3.0, 3.0, 3.2))) - grit) * 1.9 * mid * ${A};
+            #elif ${is('cloth')}
+              vec3 l = vWxLocal;                                       // moves with the swings
+              bool skin = c.g > c.r * 0.33 && c.g < c.r * 0.68 && c.b > c.g * 0.3 && c.b < c.g * 0.75;
+              if (skin) {
+                c *= vec3(1.04, 0.98, 0.94) * (0.94 + 0.12 * wxNoise(l.xy * 14.0 + l.z * 9.0));
+                wxGloss = 0.55;
+              } else {
+                vec2 q = vec2((l.x + l.z) * 15.0, l.y * 5.0 + (l.x - l.z) * 6.0);   // creases hang mostly downwards
+                float crease = wxNoise(q) * 0.65 + wxNoise(q * 2.3 + 5.0) * 0.35;
+                c *= mix(1.0, 0.72 + 0.56 * crease, mid * ${A});
+                { vec2 g = wxGrad(q) * 0.3 * mid * ${A}; wxBump = vec3(g.x, 0.0, g.x) * 0.8; }
+                wxGloss = 0.9;
+              }
             #endif
             #if KIND < 3
               // per-building cast: slightly lighter / darker and warmer / cooler
@@ -184,7 +217,7 @@ export function createSurfaces() {
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           normal = normalize(normal + (viewMatrix * vec4(wxBump, 0.0)).xyz);`);
     };
-    mat.customProgramCacheKey = () => `surface-v2-${kind}-${A}`;
+    mat.customProgramCacheKey = () => `surface-v3-${kind}-${A}`;
     patched.set(material.uuid, mat);
     return mat;
   }
