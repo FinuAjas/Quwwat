@@ -110,7 +110,7 @@ function dress(m, uniforms, { key, vertexPars, vertexMain, normal, pars = '', ma
       .replace('#include <lights_fragment_begin>', sunChunk().replaceAll('RE_Direct( directLight', 'gone += directLight.color * max(dot(-geometryNormal, directLight.direction), 0.0); RE_Direct( directLight'))
       .replace('#include <lights_fragment_maps>', `
         irradiance += mix(still, behind, through) * ${UNIT_PI}; vec3 rv = normalize(vPos - cameraPosition), wn = inverseTransformDirection(normal, viewMatrix), wg = inverseTransformDirection(nonPerturbedNormal, viewMatrix), ro = reflect(rv, wn); ro -= 2.0 * min(dot(ro, wg), 0.0) * wg; // never into the surface itself
-        ${cloth ? '' : `vec3 below; ${polished ? 'if (rough < 0.2 && vNor.y > 0.98 && onPolished(vPos, rough, below)) radiance += below; else' : ''} radiance += roomView(vPos, wn, ro, min(rough + geometryRoughness * 0.5, 1.0), still * UNIT);`}`)
+        ${cloth ? '' : `vec3 below; ${polished ? 'if (rough < 0.2 && vNor.y > 0.98 && onPolished(vPos, rough, below)) radiance += below; else' : ''} radiance += mix(roomView(vPos, wn, ro, min(rough + geometryRoughness * 0.5, 1.0), still * UNIT), still * UNIT, smoothstep(0.25, 0.8, geometryRoughness));`}`) // on thin round things (curtain rods, handles) a mirror picture would only flicker
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         ${cloth || double ? 'reflectedLight.directDiffuse *= 1.0 - through; reflectedLight.directDiffuse += gone * material.diffuseColor * RECIPROCAL_PI * through;' : ''}`);
     shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform float uCutLight;\nvoid main() {');

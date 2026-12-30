@@ -95,7 +95,7 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
 
   const clock = new THREE.Clock(); let now = 0;
   function draw(t = now, dt = 0) {
-    renderer.info.reset(); rig.update(dt); tour.update(dt); lights.update(t); trees.update(t, camera); plants.update(t, camera); grass.update(t); vehicles.cars.update(camera); vehicles.traffic.update(dt); people.update(dt, camera); birds.update(t, camera); ui?.update(dt);
+    renderer.info.reset(); rig.update(dt); tour.update(dt); lights.update(t); trees.update(t, camera); plants.update(t, camera); grass.update(t); vehicles.traffic.update(dt); vehicles.update(camera); people.update(dt, camera); birds.update(t, camera); ui?.update(dt);
     light.drawMoving([...vehicles.moving, ...people.moving]); post.update(t); post.render();
   }
   function frame() { const dt = Math.min(clock.getDelta(), 0.1); now += dt; if (perf.tick()) draw(now, dt); }

@@ -132,7 +132,7 @@ function shadowMaterial(site, sunDir) {
 /**
  * `model` is the loaded cars.glb scene, `places` the list in cars.json, `site` the light grid from the forest.
  * Returns { group, pick, update(camera), moving(kind, paint) }: `pick` = shapes for the pointer; `moving` makes a car with its shadow for the traffic, whose
- * `userData.drive(metres)` turns the wheels. `open` = light from six sides for the moving cars (default: the average of the parked ones).
+ * `userData.drive(metres)` turns the wheels, and `shape(kind, lod)` the body in another level of detail. `open` = light from six sides for the moving cars (default: the average of the parked ones).
  */
 export function createCars({ model, places, site, sunDir, open }) {
   const geometry = {};
@@ -191,5 +191,5 @@ export function createCars({ model, places, site, sunDir, open }) {
     car.add(body, shadow);
     return car;
   }
-  return { group, pick, update, moving };
+  return { group, pick, update, moving, shape: (kind, lod) => geometry[KINDS[kind] + lod] };
 }

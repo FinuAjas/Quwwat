@@ -134,14 +134,13 @@ def main():
     os.makedirs(PUBLIC, exist_ok=True)
     b, g = load_part('building'), load_part('ground')
     # one light picture: the building on top, the ground's upright faces below
-    im = np.concatenate([charts.picture(b['L'], b['light'], WIDTH), charts.picture(g['L'], g['light'], WIDTH)])
-    H = im.shape[0]
-    picture(os.path.join(PUBLIC, 'shell-light.webp'), im)
-    small = np.asarray(Image.fromarray((np.sqrt(np.clip(im / LMAX, 0, 1)) * 255 + .5).astype('u1')).resize((WIDTH // 2, H // 2), Image.BOX))
-    Image.fromarray(small).save(os.path.join(PUBLIC, 'shell-light-small.webp'), quality=82, method=6)
+    for file, times, q in (('shell-light-small', 1, 82), ('shell-light', 0, 86)):
+        ims = [charts.picture(p['L'], p['light'], WIDTH, None, times) for p in (b, g)]
+        picture(os.path.join(PUBLIC, file + '.webp'), np.concatenate(ims), q)
+    H, below = sum(len(im) for im in ims), len(ims[0])
     out = WebFile('shell')
     out.meta = dict(materials=MATS, lightMax=LMAX, picture=[WIDTH, H], ground=ground_pictures())
-    top = {'building': 0, 'ground': b['L']['height']}
+    top = {'building': 0, 'ground': below}
     for name, p in (('building', b), ('ground', g)):
         uv = np.zeros((len(p['P']), 3, 2))
         uv[p['flat']] = p['L']['corner'] + [0, top[name]]
@@ -157,6 +156,13 @@ def main():
         p.update({k: np.concatenate([p[k], v]) for k, v in dict(P=P2, N=N2, js=js2, mat=p['mat'][of], r=p['r'][of], flat=yes, rest=~yes, level=~yes).items()})
         uv, e = np.concatenate([uv, c2]) / [WIDTH, H], np.concatenate([e, np.zeros((len(of), 3, 3))])
         log(name, len(over), 'faces cut at the border of the light picture')
+        # lanterns and ceiling lamps shine by themselves: no light is stored for them
+        raw = load('raw_' + name)
+        lamp = raw['mat'] == short(undump('raw_' + name)).index('lamp')
+        n = int(lamp.sum())
+        yes = np.ones(n, bool)
+        p.update({k: np.concatenate([p[k], v]) for k, v in dict(P=raw['P'][lamp].astype('f8'), N=raw['N'][lamp], js=raw['js'][lamp], mat=np.full(n, MATS.index('lamp')), r=raw['r'][lamp], flat=~yes, rest=yes, level=~yes).items()})
+        uv, e = np.concatenate([uv, np.zeros((n, 3, 2))]), np.concatenate([e, np.zeros((n, 3, 3))])
         c = p['P'].mean(1)
         near = (np.abs(p['P'][..., 0] - 11.5) < 27).all(1) & (np.abs(p['P'][..., 1] - 8) < 30).all(1)
         glass = np.isin(p['mat'], [MATS.index(m) for m in GLASS])

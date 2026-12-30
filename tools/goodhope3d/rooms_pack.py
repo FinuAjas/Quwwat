@@ -113,16 +113,12 @@ def picture(d, L, light, asked, name, half, quality):
     white = np.minimum(np.minimum(top, p99 * 1.25), half_ * 8).clip(2e-3)
     s = np.sqrt(np.clip(E / white[own][:, None], 0, 1))
     share = s / np.maximum(s.sum(1, keepdims=True), 1e-5) * SHARE
-    planes = [charts.picture(L, np.repeat(v[:, None], 3, 1), WIDTH)[..., 0] for v in (s.mean(1), share[:, 0], share[:, 2])]
-    for p in planes[1:]:
-        p[p == 0] = SHARE / 3
-    im = np.concatenate(planes)
-    out = Image.fromarray((np.clip(im + (np.random.default_rng(2).random(im.shape) - .5) / 255, 0, 1) * 255 + .5).astype('u1'))
-    if half:
-        out = out.resize((WIDTH // 2, im.shape[0] // 2), Image.BOX)
-    out.save(os.path.join(PUBLIC, name + '.webp'), quality=quality, method=6)
-    out.resize((out.width // 2, out.height // 2), Image.BOX).save(os.path.join(PUBLIC, name + '-small.webp'), quality=quality - 4, method=6)
-    log(name, out.size, os.path.getsize(os.path.join(PUBLIC, name + '.webp')) // 1024, 'KB')
+    lit = s.max(1) > .004  # without light a pixel has no colour either
+    for file, times, q in ((name, int(half), quality), (name + '-small', int(half) + 1, quality - 4)):
+        im = np.concatenate([charts.picture(L, v[:, None], WIDTH, lit, times, empty)[..., 0] for v, empty in ((s.mean(1), 0), (share[:, 0], SHARE / 3), (share[:, 2], SHARE / 3))])
+        path = os.path.join(PUBLIC, file + '.webp')
+        Image.fromarray((np.clip(im + (np.random.default_rng(2).random(im.shape) - .5) / 255, 0, 1) * 255 + .5).astype('u1')).save(path, quality=q, method=6)
+        log(file, im.shape[1], 'x', im.shape[0], os.path.getsize(path) // 1024, 'KB')
     return white, L['height']
 
 

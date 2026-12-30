@@ -14,7 +14,7 @@ export const QUALITY = {
 }[TIER];
 
 export const LOOKS = {}, LOOK_NAME = 'day', DESKTOP_ZOOM = 1;
-export const isNarrowView = () => innerWidth <= 760 || innerHeight > innerWidth * 1.1;
+export const isNarrowView = () => innerHeight >= innerWidth; // = (orientation: portrait), like the first picture
 
 /** Height of a floor above the ground; 0 = ground floor, 5 = roof. */
 export const floorHeight = (n) => 0.6 + 3.05 * n;
@@ -48,7 +48,7 @@ export const CONFIG = {
     kitchen: { ev: 2.65 }, bedroom: { ev: 2.22, dim: 0.17 }, bath: { ev: 2.6 }, lobby: { ev: 1.75 },
   },
   dust: 0.07, // on the lower parts of the cars
-  shadows: { softness: 0.03, maxBlur: 1.1, gap: 0.00022 }, roomShadows: { softness: 0.01, maxBlur: 0.35 },
+  shadows: { softness: 0.014, maxBlur: 0.8, gap: 0.00022, steady: true }, roomShadows: { softness: 0.01, maxBlur: 0.35 },
 
   // light on the trees; turn = angle in degrees by which the tree pictures (lit from 238 degrees) are turned towards this sun (214)
   forest: { list: './public/goodhope3d/trees.bin', sun: 0.80, sky: [0.80, 0.83, 0.49], deepSky: 0.35, deepSun: 0.2, turn: 24 },

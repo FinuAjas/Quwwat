@@ -77,7 +77,7 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
 
   function update(dt) {
     if (state.mode === 'room') {
-      const at = roomAt(rig.eye.at.x, rig.eye.at.z); if (at && at[1] !== state.room) { state.room = at[1]; say(); } want = LOOKS[state.room] ?? IN; rooms.update();
+      const at = roomAt(rig.eye.at.x, rig.eye.at.z), name = at?.[1] === 'stairs' ? 'lobby' : at?.[1]; if (at && name !== state.room) { state.room = name; say(); } want = LOOKS[state.room] ?? IN; rooms.update();
     }
     if (dt) adapt(dt);
   }

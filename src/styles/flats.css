@@ -17,7 +17,9 @@
 
 /* pictures of the model: on screen from the first paint, and turned over like a picture book where 3D is not possible */
 .hero--flats .loader__poster { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .7s ease, visibility 0s .7s; }
-.hero--flats .loader__poster.is-active { opacity: 1; visibility: visible; transition: opacity .7s ease; }
+.hero--flats .loader__poster.is-active { opacity: 1; visibility: inherit; transition: opacity .7s ease; } /* inherit: once the model is there, no invisible picture may catch the mouse */
+.hero--flats .loader { pointer-events: none; }
+.hero--flats .loader__action { pointer-events: auto; }
 .hero--flats.is-loading .dock, .hero--flats.is-static [data-mode="walk"] { display: none; }
 .hero--flats .loader__status { z-index: 2; }
 .hero--flats.is-static .loader { z-index: auto; background: none; }
@@ -117,7 +119,7 @@
   .look { bottom: 126px; }
   .keys { bottom: 126px; }
 }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (min-height: 481px) {
   .hero--flats .hero__vignette { background: linear-gradient(180deg, rgba(8, 14, 9, .66) 0%, transparent 22%, transparent 50%, rgba(8, 14, 9, .74) 100%); }
   .hero--flats .hero__copy { left: 18px; right: 18px; bottom: 194px; }
   .hero--flats .hero__logo { height: 104px; }
@@ -144,9 +146,12 @@
   .hero--flats.is-static .loader__status { top: 96px; right: auto; }
 }
 @media (max-width: 760px) and (max-height: 700px) { .hero--flats .hero__logo { height: 78px; } .hero--flats .hero__lead { display: none; } }
-@media (max-height: 480px) and (min-width: 761px) { /* a phone held sideways */
+@media (max-height: 480px) and (min-width: 561px) { /* a phone held sideways */
+  .hero--flats { min-height: 0; }
   .hero--flats .hero__copy, .minimap h2, .where .plan, .where__all, .look p, .hero--flats .map-controls { display: none; }
   .dock { bottom: 12px; padding: 8px; } .dock .views__tab { padding: 8px 14px; font-size: 13px; } .dock .shot { width: 84px; height: 46px; }
-  .minimap { width: 120px; top: 74px; } .where, .look { top: 74px; bottom: auto; width: 210px; padding: 10px; } .stick { bottom: 24px; left: 24px; }
+  .dock .shot span { left: 7px; right: 0; bottom: 4px; font-size: 11px; letter-spacing: -.01em; white-space: nowrap; }
+  .where .stack > div > span { display: none; } .where .stack { gap: 8px; margin-top: 0; }
+  .minimap { width: 120px; top: 84px; } .where, .look { top: 84px; bottom: auto; width: 210px; padding: 10px; } .stick { bottom: 24px; left: 24px; }
 }
 @media (prefers-reduced-motion: reduce) { .dock, .panel-glass { animation: none; } }

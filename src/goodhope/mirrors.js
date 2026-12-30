@@ -10,7 +10,7 @@ export const MIRROR_GLSL = /* glsl */`
   uniform sampler2D tMirror; uniform mat4 uMirrorView; uniform vec4 uMirrorPlane;
   bool inMirror(vec3 p, vec3 n, out vec3 seen) { if (uMirrorPlane.w > 9000.0 || abs(dot(p, uMirrorPlane.xyz) - uMirrorPlane.w) > 0.02 || dot(n, uMirrorPlane.xyz) < 0.9) return false; vec4 q = uMirrorView * vec4(p, 1.0); seen = texture2D(tMirror, q.xy / q.w).rgb; return true; }
   bool onPolished(vec3 p, float soft, out vec3 seen) { // the same for a polished surface that one looks down on, a little blurred
-    vec3 a; if (!inMirror(p, vec3(0.0, 1.0, 0.0), a)) return false; vec4 q = uMirrorView * vec4(p, 1.0); vec2 u = q.xy / q.w; float s = soft * 0.02;
+    vec3 a; p.y += 0.004; /* walls end a hair above the floor: do not look through under them */ if (!inMirror(p, vec3(0.0, 1.0, 0.0), a)) return false; vec4 q = uMirrorView * vec4(p, 1.0); vec2 u = q.xy / q.w; float s = soft * 0.02;
     seen = a * 0.28 + 0.18 * (texture2D(tMirror, u + vec2(s, s * 0.6)).rgb + texture2D(tMirror, u + vec2(-s * 0.6, s)).rgb + texture2D(tMirror, u + vec2(-s, -s * 0.6)).rgb + texture2D(tMirror, u + vec2(s * 0.6, -s)).rgb); return true;
   }`;
 
@@ -45,6 +45,7 @@ function findTops(meshes, tops) {
 
 export function createMirrors({ renderer, scene, camera, group, meshes, id, solid = [], tops = [], leaveOut = [] }) {
   const list = [...find(meshes, id), ...findTops(solid, tops)], target = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: QUALITY.fullPictures ? 4 : 0 }), eye = new THREE.PerspectiveCamera();
+  const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true; // while the mirror's picture is drawn, nothing may read from it
   const uniforms = { tMirror: { value: target.texture }, uMirrorView: { value: new THREE.Matrix4() }, uMirrorPlane: { value: new THREE.Vector4(0, 0, 0, 9999) } };
   const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), size = new THREE.Vector2(), v = new THREE.Vector3(), at = new THREE.Vector3(), up = new THREE.Vector3(), box = new THREE.Box3(), plane = new THREE.Plane(), clip = new THREE.Vector4(), q = new THREE.Vector4(); let turn = 0;
   function choose(zone) {
@@ -68,8 +69,8 @@ export function createMirrors({ renderer, scene, camera, group, meshes, id, soli
       plane.setFromNormalAndCoplanarPoint(m.normal, v.copy(m.normal).multiplyScalar(offset + (m.level ? 0.0008 : 0.004))).applyMatrix4(eye.matrixWorldInverse); clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant); const e = eye.projectionMatrix.elements;
       q.set((Math.sign(clip.x) + e[8]) / e[0], (Math.sign(clip.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); clip.multiplyScalar(2 / clip.dot(q)); e[2] = clip.x; e[6] = clip.y; e[10] = clip.z + 1; e[14] = clip.w; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
       renderer.getDrawingBufferSize(size).multiplyScalar(QUALITY.fullPictures ? 0.75 : 0.5).round(); if (target.width !== size.x || target.height !== size.y) target.setSize(size.x, size.y);
-      const shown = leaveOut.filter((o) => o.visible), before = renderer.getRenderTarget(); for (const o of shown) o.visible = false; const plane0 = uniforms.uMirrorPlane.value.w; uniforms.uMirrorPlane.value.w = 9999;
-      renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, eye); renderer.setRenderTarget(before); uniforms.uMirrorPlane.value.w = plane0; for (const o of shown) o.visible = true;
+      const shown = leaveOut.filter((o) => o.visible), before = renderer.getRenderTarget(); for (const o of shown) o.visible = false; const plane0 = uniforms.uMirrorPlane.value.w; uniforms.uMirrorPlane.value.w = 9999; uniforms.tMirror.value = blank;
+      renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, eye); renderer.setRenderTarget(before); uniforms.uMirrorPlane.value.w = plane0; uniforms.tMirror.value = target.texture; for (const o of shown) o.visible = true;
     },
   };
 }

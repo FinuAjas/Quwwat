@@ -14,7 +14,7 @@ let app = null;
 bindNav(document);
 
 // ---------- the picture book ----------
-const DIR = './public/assets/images/good-hope/3d/', upright = matchMedia('(max-width: 760px), (orientation: portrait)');
+const DIR = './public/assets/images/good-hope/3d/', upright = matchMedia('(orientation: portrait)');
 const FIRST = { outside: 'front', inside: 'opened' }, book = { mode: 'outside', view: 'front', room: null, flat: 0 }; let wanted = 'front';
 async function turnTo(name) {
   wanted = name; let page = loader.querySelector(`[data-view="${name}"]`);

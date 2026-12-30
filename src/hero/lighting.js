@@ -185,7 +185,14 @@ function installSoftShadows() {
     console.warn('Distance-based soft shadows are off: this three.js version has a different shadow shader.');
     return;
   }
+  // Optional (CONFIG.shadows.steady): four neighbouring pixels work as a team. Each takes every fourth point of one large
+  // pattern and all four get the same mean, on graphics chips with coarse as well as with fine derivatives.
+  const steady = !!CONFIG.shadows.steady;
   const functions = /* glsl */`
+	vec2 softTeam( vec2 v ) { // mean of a value over the 2 x 2 pixels
+		vec2 s = mod( floor( gl_FragCoord.xy ), 2.0 ) * 2.0 - 1.0;
+		return ( dFdy( dFdx( v * s.x ) * s.y ) + dFdx( dFdy( v * s.y ) * s.x ) ) * 0.125;
+	}
 	float softNoise( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) ); }
 	vec2 softDisk( int i, float count, float turn ) {
 		float a = float( i ) * 2.39996323 + turn;
@@ -195,31 +202,30 @@ function installSoftShadows() {
 		float maxR = floor( packed ) / 16384.0; // widest blur, in shadow-map UV
 		float spread = fract( packed );           // UV of blur per unit of depth between blocker and receiver
 		float texel = 1.0 / mapSize.x;
-		float turn = softNoise( gl_FragCoord.xy ) * 6.2831853;
+		${steady ? 'vec2 team = mod( floor( gl_FragCoord.xy ), 2.0 ); int own = int( team.x + 2.0 * team.y ); float turn = softNoise( floor( gl_FragCoord.xy * 0.5 ) ) * 6.2831853;' : 'float turn = softNoise( gl_FragCoord.xy ) * 6.2831853;'}
 		// Depth slope of the surface being shaded, so a wide filter on a hillside does not shadow itself.
 		vec3 dx = dFdx( coord ), dy = dFdy( coord );
 		float det = dx.x * dy.y - dx.y * dy.x;
 		vec2 slope = abs( det ) > 1e-12 ? vec2( dy.y * dx.z - dx.y * dy.z, dx.x * dy.z - dy.x * dx.z ) / det : vec2( 0.0 );
 		float sum = 0.0, hits = 0.0;
 		for ( int i = 0; i < ${blockers}; i ++ ) {
-			vec2 o = softDisk( i, ${blockers}.0, turn ) * maxR * 0.6;
+			vec2 o = ${steady ? `softDisk( i * 4 + own, ${blockers * 4}.0, turn )` : `softDisk( i, ${blockers}.0, turn )`} * maxR * 0.6;
 			float d = unpackRGBAToDepth( textureLod( map, coord.xy + o, 0.0 ) ); // explicit LOD: no screen-space gradients inside a loop
 			float ref = coord.z + clamp( dot( slope, o ), -0.004, 0.004 );
 			if ( d < ref - ${(CONFIG.shadows.gap ?? 0.0004).toFixed(6)} ) { sum += d; hits += 1.0; }
 		}
-		float lit = 1.0;
-		if ( hits > 0.5 ) {
+		float lit = 1.0;${steady ? ' vec2 team2 = softTeam( vec2( sum, hits ) ); sum = team2.x; hits = team2.y;' : ''}
+		if ( hits > ${steady ? '0.01' : '0.5'} ) {
 			float radius = clamp( ( coord.z - sum / hits ) * spread, texel * 1.25, maxR );
 			lit = 0.0;
 			for ( int i = 0; i < ${taps}; i ++ ) {
-				vec2 o = softDisk( i, ${taps}.0, turn + 1.7 ) * radius;
+				vec2 o = ${steady ? `softDisk( i * 4 + own, ${taps * 4}.0, turn + 1.7 )` : `softDisk( i, ${taps}.0, turn + 1.7 )`} * radius;
 				lit += step( coord.z + clamp( dot( slope, o ), -0.004, 0.004 ), unpackRGBAToDepth( textureLod( map, coord.xy + o, 0.0 ) ) );
 			}
 			lit /= ${taps}.0;
 		}
 		// share the result with the three pixels next to this one: four times the samples, a quarter of the grain
-		vec2 even = mod( floor( gl_FragCoord.xy ), 2.0 ) * 2.0 - 1.0;
-		lit -= dFdx( lit ) * even.x * 0.5; lit -= dFdy( lit ) * even.y * 0.5;
+		${steady ? 'lit = softTeam( vec2( lit ) ).x;' : 'vec2 even = mod( floor( gl_FragCoord.xy ), 2.0 ) * 2.0 - 1.0; lit -= dFdx( lit ) * even.x * 0.5; lit -= dFdy( lit ) * even.y * 0.5;'}
 		return clamp( lit, 0.0, 1.0 );
 	}
 

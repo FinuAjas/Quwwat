@@ -247,11 +247,17 @@ def finish(L, light, ok, rad=2, tight=.35, passes=2):
     return light
 
 
-def picture(L, light, width):
-    im = np.zeros((L['height'], width, 3), 'f4')
-    im[L['y'], L['x']] = light
-    have = np.zeros(im.shape[:2], bool)
-    have[L['y'], L['x']] = True
+def picture(L, light, width, lit=None, halve=0, empty=0.):
+    """light of every pixel -> picture. lit: pixels that have any light (the others, hidden ones, take their neighbours');
+    halve: how many times it is made half as large, without mixing in what is empty; empty: what stands where nothing is"""
+    lit = np.ones(len(light), bool) if lit is None else lit
+    im = np.zeros((-(-L['height'] // 4) * 4, width, light.shape[1]), 'f4')
+    im[L['y'][lit], L['x'][lit]] = light[lit]
+    k = np.zeros(im.shape[:2] + (1,), 'f4')
+    k[L['y'][lit], L['x'][lit]] = 1
+    for _ in range(halve):
+        im, k = (a.reshape(a.shape[0] // 2, 2, a.shape[1] // 2, 2, -1).sum((1, 3)) for a in (im, k))
+    im, have = im / np.maximum(k, 1), k[..., 0] > 0
     for _ in range(3):  # a rim round every area, for blending between pixels and for lossy pictures
         s, k = np.zeros_like(im), np.zeros(im.shape[:2], 'f4')
         for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)):
@@ -261,6 +267,7 @@ def picture(L, light, width):
         new = ~have & (k > 0)
         im[new] = s[new] / k[new][:, None]
         have |= new
+    im[~have] = empty
     return im
 
 
