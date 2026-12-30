@@ -47,7 +47,7 @@ const FILES = {
     'trees/trees.bin': 185,
   },
   full: {
-    'ground-light.webp': 630,
+    'ground-light.webp': 603,
     'plants/bark.webp': 13,
     'plants/trees.bin': 678,
     'plants/trees.json': 5,
@@ -70,7 +70,7 @@ const FILES = {
     'trees/128/trees.json': 2,
   },
   small: {
-    'ground-light-small.webp': 229,
+    'ground-light-small.webp': 216,
     'trees/64/arecaA.webp': 37,
     'trees/64/arecaB.webp': 33,
     'trees/64/ashoka.webp': 54,
