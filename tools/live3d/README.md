@@ -45,8 +45,9 @@ python tools/live3d/build.py --all
 
 `--all` takes about three hours on 4 processor cores. The slowest steps are the light on the ground (35 minutes), the
 bodies of all people (30), the light on them (20) and the tree photographs (15). Work files and logs go to `.cache/live3d/`, which git ignores
-(`LIVE3D_WORK` chooses another folder). `publish` copies the results into `public/live3d/` and updates the download list in
-`src/hero/prefetch.js`. After that, make new loading pictures: `python tools/build_assets.py`.
+(`LIVE3D_WORK` chooses another folder). `publish` copies the results into `public/live3d/`, packs the large models
+(`site.glb` → `site.glb.gz`: visitors download the packed copy, the original is for tools and old browsers) and updates the
+download list in `src/hero/prefetch.js`. After that, make new loading pictures: `python tools/build_assets.py`.
 
 The packing and exporting steps, `ground_spots` and the other short steps were run from this folder on the stored work files
 and gave the files in `public/live3d/`. The long renders (light on buildings, people, plants and ground, tree photographs)

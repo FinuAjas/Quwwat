@@ -6,6 +6,69 @@ forward until they are fixed.
 
 ---
 
+## Run 3 — 2026-12-30
+
+**Build:** branch `claude/quirky-faraday-ml6415`: the live 3D model rebuilt with path-traced light, photoreal trees, people, cars,
+pool, rocks and birds (`tools/live3d/README.md` tells how it is made).
+**Pages:** `index.html`, `mountain-courtyard.html`; without 3D also `about.html`, `contact.html`, `good-hope-flats.html`.
+**Viewports:** 1440×900, 1280×720, 1280×800, 390×844 (phone, with touch). **Tiers:** ultra, high, low; low and high also with "reduce motion".
+**Note:** scripted run in headless Chromium **without a graphics card** (software rendering, about one picture a second). What the
+page does, what it looks like, what it downloads and how much it draws is reliable; frame rates are not, so none are given.
+
+### Fixes made in this run
+
+| Fix | Files |
+|---|---|
+| Moving cars drove through the edge of the play area, a hedge and each other, sank into the road or hovered above it. New line for the whole lap, wheels that follow the road, start times that keep the cars apart, and shadows that lie on the ground. | `src/hero/config.js`, `src/hero/life.js`, `src/hero/ground.js` |
+| The parking drive met the ring road with a step and a dark strip, and a wedge of soil lay on the hairpin road. | `tools/live3d/road_joints.py` |
+| The access road ended at the south gate. A short stretch of road now leads through it and on into the trees. | `tools/live3d/gate_road.py` |
+| With "reduce motion" switched on, the ground and all roads were missing (a shader did not compile). | `src/hero/ground.js` |
+| Choosing a place from a low angle could end in front of a roof or in the trees. The camera now rises as far as needed to see most of the place. | `src/hero/hotspots.js`, `src/hero/controls.js` |
+| A tree right in front of the camera filled the whole picture. It now dissolves. | `src/hero/forest.js`, `src/hero/trees.js` |
+| All pictures of the carousel were drawn in one go, which could stall the opening flight, and large pictures were made for the Site Images gallery although its tabs are gone since 19 November. Now one small picture at a time; the large ones only if the tabs come back. | `src/hero/app.js`, `src/hero/capture.js`, `src/hero/performance.js` |
+| Labels of nearer places lay on top of the open info card, and the card could slide under the menu bar. | `src/hero/popups.js`, `src/styles/hero.css` |
+| The nine site photos and both loading pictures still showed the old model. | `public/assets/images/` |
+| Many web hosts send `.glb` and `.bin` files uncompressed. The large ones are now also stored gzipped and unpacked by the browser: 1.0 MB less on phones, 1.1 MB less on desktops. | `src/hero/prefetch.js`, `tools/live3d/manifest.py` |
+
+### Results
+
+| | Check | Result |
+|---|---|---|
+| ✅ | 3D scene loads, card opens, tour runs; no errors or warnings in the console | home page: ultra, low, high and low with "reduce motion"; Mountain Courtyard: high, low |
+| ✅ | All 8 places: label opens its card, the camera ends where the place can be seen, starting from the aerial view, the main building and a low angle | 24 of 24 |
+| ✅ | No label covers the open card and the card stays clear of the menu bar (1280×720) | 8 of 8 |
+| ✅ | Phone: labels and the play area itself react to a tap; the card opens as a bottom sheet | |
+| ✅ | All 9 pictures of the carousel are drawn | |
+| ✅ | Site Images gallery still works when its tabs are put back: 12 pictures, next / previous, 3D paused behind it | |
+| ✅ | Moving cars, one full lap (993 m, 145.5 s), measured with the page's own code: always on asphalt; never closer to each other than 0.44 m, nor than 0.21 m to a person; wheels at most 2 cm below the road | |
+| ⚠️ | The same: at a small step in the ring road a wheel is up to 25 cm above the road for a moment | hardly visible; left as it is |
+| ✅ | Pages without 3D (`?3d=off`, About, Contact, Good Hope Flats), desktop and phone: no errors, no hidden parts, no sideways scroll | 10 of 10 |
+| ✅ | `tools/validate-model.html`: 27 passed | 1 warning: 42 materials, budget 40 |
+| ✅ | Gzipped copies: same bytes as the originals; also when the host unpacks or refuses them, when a copy is damaged and in browsers that cannot unpack them | 6 situations, 9 files each |
+| ✅ | `python tools/build_assets.py --report` | desktop 10.3 MB of 10.7, phone 6.4 MB of 6.8 |
+
+#### Quality tiers
+
+| Tier | draw calls | triangles | scene files |
+|---|---|---|---|
+| low (phone 390×844) | 101–151 | 0.31–0.76 M | 5.6 MB |
+| high (1440×900) | 120–177 | 0.57–1.18 M | 9.4 MB, then 2.8 MB of people for close views |
+| ultra (1440×900) | 121–180 | 0.57–1.21 M | the same |
+
+Range over six camera presets. Run 1 had 326–345 draw calls and 1.6–1.7 M triangles on high and ultra. The new scene has more work
+per pixel instead (light, water, leaves), so fewer triangles do not prove that it is faster.
+
+### Open items (carry forward)
+
+1. **Frame rate on real devices** — open the page with `?debug` on the development laptop, on an ordinary laptop and on at least one iPhone and one Android phone. If a device is too slow, start with the tier limits in `src/hero/tier.js`. (Also Run 1 item 4.)
+2. **Download** — the scene grew from 1.3 MB to 9.4 MB (phones 5.6 MB): about 9 s (phones 6 s) on 4G at 9 Mbit/s before it replaces the loading picture. Long cache headers for `public/` make every later visit fast.
+3. **Road outside the south gate** — drawn without a plan. Correct `tools/live3d/gate_road.py` if the real road lies differently.
+4. **Placeholder contact details** — address, phone and `enquiries@mountaincourtyard.example` (the form sends to this address).
+5. **Map pin** — as in Run 2 item 4.
+6. Run 2 items 1 and 3 about the size of the models are settled: the host no longer has to compress them. It still should compress `.html`, `.css`, `.js` and `.svg`.
+
+---
+
 ## Run 2 — 2026-12-02
 
 **Build:** branch `p3-south-area`, on top of `494151c` (site made Mountain Courtyard only, minimal look) plus this run's fixes.

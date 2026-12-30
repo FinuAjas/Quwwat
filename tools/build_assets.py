@@ -38,16 +38,19 @@ POSTER_FILES = ["hero-poster.webp", "hero-poster-mobile.webp"]
 THREE_JS_KB = 420  # three.js with its add-ons (360) and the two web fonts (60) from their CDNs: measured in the browser, not on disk
 
 # Budgets, in KB: everything a visitor downloads before the 3D scene appears. Page, code and styles count gzipped;
-# pictures and the files in public/live3d are compressed already. The poster shows at once, whatever the scene weighs.
-BUDGET = {"desktop": 12000, "phone": 8000}
+# pictures are compressed already and the models are downloaded as packed copies (tools/live3d/manifest.py). The poster
+# shows at once, whatever the scene weighs.
+BUDGET = {"desktop": 11000, "phone": 7000}
 
 
 def live_files() -> dict:
-    """The files of the live scene, {'all' | 'full' | 'small': {name: KB}}, from tools/live3d/manifest.py."""
+    """What visitors download for the live scene, {'all' | 'full' | 'small' | 'later': {name: KB}}, from tools/live3d/manifest.py."""
     spec = importlib.util.spec_from_file_location("manifest", ROOT / "tools" / "live3d" / "manifest.py")
     manifest = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(manifest)
-    return manifest.lists()
+    copies = manifest.packed()  # stops with a message if one is out of date
+    near = {p.name: copies.get(p.name, p.stat().st_size) / 1024 for p in manifest.LIVE.glob("people-near.*") if p.suffix != ".gz"}
+    return {**manifest.lists(copies), "later": near}
 
 
 def gz(path: Path) -> int:
@@ -131,8 +134,7 @@ def report() -> bool:
         good = total <= BUDGET[who]
         ok &= good
         print(f"{'PASS' if good else 'OVER'}  {who:8} {total:7.0f} KB  (budget {BUDGET[who]} KB), about {total * 8 / 9000:.0f} s at 9 Mbit/s (typical 4G), {total * 8 / 50000:.1f} s at 50 Mbit/s")
-    near = sum(p.stat().st_size for p in (ROOT / "public" / "live3d").glob("people-near.*")) / 1024
-    print(f"      later, on desktops only: {near:.0f} KB (people for close views)")
+    print(f"      later, on desktops only: {sum(live['later'].values()):.0f} KB (people for close views)")
     return ok
 
 
