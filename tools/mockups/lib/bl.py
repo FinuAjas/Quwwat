@@ -149,7 +149,7 @@ def plain(name,color,rough=.6,**k): g=G(name); return g.done(g.pb(color,rough,**
 def camera(pos,target,lens=35,fstop=None,focus=None,sensor=36,roll=0,shift=(0,0)):
     c=bpy.data.cameras.new('Cam'); o=bpy.data.objects.new('Cam',c); bpy.context.scene.collection.objects.link(o); bpy.context.scene.camera=o
     d=Vector(target)-Vector(pos); q=d.to_track_quat('-Z','Y'); o.matrix_world=Matrix.Translation(Vector(pos))@q.to_matrix().to_4x4()@Matrix.Rotation(roll,4,'Z')
-    c.lens=lens; c.sensor_width=sensor; c.clip_end=20000; c.clip_start=.05; c.shift_x,c.shift_y=shift
+    c.lens=lens; c.sensor_width=sensor; c.sensor_fit='HORIZONTAL'; c.clip_end=20000; c.clip_start=.05; c.shift_x,c.shift_y=shift
     if fstop: c.dof.use_dof=True; c.dof.aperture_fstop=fstop; c.dof.focus_distance=focus or d.length; c.dof.aperture_blades=7
     return o
 def fov_lens(vfov,aspect,sensor=36): return sensor/(2*math.tan(math.radians(vfov)/2)*aspect)
