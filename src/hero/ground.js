@@ -102,7 +102,10 @@ const FRAG = (surface) => /* glsl */`
   void main() {
     vec2 g = vFogWorld.xz, b = (g - uValley.xy) * uValley.zw, a = (g - uRect.xy) * uRect.zw, edge = min(a, 1.0 - a);
     float inside = smoothstep(0.0, 0.02, min(edge.x, edge.y)); vec3 radiance = vec3(0.0);
-    if (inside < 1.0) { vec3 far = texture2D(tValley, b).rgb; radiance = far * far * far * ${G.brightestValley.toFixed(1)}; }
+    if (inside < 1.0) { // the picture of the valley is coarse: leaves and twigs on top make up for it
+      vec3 far = texture2D(tValley, b).rgb, d = texture2D(tDetail, g * 0.625).rgb - 0.5, e = texture2D(tDetail, vec2(g.x * 0.8 - g.y * 0.6, g.x * 0.6 + g.y * 0.8) * 0.17).rgb - 0.5;
+      radiance = far * far * far * ${G.brightestValley.toFixed(1)} * exp2(d.g * 1.9 + e.g * 1.6 + (nB(g, 0.9) - 0.5) * 1.5);
+    }
     if (inside > 0.0) {
       vec3 n0 = normalize(vN), c = vec3(0.5); vec2 xz = g;
       if (abs(n0.y) < 0.5) g = vec2(dot(xz, normalize(vec2(-n0.z, n0.x))), vFogWorld.y); // upright faces: along the wall and up it

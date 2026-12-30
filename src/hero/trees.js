@@ -141,9 +141,6 @@ const FRAG = /* glsl */`
     // shade and sky around the tree, as in forest.js
     vec3 rel = vWorld - vCrown.xyz; float along = dot(rel, uSunDir), half2 = max(along * along - dot(rel, rel) + vCrown.w * vCrown.w, 0.0); vec3 E = vWorld + uSunDir * max(sqrt(half2) - along, 0.0);
     vec4 site = siteLight(E.xz); float open = smoothstep(-2.2, 2.2, E.y - site.x);
-    #ifdef USE_FOG
-      open *= cloudShade();
-    #endif
     float above = mix(1.0, uTune.x, smoothstep(-3.0, 7.0, site.y - vWorld.y) * site.z);
     // the baked share of sunlight arrives as flecks, drawn out along the sun's rays
     vec3 sx = normalize(vec3(uSunDir.z, 0.0, -uSunDir.x)), sy = cross(uSunDir, sx); vec2 f = vec2(dot(vWorld, sx), dot(vWorld, sy)) * 0.62; float soft = clamp(length(fwidth(f)) * 14.0, 0.10, 1.0);

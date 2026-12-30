@@ -174,17 +174,11 @@ const FRAG = /* glsl */`
     vec3 P = vWorld + vToCam * (rest.y * vSize);
     #ifdef HILLS // only the upper part of a crown stands above its neighbours
       float up = (P.y - vHill.x) / (2.0 * vSize), open = vHill.y * smoothstep(0.32, 0.66, up), sky = mix(uTune.x, 0.95, smoothstep(0.12, 0.85, up));
-      #ifdef USE_FOG
-        open *= cloudShade();
-      #endif
     #else
     // light from around the tree: the shade of its neighbours climbs up from below, and the sky opens towards the top of the canopy
     // (looked up where the sun's ray enters this tree's own crown: the photographs already hold the shade inside it)
     vec3 rel = P - vCrown.xyz; float along = dot(rel, uSunDir), half2 = max(along * along - dot(rel, rel) + vCrown.w * vCrown.w, 0.0); vec3 E = P + uSunDir * max(sqrt(half2) - along, 0.0);
     vec4 site = siteLight(E.xz); float open = smoothstep(-2.2, 2.2, E.y - site.x);
-    #ifdef USE_FOG
-      open *= cloudShade();
-    #endif
     float sky = mix(1.0, uTune.x, smoothstep(-3.0, 7.0, site.y - P.y) * site.z);
     #endif
     vec3 tint = vec3(1.0 + 0.045 * vTint.y, 1.0, 1.0 - 0.06 * vTint.y) * exp2(vTint.x * 0.16);

@@ -90,7 +90,7 @@ export function createTraffic(scene, cars, heightAt) {
       c.car.position.set(px[lo] + dx * k, py[lo] + dy * k + 0.02, pz[lo] + dz * k);
       const yaw = Math.atan2(dx, dz);
       c.car.rotation.set(-Math.atan2(dy, Math.hypot(dx, dz)), yaw, 0);
-      // cars grow in / out over a few metres at the gate, where the road leaves the model
+      // cars grow in / out over a few metres at the far end of the road outside the south gate, where it disappears in the forest
       const d = dist[lo] + (dist[hi] - dist[lo]) * k;
       const s = smooth(0, 7, d) * smooth(0, 7, length - d);
       c.car.userData.drive(d);

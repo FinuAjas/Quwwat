@@ -142,7 +142,6 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
     if (!perf.tick()) return;
     renderer.info.reset(); // count draw calls across all post-processing passes of this frame
     const t = clock.getElapsedTime();
-    lights.update(t);
     detail(camera);
     traffic.update(t);
     motion.update(t);
