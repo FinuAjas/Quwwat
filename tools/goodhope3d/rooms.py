@@ -86,6 +86,42 @@ def hidden(P, N):
     return out
 
 
+def opened_floor(d, mats):
+    """what the opened floor leaves out below the cut (upper cupboards, hoods, switches), so that one sees the worktops,
+    and what it has instead (the lift cabin, a board on top of the wardrobes)"""
+    from plants_pack import pieces as separate
+    g = interior.typical(CUT)
+    me = g.finish('cut', {n: bpy.data.materials.new('in_' + n) for n in sorted({p[3] for p in g.k.parts})})
+    o, names = harvest([obj(me, 'cut')])
+    P = d['P'].astype('f8')
+    who = np.unique(separate(np.unique(np.round(P.reshape(-1, 3), 4), axis=0, return_inverse=True)[1].ravel().reshape(-1, 3), len(P) * 3), return_inverse=True)[1].ravel()
+    gone = np.zeros(len(P), bool)
+    for m, name in enumerate(m.split('.')[0] for m in mats):
+        q = np.flatnonzero((d['mat'] == m) & (P[..., 2].min(1) < CUT - .08))
+        if name in ('in_linen', 'in_sheer', 'in_greencloth', 'in_ochrecloth') or not len(q):
+            continue
+        here = np.isin(o['mat'], [i for i, n in enumerate(names) if n.split('.')[0] == name])
+        if not here.any():
+            gone[q] = True
+            continue
+        S = o['P'][here].reshape(-1, 3)
+        bv = BVHTree.FromPolygons(S.tolist(), np.arange(len(S)).reshape(-1, 3).tolist())
+        for t in q:
+            c = P[t].mean(0)
+            c[2] = min(c[2], (P[t][:, 2].min() + min(P[t][:, 2].max(), CUT - .04)) / 2)
+            gone[t] = bv.find_nearest(c)[3] > .02
+    low = P[..., 2].min(1) < CUT - .08
+    share = np.bincount(who[low], gone[low], who.max() + 1) / np.maximum(np.bincount(who[low], minlength=who.max() + 1), 1)
+    d['closed'] = (share > .5)[who]  # whole parts only
+    bv = BVHTree.FromPolygons(P.reshape(-1, 3).tolist(), np.arange(len(P) * 3).reshape(-1, 3).tolist())
+    O = o['P'].astype('f8')
+    of = np.array([n.split('.')[0] for n in names])[o['mat']]
+    new = np.array([m in mats_ and min(bv.find_nearest(q)[3] for q in (t.mean(0), t[0] * .8 + t.mean(0) * .2, t[1] * .8 + t.mean(0) * .2)) > .012
+                    for m, t in zip(of, O)]) if (mats_ := {m.split('.')[0] for m in mats} - {'in_linen', 'in_sheer', 'in_greencloth', 'in_ochrecloth', 'in_wall'}) else None
+    d.update(oP=o['P'][new], oN=o['N'][new], ouv=o['uv'][new], omat=np.array([[m.split('.')[0] for m in mats].index(k) for k in of[new]]), or_=o['r'][new])
+    log('left out when opened', int(d['closed'].sum()), 'and added', int(new.sum()))
+
+
 def handmade():
     interior.Kit, interior.Floor.doors_open = LiveKit, True
     f = interior.typical()
@@ -95,6 +131,7 @@ def handmade():
     log('made by hand', len(d['P']), 'triangles')
     d['hidden'] = hidden(d['P'].astype('f8'), d['N'])  # kept, because the inside of cut walls shows them; they need no light
     log('never seen', int(d['hidden'].sum()))
+    opened_floor(d, mats)
     save('rooms', **d)
     low = {(n, tuple(np.round(np.asarray(m), 3).ravel())) for n, m in interior.typical(CUT).items}
     f.low = [(n, tuple(np.round(np.asarray(m), 3).ravel())) in low for n, m in f.items]  # what is still there when the floor is opened
@@ -161,6 +198,56 @@ def visible(P, I, eye=.9):
     return ok | near[spot[I]].any(1)
 
 
+def seat(me, P, N, U, n=14):
+    """the woven chair: 160,000 triangles of cord become one closed cushion with the same upper and lower side"""
+    from mathutils.bvhtree import BVHTree
+    from plants_pack import pieces as separate
+    from rooms_pictures import pixels
+    a = pixels(next(q.image for q in me.materials[0].node_tree.nodes if q.type == 'TEX_IMAGE'))
+    who = np.unique(separate(np.unique(np.round(P.reshape(-1, 3), 5), axis=0, return_inverse=True)[1].ravel().reshape(-1, 3), len(P) * 3), return_inverse=True)[1].ravel()
+    at = U.mean(1)
+    c = a[(at[:, 1] * a.shape[0]).astype(int) % a.shape[0], (at[:, 0] * a.shape[1]).astype(int) % a.shape[1]]
+    mean = np.stack([np.bincount(who, c[:, i]) for i in range(3)], 1) / np.bincount(who)[:, None]
+    cord = ((mean.max(1) - mean.min(1)) / mean.max(1) < .4)[who]  # the wood is orange, the cord nearly white
+    C = P[cord]
+    seen = C[C[..., 2].min(1) > .3]
+    bv = BVHTree.FromPolygons(seen.reshape(-1, 3).tolist(), np.arange(len(seen) * 3).reshape(-1, 3).tolist())
+    (x0, y0), (x1, y1) = seen.reshape(-1, 3)[:, :2].min(0), seen.reshape(-1, 3)[:, :2].max(0)
+    S, T = np.meshgrid(np.linspace(-1, 1, n), np.linspace(0, 1, n))
+    front, back = (np.abs(seen.reshape(-1, 3)[(np.abs(seen.reshape(-1, 3)[:, 1] - y) < .03), 0]).max() for y in (y0 + .04, y1 - .04))
+    X, Y = S * (front + (back - front) * T) * .985, y0 + .004 + (y1 - y0 - .008) * T
+    side = {}
+    for up in (1, -1):
+        Z = np.full(X.shape, np.nan)
+        for i in np.ndindex(X.shape):
+            hits = [bv.ray_cast((X[i] + dx, Y[i] + dy, .42 + up * .3), (0, 0, -up))[0] for dx in (-.008, 0, .008) for dy in (-.008, 0, .008)]
+            z = [h[2] for h in hits if h is not None and (h[2] > .414 if up > 0 else h[2] < .425)]
+            Z[i] = np.median(z) if z else np.nan
+        Z[np.isnan(Z)] = np.nanmedian(Z)
+        side[up] = Z
+    rim = np.minimum(np.minimum(np.arange(n), np.arange(n)[::-1])[:, None], np.minimum(np.arange(n), np.arange(n)[::-1])[None])
+    middle = (side[1] + side[-1]) / 2
+    for up in (1, -1):
+        side[up] = np.where(rim == 0, middle + up * .009, side[up])  # rounded over the rails
+    V = np.concatenate([np.stack([X, Y, side[u]], -1).reshape(-1, 3) for u in (1, -1)])
+    q = np.arange(n * n).reshape(n, n)
+    f = [(q[i, j], q[i, j + 1], q[i + 1, j + 1], q[i + 1, j]) for i in range(n - 1) for j in range(n - 1)]
+    f += [tuple(k + n * n for k in reversed(g)) for g in f]
+    edge = [q[0, j] for j in range(n)] + [q[i, -1] for i in range(1, n)] + [q[-1, j] for j in range(n - 2, -1, -1)] + [q[i, 0] for i in range(n - 2, 0, -1)]
+    f += [(b, a_, a_ + n * n, b + n * n) for a_, b in zip(edge, edge[1:] + edge[:1])]
+    f = np.array(f)
+    I = np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]])
+    fn = np.cross(V[I[:, 1]] - V[I[:, 0]], V[I[:, 2]] - V[I[:, 0]])
+    vn = np.zeros_like(V)
+    np.add.at(vn, I, fn[:, None])
+    vn /= np.maximum(np.linalg.norm(vn, axis=1, keepdims=True), 1e-9)
+    cu, cc = at[cord], c[cord]
+    best = cu[np.argmin(np.abs(cc - np.median(cc, 0)).sum(1))]  # one place of the picture with the usual colour of the cord
+    log('seat', int(cord.sum()), 'triangles of cord ->', len(I))
+    keep = ~cord
+    return np.concatenate([P[keep], V[I]]), np.concatenate([N[keep], vn[I]]), np.concatenate([U[keep], np.tile(best, (len(I), 3, 1))])
+
+
 def pieces(kinds):
     F_ = lib(LIB + '/furn.blend')
     out, whole = {}, {}
@@ -170,6 +257,8 @@ def pieces(kinds):
         me = F_[name]
         d, _ = harvest([obj(me, name)])
         bpy.data.objects.remove(bpy.data.objects[name])
+        if name == 'cane':
+            d['P'], d['N'], d['uv'] = seat(me, d['P'].astype('f8'), d['N'].astype('f8'), d['uv'].astype('f8'))
         P, N, U = d['P'].reshape(-1, 3).astype('f8'), d['N'].reshape(-1, 3), d['uv'].reshape(-1, 2)
         size = float(np.linalg.norm(P.max(0) - P.min(0)))
         new = name in CUSHIONS

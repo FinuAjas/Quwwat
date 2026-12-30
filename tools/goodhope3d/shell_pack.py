@@ -75,7 +75,8 @@ def corner_light(p):
         w = 1 / (d + .02) ** 2
         e[need] = (val[i] * w[..., None]).sum(1) / w.sum(1)[:, None]
         log('corners inside other parts', int(need.sum()), 'lit from', np.median(d[:, 0]).round(3), 'm away')
-    # thin bevels in a joint would show as black lines: at least .45 of the light around them
+    # thin bevels in a joint would show as black lines: at least .45 of the light around them; the sides of window frames
+    # stand close to the glass and to each other, there it is the light of the frame around them
     from scipy.spatial import cKDTree
     q = p['rest']
     P, N = np.zeros((len(e), 3)), np.zeros((len(e), 3))
@@ -92,6 +93,15 @@ def corner_light(p):
     share = e[thin].sum(1) / np.maximum(near.sum(1), 1e-6)
     e[thin] = np.where(share[:, None] < .45, near * .45, e[thin])
     log('corners of thin bevels made brighter', int((share < .45).sum()), 'of', int(thin.sum()))
+    fr = np.zeros(len(e), bool)
+    fr[inv[p['mat'][q] == MATS.index('frame')]] = True
+    if fr.any():
+        i = cKDTree(P[fr]).query(P[fr], k=60, workers=-1)[1]
+        near = np.percentile(e[fr].sum(1)[i], 60, axis=1)
+        tone = np.median(e[fr][i], 1)
+        dark = e[fr].sum(1) < near * .5
+        e[np.flatnonzero(fr)[dark]] = (tone / np.maximum(tone.sum(1), 1e-6)[:, None] * near[:, None] * .5)[dark]
+        log('corners of window frames made brighter', int(dark.sum()), 'of', int(fr.sum()))
     return e[inv]
 
 

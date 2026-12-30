@@ -37,7 +37,7 @@ function findTops(meshes, tops) {
     const { position, info } = mesh.geometry.attributes, ix = mesh.geometry.index.array, s = mesh.scale.x;
     for (const i of ix) {
       const top = tops.find((t) => t.id === info.array[i * 4 + 2]); if (!top) continue; v.fromBufferAttribute(position, i).multiplyScalar(s).add(mesh.position); if (Math.abs(v.y - top.height) > 0.004) continue;
-      const near = list.find((m) => m.zone === mesh.userData.zone && m.offset === top.height) ?? (list.push({ zone: mesh.userData.zone, normal: new THREE.Vector3(0, 1, 0), offset: top.height, reach: top.reach, box: new THREE.Box3() }), list[list.length - 1]); near.box.expandByPoint(v);
+      const near = list.find((m) => m.zone === mesh.userData.zone && m.offset === top.height) ?? (list.push({ zone: mesh.userData.zone, normal: new THREE.Vector3(0, 1, 0), offset: top.height, level: true, reach: top.reach, box: new THREE.Box3() }), list[list.length - 1]); near.box.expandByPoint(v);
     }
   }
   return list;
@@ -65,7 +65,7 @@ export function createMirrors({ renderer, scene, camera, group, meshes, id, soli
       eye.up.copy(up); eye.lookAt(at); eye.near = camera.near; eye.far = camera.far; eye.updateMatrixWorld(); eye.projectionMatrix.copy(camera.projectionMatrix);
       uniforms.uMirrorView.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
       // nothing between that eye and the mirror may be drawn: the mirror itself becomes the near end of the view
-      plane.setFromNormalAndCoplanarPoint(m.normal, v.copy(m.normal).multiplyScalar(offset + 0.004)).applyMatrix4(eye.matrixWorldInverse); clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant); const e = eye.projectionMatrix.elements;
+      plane.setFromNormalAndCoplanarPoint(m.normal, v.copy(m.normal).multiplyScalar(offset + (m.level ? 0.0008 : 0.004))).applyMatrix4(eye.matrixWorldInverse); clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant); const e = eye.projectionMatrix.elements;
       q.set((Math.sign(clip.x) + e[8]) / e[0], (Math.sign(clip.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); clip.multiplyScalar(2 / clip.dot(q)); e[2] = clip.x; e[6] = clip.y; e[10] = clip.z + 1; e[14] = clip.w; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
       renderer.getDrawingBufferSize(size).multiplyScalar(QUALITY.fullPictures ? 0.75 : 0.5).round(); if (target.width !== size.x || target.height !== size.y) target.setSize(size.x, size.y);
       const shown = leaveOut.filter((o) => o.visible), before = renderer.getRenderTarget(); for (const o of shown) o.visible = false; const plane0 = uniforms.uMirrorPlane.value.w; uniforms.uMirrorPlane.value.w = 9999;

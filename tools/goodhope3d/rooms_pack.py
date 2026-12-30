@@ -195,11 +195,20 @@ def main():
     of = w[of]
     P, N, corner = np.concatenate([P, P2]), np.concatenate([N, N2]), np.concatenate([corner, c2 / [WIDTH, H]])
     mat, isl, z, flat = np.r_[mat, mat[of]], np.r_[isl, isl[of]], np.r_[z, z[of]], np.r_[flat, np.ones(len(of), bool)]
-    r = dict(uv=np.concatenate([r['uv'], uv2]), mat=np.r_[r['mat'], r['mat'][of]], r=np.r_[r['r'], r['r'][of]])
+    high = np.r_[r['closed'], r['closed'][of]]  # left out when the floor is opened
+    r = dict(r, uv=np.concatenate([r['uv'], uv2]), mat=np.r_[r['mat'], r['mat'][of]], r=np.r_[r['r'], r['r'][of]])
     gone = np.r_[np.isin(np.arange(len(d['flat'])), w[out_]), np.zeros(len(of), bool)]
     light = {k: np.concatenate([v, np.zeros((len(of), 3, 3))]) for k, v in light.items()}
     log(len(out_), 'faces cut at the border of the light picture')
     STEP = .0005
+
+    def extra(name, p3, n3, m, l1, l2, uv=None, turn=0, **more):
+        """triangles that are not part of the furnished floor, with the light of their corners"""
+        p3, n3 = to_three(p3.reshape(-1, 3)), to_three(n3.reshape(-1, 3))
+        mid, n_ = np.round((p3.min(0) + p3.max(0)) / 2, 2), len(p3)
+        out.mesh(name, dict(position=(np.round((p3 - mid) / STEP), 'i2'), info=(np.c_[oct8(n3), np.full(n_, m), np.round(np.full(n_, turn) * 127)], 'i1'), uv=(np.zeros((n_, 2)) if uv is None else np.round(((uv.reshape(-1, 2) + 32) % 64 - 32) * 512), 'i2'), light=(rgbe(l1.reshape(-1, 3)), 'u1'), open=(rgbe(l2.reshape(-1, 3)), 'u1')),
+                 scale=STEP, middle=mid.tolist(), kind='corner', **more)
+
     # the window frames as seen from the rooms
     try:
         fr = load('rooms_frames')
@@ -212,12 +221,25 @@ def main():
         fl = soften(fr['light'].reshape(-1, 3).astype('f8'), fr['P'].reshape(-1, 3), fr['N'].reshape(-1, 3), fr['light'].reshape(-1, 3).sum(1) < 1e-4, reach=.12)
         for q in range(4):
             s = fz == q
-            p3, n3 = to_three(fr['P'][s].reshape(-1, 3).astype('f8')), to_three(fr['N'][s].reshape(-1, 3))
-            mid, l = np.round((p3.min(0) + p3.max(0)) / 2, 2), rgbe(fl.reshape(-1, 3, 3)[s].reshape(-1, 3))
-            out.mesh(f'frame.{q}', dict(position=(np.round((p3 - mid) / STEP), 'i2'), info=(np.c_[oct8(n3), np.full(len(p3), len(mats) - 1), np.zeros(len(p3))], 'i1'), uv=(np.zeros((len(p3), 2)), 'i2'), light=(l, 'u1'), open=(l, 'u1')), scale=STEP, middle=mid.tolist(), kind='corner', zone=q, frame=True)
+            extra(f'frame.{q}', fr['P'][s].astype('f8'), fr['N'][s], len(mats) - 1, fl.reshape(-1, 3, 3)[s], fl.reshape(-1, 3, 3)[s], zone=q, frame=True)
+    # a strip of stone under the doors of the flats, where the floors of lobby and flat leave a gap as wide as the wall
+    steps = [(x, y) for x in (12.02, 16.24) for y in (6.978, 8.078)]
+    sp = np.array([[[(x, y, -.002), (x + .15, y, -.002), (x + .15, y + .844, -.002)], [(x, y, -.002), (x + .15, y + .844, -.002), (x, y + .844, -.002)]] for x, y in steps]).reshape(-1, 3, 3)
+    up = (part(d['N'], 'flat')[:, 2] > .9) & (part(d['P'], 'flat')[:, 2] < .1) & ~d['hid'][S['flat'][0]:S['flat'][1]] & A['asked'][S['flat'][0]:S['flat'][1]]
+    i = cKDTree(part(d['P'], 'flat')[up]).query(sp.mean(1), k=400)[1]
+    under = [np.repeat(np.median(part(s['light'], 'flat')[up][i], 1)[:, None] * k, 3, 1) for s, k in ((A, .35), (B, .8))]
+    extra('step.4', sp, np.tile([0, 0, 1.], (len(sp), 3, 1)), mats.index('black'), *under, zone=4)
+    # what only the opened floor has: the lift cabin, a board on top of the wardrobes. Lit by the open sky, a little less further down.
+    near = (part(d['N'], 'flat')[:, 2] > .9) & (np.abs(part(d['P'], 'flat')[:, 2]) < .02) & (np.abs(part(d['P'], 'flat')[:, 0] - 14.2) < 1.9) & (np.abs(part(d['P'], 'flat')[:, 1] - 8) < 2) & part(B['asked'], 'flat')
+    sky = np.median(part(B['light'], 'flat')[near], 0)
+    oz = zone(r['oP'].mean(1) + 0.)
+    ol = sky * (np.where(np.abs(r['oN'][..., 2:]) > .7, 1, .75) * (1 + .25 * r['oP'][..., 2:] / 1.84))
+    for q in np.unique(oz):
+        s = oz == q
+        extra(f'opened.{q}', r['oP'][s].astype('f8'), r['oN'][s], np.repeat(r['omat'][s], 3), ol[s], ol[s], uv=r['ouv'][s], turn=np.repeat(r['or_'][s], 3), zone=int(q), opened=True)
     glass, thin = np.isin(mat, GLASS), np.isin(mat, THIN)
     for q in range(5):
-        for kind, sel in (('flat', flat), ('cloth', thin & ~flat), ('glass', glass), ('corner', ~flat & ~thin & ~glass)):
+        for kind, sel, name in [(k, s & (high == h), f'{k}.{q}' + '.high' * h) for h in (False, True) for k, s in (('flat', flat), ('cloth', thin & ~flat), ('glass', glass), ('corner', ~flat & ~thin & ~glass))]:
             s = sel & (z == q) & ~gone
             if not s.any():
                 continue
@@ -234,7 +256,7 @@ def main():
                 streams['light'], streams['open'] = f('A'), f('B')
             elif kind == 'cloth':
                 streams['light'], streams['back'], streams['open'] = f('A'), f('Aback'), (rgbe((light['B'][s] + light['Bback'][s]).reshape(-1, 3) / 2), 'u1')
-            out.mesh(f'{kind}.{q}', streams, scale=STEP, middle=mid.tolist(), kind=kind, zone=q)
+            out.mesh(name, streams, scale=STEP, middle=mid.tolist(), kind=kind, zone=q, **(dict(high=True) if name.endswith('high') else {}))
 
     # furniture: each piece once, in a good order
     geo, uv, look = load('pieces'), load('pieces_uv'), load('pieces_look')

@@ -25,7 +25,8 @@ export const REFLECTION_GLSL = /* glsl */`
   }
   /** light from direction r at p, for a surface with normal n whose stored light is l; without a photograph: a room as bright as the surface itself */
   vec3 roomView(vec3 p, vec3 n, vec3 r, float rough, vec3 l) {
-    vec4 q = inFlat(p); int k = roomAt(q); if (k > 7 || abs(q.z - uFlat) > 0.5 || uRoomMid[k].w < 0.5) return l * 0.85;
+    vec4 q = inFlat(p + n * 0.08); int k = roomAt(q); // a little in front: doors stand right on the border between two rooms
+    if (k > 7 || abs(q.z - uFlat) > 0.5 || uRoomMid[k].w < 0.5) return l * 0.85;
     vec3 o = clamp(p, uRoomMin[k] + 0.01, uRoomMax[k] - 0.01), i = 1.0 / (r + vec3(equal(r, vec3(0.0))) * 1e-5), m = max((uRoomMax[k] - o) * i, (uRoomMin[k] - o) * i); vec3 d = o + r * min(min(m.x, m.y), m.z) - uRoomMid[k].xyz;
     vec3 near = roomTile(k, octa(n), 4); float shade = clamp(dot(l, vec3(0.3, 0.5, 0.2)) / max(dot(near, vec3(0.3, 0.5, 0.2)), 1e-5) * 1.15, 0.0, 1.0); // corners that get little light mirror little of it
     return roomSeen(k, d, rough) * mix(shade, 1.0, 0.25 + 0.6 * (1.0 - smoothstep(0.05, 0.3, rough)));

@@ -32,7 +32,7 @@ const FRAG = /* glsl */`
   #include <common>
   #include <fog_pars_fragment>
   #include <clipping_planes_pars_fragment>
-  uniform float uMirror; uniform vec2 uStorey; uniform vec3 uSun; varying vec3 vN; varying vec2 vJs; flat varying int vId;
+  uniform float uMirror, uThrough; uniform vec2 uStorey; uniform vec3 uSun; varying vec3 vN; varying vec2 vJs; flat varying int vId;
   ${AROUND_GLSL}${NOISE_GLSL}
   void main() {
     #include <clipping_planes_fragment>
@@ -42,8 +42,10 @@ const FRAG = /* glsl */`
       n = normalize(n + lean); float c = max(dot(n, v), 0.0), s = 1.0 - c, fr = max(0.0963 + 0.9037 * s * s * s * s * s, 0.52);
       vec3 r = reflect(-v, n); // the picture was taken from the middle of the front: find what the ray meets, trees 50 m away or the ground, and look there from that place
       float far = mix(52.0, 600.0, smoothstep(0.16, 0.5, r.y)), t = (far - p.z) / max(r.z, 0.02); if (r.y < 0.0) t = min(t, -p.y / r.y);
-      gl_FragColor = vec4(mix(vec3(0.010, 0.042, 0.170) * (vec3(8.23, 6.78, 4.97) * max(dot(n, uSun), 0.0) + 0.9) * UNIT, aroundView(normalize(p + r * t - vec3(14.5, 8.0, 1.0)), 0.0) * vec3(0.50, 0.70, 1.0), fr), 1.0);
-      gl_FragColor.rgb = haze(gl_FragColor.rgb, p) * fogColor;
+      vec3 roof = p + r * (3.58 - p.y) / min(r.y, -1e-3); bool canopy = r.y < 0.0 && p.y > 3.58 && abs(roof.x - 14.5) < 1.6 && roof.z < 0.78; // the white canopy over the entrance, seen in the glass from above
+      vec3 seen = canopy ? vec3(0.76, 0.735, 0.69) * (vec3(8.23, 6.78, 4.97) * uSun.y + vec3(1.0, 1.15, 1.4)) * UNIT : aroundView(normalize(p + r * t - vec3(14.5, 8.0, 1.0)), 0.0);
+      gl_FragColor = vec4(mix(vec3(0.010, 0.042, 0.170) * (vec3(8.23, 6.78, 4.97) * max(dot(n, uSun), 0.0) + 0.9) * UNIT, seen * vec3(0.50, 0.70, 1.0), fr), 1.0);
+      gl_FragColor.rgb = haze(gl_FragColor.rgb, p) * fogColor; if (p.y > uStorey.x) gl_FragColor.a = 1.0 - uThrough; // the opened storey has daylight behind it
     #elif KIND == 2 // the same from behind: blue, and one sees through
       gl_FragColor = vec4(0.34, 0.52, 0.80, 1.0);
     #else // clear and dark panes: reflection + what is behind
@@ -58,7 +60,7 @@ const FRAG = /* glsl */`
 
 export function createGlass({ file, light, around, cut, uStorey }) {
   const ids = `#define ID_GLASS ${file.meta.materials.indexOf('glass')}\n#define ID_SMOKE ${file.meta.materials.indexOf('smoke')}\n#define ID_BLUEGLASS ${file.meta.materials.indexOf('blueglass')}\n#define UNIT ${f(CONFIG.unit)}\n`;
-  const uniforms = { tNoise: light.uniforms.tNoise, uSun: light.uniforms.uSun, tAround: { value: around }, uMirror: { value: 1 }, uStorey };
+  const uniforms = { tNoise: light.uniforms.tNoise, uSun: light.uniforms.uSun, tAround: { value: around }, uMirror: { value: 1 }, uThrough: { value: 0 }, uStorey };
   const make = (kind, more) => {
     const m = new THREE.ShaderMaterial({ name: `Glass_${kind}`, fog: true, clipping: true, clippingPlanes: [cut], defines: { KIND: kind }, vertexShader: VERT, fragmentShader: ids + FRAG, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...uniforms }, ...more });
     return m;
@@ -76,6 +78,8 @@ export function createGlass({ file, light, around, cut, uStorey }) {
     add(sets.blue, blue, 0); group.userData.back = add(sets.blue.map((_, i, a) => a[i - (i % 3) + [0, 2, 1][i % 3]]), blueBack, 3) ?? group.userData.back; add(sets.clear, clear, 5);
   }
   if (group.userData.back) group.userData.back.visible = false; // only from inside
-  return { group, uniforms, back: group.userData.back };
+  /** 0 = the blue front is a mirror, more = one also sees through it (only above the floor of the opened storey) */
+  const through = (k) => { uniforms.uThrough.value = k; if (blue.transparent !== k > 0) { blue.transparent = k > 0; blue.needsUpdate = true; } };
+  return { group, uniforms, through, back: group.userData.back };
 }
 export { LIGHT_MAX };

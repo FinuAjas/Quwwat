@@ -6,11 +6,11 @@ import { getTier } from '../hero/tier.js';
 // 'ultra' | 'high' | 'low', chosen by a short test of the graphics card (see src/hero/tier.js); ?tier=low forces one.
 export const TIER = getTier();
 
-// plants = share of the leaves that are drawn, grass = blades of grass near the camera, moving = size of the shadow map for cars and people.
+// plants = share of the leaves that are drawn, grass = blades of grass near the camera, tufts = share of the tufts of wild grass, moving = size of the shadow map for cars and people.
 export const QUALITY = {
-  ultra: { pixelRatio: 2, antialias: true, msaa: 4, bloom: true, shadows: true, softShadows: [14, 22], shadowMapSize: 6144, nearTrees: 118, fullPictures: true, plants: 1, grass: 90000, moving: 2048, reach: 330 },
-  high: { pixelRatio: 2, antialias: true, msaa: 4, bloom: true, shadows: true, softShadows: [10, 14], shadowMapSize: 4096, nearTrees: 96, fullPictures: true, plants: 0.7, grass: 50000, moving: 1536, reach: 330 },
-  low: { pixelRatio: 1.5, antialias: true, msaa: 2, bloom: false, shadows: true, shadowMapSize: 2048, nearTrees: 0, treePx: 64, fullPictures: false, plants: 0.36, grass: 12000, moving: 768, reach: 240 },
+  ultra: { pixelRatio: 2, antialias: true, msaa: 4, bloom: true, shadows: true, softShadows: [14, 22], shadowMapSize: 6144, nearTrees: 118, fullPictures: true, plants: 1, grass: 90000, tufts: 1, moving: 2048, reach: 330 },
+  high: { pixelRatio: 2, antialias: true, msaa: 4, bloom: true, shadows: true, softShadows: [10, 14], shadowMapSize: 4096, nearTrees: 96, fullPictures: true, plants: 0.7, grass: 50000, tufts: 1, moving: 1536, reach: 330 },
+  low: { pixelRatio: 1.5, antialias: true, msaa: 2, bloom: false, shadows: true, shadowMapSize: 2048, nearTrees: 0, treePx: 64, fullPictures: false, plants: 0.36, grass: 12000, tufts: 0.4, moving: 768, reach: 240 },
 }[TIER];
 
 export const LOOKS = {}, LOOK_NAME = 'day', DESKTOP_ZOOM = 1;

@@ -79,7 +79,7 @@ const LEVEL = /* glsl */`
   vec3 d = texture2D(tDetail, q * 0.625).rgb - 0.5, e = texture2D(tDetail, vec2(q.x * 0.8 - q.y * 0.6, q.x * 0.6 + q.y * 0.8) * 0.17).rgb - 0.5;
   if (id == ID_ASPHALT || id == ID_LINE) {
     float big = nA(q, 0.16), mid = nB(q, 1.4), fin = nC(q, 24.0); vec3 road = texture2D(tRoad, q / 12.0).rgb;
-    vec3 tar = vec3(0.0445, 0.0437, 0.0428) * exp2(d.b * 2.4) * mix(vec3(0.72, 0.72, 0.74), vec3(1.38, 1.33, 1.24), smoothstep(0.24, 0.76, big));
+    vec3 tar = vec3(0.0445, 0.0437, 0.0428) * exp2(d.b * 2.4) * mix(vec3(0.78, 0.78, 0.80), vec3(1.25, 1.21, 1.14), smoothstep(0.24, 0.76, big));
     tar = mix(tar, vec3(0.105, 0.088, 0.066), smoothstep(0.56, 0.86, mid) * 0.26); tar = mix(tar, vec3(0.013, 0.012, 0.011), road.r * 0.8); tar = mix(tar, vec3(0.016, 0.015, 0.014), road.g * 0.42);
     c = tar; rough = mix(0.74, 0.93, fin); bump = d.b * 0.0035 - road.r * 0.003; spec = 0.85;
     if (id == ID_LINE) { float worn = smoothstep(0.50, 0.72, fin * 0.42 + mid * 0.66); c = mix(mix(vec3(0.60, 0.59, 0.54), vec3(0.74, 0.73, 0.69), mid) * (1.0 + d.b * 0.2), tar, worn); rough = mix(0.55, rough, worn); }
@@ -95,8 +95,9 @@ const LEVEL = /* glsl */`
   } else if (id == ID_KERB) {
     float n = nB(q, 4.2); vec2 k; float j = joints(vec2(q.x, 0.3), vec2(1.0, 0.6), 0.0, 0.008, k); c = vec3(0.46, 0.45, 0.42) * mix(0.66, 1.0, rng(n, 0.25, 0.7)) * exp2(d.b * 0.4) * (1.0 - j * 0.6); rough = 0.85;
   } else { // short grass and a little bare soil, under the drawn blades
-    float n = nB(q, 0.55), dry = nA(q, 0.9), fine = 1.0 - smoothstep(0.004, 0.02, px), l1 = fine > 0.0 ? turf(q) : 0.0, l2 = fine > 0.0 ? vn(q * 23.0) - 0.5 : 0.0, k = exp2(mix(d.r * 1.5, l1 * 2.6 + l2 * 0.7, fine) + e.r * 0.8 * (1.0 - 0.7 * fine)), soil = smoothstep(0.62, 0.80, dry) * (id == ID_VERGE ? 0.30 : 0.55);
-    vec3 lawn = id == ID_VERGE ? mix(vec3(0.046, 0.092, 0.017), vec3(0.082, 0.114, 0.025), smoothstep(0.35, 0.70, n)) : mix(vec3(0.056, 0.098, 0.022), vec3(0.095, 0.120, 0.034), smoothstep(0.35, 0.70, n));
+    float n = nB(q, 0.55), dry = nA(q, 0.9), fine = 1.0 - smoothstep(0.004, 0.02, px), l1 = fine > 0.0 ? turf(q) : 0.0, l2 = fine > 0.0 ? vn(q * 23.0) - 0.5 : 0.0, k = exp2(mix(d.r * 1.5, l1 * 2.6 + l2 * 0.7, fine) + e.r * 0.45 * (1.0 - 0.6 * fine)), soil = smoothstep(0.62, 0.80, dry) * (id == ID_VERGE ? 0.30 : 0.55);
+    float tone = mix(0.40 + 0.35 * (n - 0.5), smoothstep(0.35, 0.70, n), mix(0.25, 1.0, fine)); // from far the two greens blend
+    vec3 lawn = id == ID_VERGE ? mix(vec3(0.046, 0.092, 0.017), vec3(0.082, 0.114, 0.025), tone) : mix(vec3(0.056, 0.098, 0.022), vec3(0.095, 0.120, 0.034), tone);
     c = mix(lawn * uLawn, vec3(0.140, 0.088, 0.050), soil) * vec3(k, k, k * 0.92); rough = 0.95; spec = 0.3; bump = mix((d.r * 0.6 + e.r) * 0.03, l1 * 0.012, fine);
   }`;
 
