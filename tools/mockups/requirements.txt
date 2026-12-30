@@ -1,0 +1,9 @@
+# needs Python 3.13 (the version Blender's bpy package is built for)
+bpy==5.3.1
+numpy==2.5.5
+scipy==1.18.1
+OpenEXR==3.5.5
+numba==0.68.1
+scikit-image==0.26.0
+shapely==2.2.0
+pillow==13.0.0
