@@ -27,7 +27,7 @@ const pin = (shot, p, text, w, h, go) => { const [x, y] = project(shot, p, w, h)
 const step = (shot, p, size, w, h) => { const [x, y] = project(shot, p, w, h); return `<div class="step" style="left:${x}%;top:${y}%;--w:${size}px"></div>`; };
 const frame = (img, html, cls = '') => `<section class="mock ${cls}" style="background-image:url('${PIC(img)}')"><div class="hero__vignette"></div>${html}</section>`;
 
-const OUTSIDE = [['Front', 'outside'], ['Main Gate', 'gate'], ['Right Side', 'right'], ['Back', 'back'], ['From Above', 'above']];
+const OUTSIDE = [['Front', 'outside'], ['Main Gate', 'gate'], ['Right Side', 'right'], ['Back', 'back'], ['Left Side', 'left'], ['From Above', 'above']];
 const ROOMS = [['Living & Dining', 'living'], ['Kitchen', 'kitchen'], ['Bedroom', 'bedroom'], ['Sit-out', 'sitout'], ['Lift Lobby', 'lobby']];
 
 // the plot, drawn in metres: y grows into the plot

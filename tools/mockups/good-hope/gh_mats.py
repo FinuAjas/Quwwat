@@ -44,7 +44,7 @@ def plaster(name, base, dirt=.3, rough=.8, bump=.35):
     return g.done(g.pb(c, g.rng(mid, .3, .7, rough - .06, rough + .06), g.bump(g.add(g.mul(fine, .4), g.mul(mid, .6)), bump, .004), Specular_IOR_Level=.35))
 
 
-def brick(name='brick', base=(.175, .017, .011)):
+def brick(name='brick', base=(.135, .0075, .0060)):
     """the red facing brick, 235 x 78 mm"""
     g = G(name)
     u = g.uv()
@@ -53,9 +53,9 @@ def brick(name='brick', base=(.175, .017, .011)):
     for k, v in {'Scale': 1, 'Mortar Size': .0055, 'Mortar Smooth': .3, 'Bias': 0, 'Brick Width': .235, 'Row Height': .078, 'Color1': (0, 0, 0), 'Color2': (1, 1, 1), 'Mortar': (.5, .5, .5)}.items():
         g.set(b.inputs[k], v)
     r, n, f = g.bw(b.outputs['Color']), g.noise(g.pos(), 9, 6, .7), g.noise(g.pos(), 80, 3, .7)
-    c = g.ramp(r, [(0, times(base, .62)), (.45, base), (.8, times(base, 1.35)), (1, (.235, .040, .024))])
+    c = g.ramp(r, [(0, times(base, .62)), (.45, base), (.8, times(base, 1.35)), (1, (.170, .014, .010))])
     c = g.mix(1, c, g.ramp(n, [(.3, .78), (.55, 1.), (.75, 1.25)]), 'MULTIPLY')
-    c = g.mix(b.outputs['Fac'], c, (.30, .265, .235))
+    c = g.mix(b.outputs['Fac'], c, (.105, .022, .018))
     h = g.add(g.sub(1, b.outputs['Fac']), g.mul(f, .3))
     return g.done(g.pb(c, .82, g.bump(h, .8, .006), Specular_IOR_Level=.3))
 
@@ -67,12 +67,12 @@ def curtain_wall(name='blueglass'):
     cell = g.comb(g.ma('FLOOR', s[0]), g.ma('FLOOR', s[1]), 0)
     w = g.n('TexWhiteNoise', noise_dimensions='3D')
     g.set(w.inputs['Vector'], cell)
-    lean = g.scalev(g.vm('SUBTRACT', w.outputs['Color'], (.5, .5, .5)), .022)
-    soft = g.scalev(g.vm('SUBTRACT', g.noise(g.pos(), .9, 2, k='Color'), (.5, .5, .5)), .012)
+    lean = g.scalev(g.vm('SUBTRACT', w.outputs['Color'], (.5, .5, .5)), .0075)
+    soft = g.scalev(g.vm('SUBTRACT', g.noise(g.pos(), .9, 2, k='Color'), (.5, .5, .5)), .007)
     n = g.vm('NORMALIZE', g.vm('ADD', g.vm('ADD', g.geo('Normal'), lean), soft))
     deep = g.pb((.010, .042, .170), .10, n, Specular_IOR_Level=.4)
-    mirror = g.bsdf('Glossy', Color=(.52, .74, 1.), Roughness=.004, Normal=n)
-    outside_ = g.mixs(g.ma('MAXIMUM', g.fres(1.9, n), .30), deep, mirror)
+    mirror = g.bsdf('Glossy', Color=(.50, .70, 1.), Roughness=.004, Normal=n)
+    outside_ = g.mixs(g.ma('MAXIMUM', g.fres(1.9, n), .52), deep, mirror)
     # from the rooms behind it you can see out through the blue
     through = g.mixs(.06, g.bsdf('Transparent', Color=(.34, .52, .80)), g.bsdf('Glossy', Color=(1, 1, 1), Roughness=.01))
     return g.done(g.mixs(g.geo('Backfacing'), outside_, through))
@@ -181,7 +181,7 @@ def outside(folder, wet=0., view=1.):
     """material name in mats.js -> Blender material"""
     paint, metal = arch.m_paint, arch.m_metal
     M = dict(
-        white=plaster('gh_white', (.80, .785, .745), .55), ochre=plaster('gh_ochre', (.400, .255, .050), .5), slate=plaster('gh_slate', (.080, .115, .165), .4, .62),
+        white=plaster('gh_white', (.80, .785, .745), .55), ochre=plaster('gh_ochre', (.400, .255, .050), .5), slate=plaster('gh_slate', (.038, .055, .088), .4, .62),
         greywall=plaster('gh_greywall', (.64, .645, .64), .3), soffit=plaster('gh_soffit', (.80, .79, .765), .1), tan=plaster('gh_tan', (.365, .282, .182), .5),
         concrete=plaster('gh_concrete', (.36, .36, .35), .9), coping=plaster('gh_coping', (.58, .57, .54), .7), kerb=plaster('gh_kerb', (.46, .45, .42), .9),
         bwall=plaster('gh_bwall', (.235, .275, .325), .7, .85, .9), housewall=plaster('gh_house', (.70, .655, .565), 1.),
@@ -192,7 +192,7 @@ def outside(folder, wet=0., view=1.):
         asphalt=arch.m_asphalt('gh_asphalt', wet, base=.060), path=slabs('gh_path', .6, .6, (.36, .345, .32), (.43, .415, .385), (.12, .115, .10), .84, .005, 0, .2, .8),
         drive=pavers('gh_drive', folder, (.215, .200, .188), (.325, .300, .280), (.075, .068, .058)), paving=pavers('gh_paving', folder, (.20, .19, .17), (.27, .26, .235), (.07, .065, .055)),
         soil=lawn_ground('gh_soil'), verge=lawn_ground('gh_verge', (.052, .098, .018), (.090, .118, .026), (.150, .092, .050), .20),
-        steel=metal('gh_steel', (.56, .57, .58), .30), alloy=metal('gh_alloy', (.52, .53, .55), .30), gold=metal('gh_gold', (.80, .60, .30), .28), chrome=metal('gh_chrome', (.75, .76, .78), .10),
+        steel=metal('gh_steel', (.56, .57, .58), .30), alloy=metal('gh_alloy', (.52, .53, .55), .30), gold=paint('gh_gold', (.64, .47, .22), .38, .2, 0), chrome=metal('gh_chrome', (.75, .76, .78), .10),
         lamp=lamp('gh_lamp', (1., .74, .42), 9.), letters=paint('gh_letters', (.86, .85, .82), .35, .2, 0), nameplate=granite('gh_nameplate', (.020, .024, .026), (.05, .055, .06), .16),
         fabricwhite=fabric('gh_fabric', (.74, .72, .67), 0), pot=ceramic('gh_pot', (.70, .69, .67), .4), terra=ceramic('gh_terra', (.40, .155, .075), .75), rubber=paint('gh_rubber', (.022, .022, .023), .8, 0, 0))
     return M

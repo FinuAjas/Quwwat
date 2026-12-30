@@ -70,6 +70,38 @@ def rot_x(deg):
     return m
 
 
+def apart(P, face=None, gap=.0015):
+    """Faces that lie in one plane, look the same way and overlap turn black in a render. For triangles P (and the number
+    of the face each belongs to) this returns how far to pull them back to avoid that; the last one added stays in front."""
+    face = np.arange(len(P)) if face is None else face
+    g = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]).astype(float)
+    size = np.linalg.norm(g, axis=1)
+    n = g / np.maximum(size, 1e-12)[:, None]
+    key = np.concatenate([np.round(n * 500), np.round(np.einsum('ij,ij->i', P[:, 0], n) * 2000)[:, None]], 1).astype(np.int64)
+    order = np.flatnonzero(size > 4e-5)
+    order = order[np.lexsort(key[order].T)]
+    spots = np.array([[1 / 3, 1 / 3, 1 / 3], [.8, .1, .1], [.1, .8, .1], [.1, .1, .8], [.48, .48, .04], [.48, .04, .48], [.04, .48, .48]])
+    over = {}
+    for tri in np.split(order, np.flatnonzero((np.diff(key[order], axis=0) != 0).any(1)) + 1):  # one plane at a time
+        if len(tri) < 2:
+            continue
+        flat = [a for a in range(3) if a != np.argmax(np.abs(n[tri[0]]))]
+        Q = P[tri][:, :, flat].astype(float)
+        a, b = Q[:, 1] - Q[:, 0], Q[:, 2] - Q[:, 0]
+        det = a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]
+        for c in range(0, len(tri), 200):
+            r = np.einsum('sc,tcx->tsx', spots, Q[c:c + 200])[:, :, None] - Q[None, None, :, 0]
+            u, v = (r[..., 0] * b[:, 1] - r[..., 1] * b[:, 0]) / det, (a[:, 0] * r[..., 1] - a[:, 1] * r[..., 0]) / det
+            for i, j in np.argwhere(((u > 1e-4) & (v > 1e-4) & (u + v < 1 - 1e-4)).any(1)):
+                i, j = sorted((face[tri[c + i]], face[tri[j]]))
+                if i != j:
+                    over.setdefault(i, set()).add(j)
+    layer = np.zeros(face.max() + 1)
+    for i in sorted(over, reverse=True):
+        layer[i] = 1 + max(layer[j] for j in over[i])
+    return (n * (gap * layer[face])[:, None]).astype(P.dtype)
+
+
 class Kit:
     def __init__(self, seed=1):
         self.rng = np.random.default_rng(seed)
@@ -243,4 +275,20 @@ class Kit:
         uv = np.concatenate([np.concatenate([x[1] for x in g]).reshape(-1, 2) for g in groups])
         midx = np.concatenate([np.concatenate([x[2] for x in g]) for g in groups])
         smooth = np.concatenate([np.concatenate([x[3] for x in g]) for g in groups])
+        # faces that share a plane get corners of their own, a little further back
+        first = np.concatenate([f.min(1) for f in faces])
+        number = np.empty(len(first), int)
+        number[np.argsort(first, kind='stable')] = np.arange(len(first))  # in the order they were added
+        tris = [(f[:, :3], f[:, [0, 2, 3]]) if f.shape[1] == 4 else (f,) for f in faces]
+        numbers = np.split(number, np.cumsum([len(f) for f in faces])[:-1])
+        back = apart(np.concatenate([V[t, :3] for ts in tris for t in ts]), np.concatenate([m for ts, m in zip(tris, numbers) for _ in ts]))
+        at = 0
+        for f, ts in zip(faces, tris):
+            pull = back[at:at + len(f)]
+            at += len(f) * len(ts)
+            m = np.flatnonzero(pull.any(1))
+            own = V[f[m]]
+            own[..., :3] -= pull[m][:, None]
+            f[m] = len(V) + np.arange(own.shape[0] * own.shape[1]).reshape(-1, f.shape[1])
+            V = np.concatenate([V, own.reshape(-1, 4)])
         return mesh_data(name, V[:, :3], faces, uv=uv, attrs={'r': V[:, 3]}, mats=[mats[u] for u in used], midx=midx, smooth=smooth)

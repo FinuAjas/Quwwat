@@ -17,7 +17,7 @@ from mathutils.bvhtree import BVHTree
 import arch
 import gh_mats
 from bl import S, box_uv, col, instances, mesh, mesh_data, obj, reset
-from kit import Kit
+from kit import Kit, apart
 from world import World, leaf_litter, lib
 
 GH = os.path.join(S, 'gh')
@@ -60,6 +60,7 @@ def read(name, info):
     wrong = np.einsum('ij,ij->i', np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), N.mean(1)) < 0
     for q in (p, N, half):
         q[wrong] = q[wrong][:, ::-1]
+    p -= apart(p)[:, None]
     return dict(P=p, N=N, uv=half, rnd=(a[:, 6] >> 24) / 255., mat=a[:, 7], turned=int(wrong.sum()))
 
 
@@ -140,9 +141,9 @@ class GoodHope(World):
         d = {k: v[~(side | sheet)] for k, v in d.items()}
         s._parts('building', d, cut)
         # the tower walls stop where the flats begin, so they do not run through the rooms
-        k, top = Kit(3), 19.77
+        k, top = Kit(3), 19.667
         for x0, x1 in ((12.02, 12.17), (16.24, 16.39)):
-            for y0, y1, z0 in ((1.2, 2.65, 0), (2.65, DEPTH - 2.65, 15.6), (DEPTH - 2.65, DEPTH - 1.2, 0)):
+            for y0, y1, z0 in ((1.203, 2.65, 0), (2.65, DEPTH - 2.65, 15.6), (DEPTH - 2.65, DEPTH - 1.203, 0)):
                 if cut is None or z0 < cut:
                     ways = [(DEPTH - 2.5, DEPTH - 1.5, F(n), F(n) + 2.15) for n in range(5) if cut is None or F(n) + 2.2 < cut] if x0 > 16 and y0 > 9 else []
                     k.wall('y', y0, y1, x0, x1, z0, min(top, cut or top), 'ochre', ways)  # with the way to the back stairs
@@ -152,11 +153,7 @@ class GoodHope(World):
                 k.box(12.17, 1.22, F(n) - .15, 16.24, 1.62, F(n), 'path')
                 for h_ in (.35, .65, .98):
                     k.tube([(12.17, 1.30, F(n) + h_), (16.24, 1.30, F(n) + h_)], .02 if h_ > .9 else .009, 'steel')
-        # plain cheeks beside the entrance steps, whose sides lie in one plane in the model
-        for i, y0 in enumerate((-1.31, -.99, -.67, -.35)):
-            for a in (12.165, 16.301):
-                k.box(a, y0, 0, a + .034, (-.99, -.67, -.35, 0.)[i], .15 * (i + 1) - .002, 'path')
-        # and the wall at the back of the two recesses where the pipes run
+        # the wall at the back of the two recesses where the pipes run
         for x0, x1 in ((3.1, 3.38), (25.44, 25.9)):
             k.wall('y', 7.2, 8.7, x0, x1, 0, min(15.6, cut or 15.6), 'white')
         obj(k.mesh('building_fix', s.M), None, None, s.c)
@@ -264,7 +261,9 @@ class GoodHope(World):
         up = np.eye(4)
         up[2, 3] = F(level)
         c = col(f'floor{level}')
-        obj(floor.mesh, f'floor{level}', up, c)
+        fit = np.diag([.9999, .9999, 1, 1])  # a millimetre smaller, so that it never lies in one plane with the building
+        fit[:3, 3] = WIDTH / 2 * 1e-4, DEPTH / 2 * 1e-4, F(level)
+        obj(floor.mesh, f'floor{level}', fit, c)
         for name, m in floor.items:
             obj(s.furn[name], name, up @ m, c)
         s.log('floor', level, len(floor.items), 'pieces')

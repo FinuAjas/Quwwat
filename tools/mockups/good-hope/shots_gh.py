@@ -9,7 +9,8 @@ SKY = dict(cover=.35, seed=(21, 4), mie=1.3)
 ROOM = dict(punch=1.10, sat=1.14, bloom=.05, thr=1.8, vig=.16, greens=.35, grain=.006, sharp=.6)
 OUT = dict(punch=1.24, sat=1.30, bloom=.035, thr=2.6, vig=.26, greens=.6)
 FLOOR2 = .6 + 2 * 3.05
-DAY = dict(sun=(24, 214), sky=SKY, ev=-.85, fog=(.00022, 60), sungain=1.5, skygain=.9, grade=OUT)
+CLOUDS = (1.22, -.03, .34)  # more colour in the sky, and white clouds instead of pink ones
+DAY = dict(sun=(24, 214), sky=SKY, skygrade=CLOUDS, ev=-.85, fog=(.00022, 60), sungain=1.5, skygain=.9, grade=OUT)
 
 
 def inside(pos, target, lens, box, openings, flats=('LF',), **more):
@@ -23,16 +24,17 @@ SHOTS = dict(
     living=inside((8.90, 7.55, 1.38), (6.35, 3.9, -.045), 18.5, (3.3, 2.8, 12.1, 8), [('x', 7.02, 8.80, 0, 2.25, 2.62, 1), ('x', 9.98, 11.27, 1.1, 2.25, 2.62, 1)], sun=(25, 166)),
     kitchen=inside((9.32, 5.98, 1.45), (11.35, 3.35, -.05), 17.5, (9.1, 2.8, 12.1, 6.2), [('x', 9.98, 11.27, 1.1, 2.25, 2.62, 1), ('x', 7.02, 8.80, 0, 2.25, 2.62, 1)], ev=2.65),
     bedroom=inside((2.44, 5.27, 1.45), (1.02, 2.42, -.07), 17, (.1, 1.8, 3.3, 5.6), [('x', .24, 1.18, 0, 2.18, 1.57, 1), ('x', 1.45, 2.74, 1.12, 2.27, 1.57, 1), ('y', 3.20, 4.62, 1.0, 2.24, -.03, 1)], sun=(25, 194), ev=2.35, view=.16),
-    sitout=inside((6.98, 2.22, 1.42), (10.9, .35, -.03), 20, (0, 0, 0, 0), [], ev=-.05, view=1., sun=(22, 214), grade=OUT),
+    sitout=inside((6.98, 2.22, 1.42), (10.9, .35, -.03), 20, (0, 0, 0, 0), [], ev=-.05, view=1., sun=(22, 214), skygrade=CLOUDS, grade=OUT),
     lobby=inside((16.02, 5.35, 1.45), (13.35, 9.75, -.03), 19, (12, 2.5, 16.4, 13), [], flats=('LF', 'RF', 'LB', 'RB'), ev=1.75, lamps=(40., 5.)),
     plan=dict(pos=(14.5, 7.9, 70), target=(14.5, 7.95, 6), lens=68, sun=(52, 200), sky=SKY, ev=-.5, fog=(0., 60)),
     cutaway=dict(level=2, cut=1.85, pos=(7.6, -11.2, 43.5), target=(14.6, 7.3, 7.2), lens=33, shift=(-.045, 0), sun=(47, 212), sky=SKY, ev=-1.0, fog=(.00005, 60), sungain=1.3, grade=OUT),
-    walk=dict(pos=(3.6, -7.75, 1.62), target=(14.2, -.9, 1.62), lens=17.5, shift=(0, .10), sun=(26, 214), sky=SKY, ev=-.8, fog=(.0002, 60), sungain=1.4, camclear=1.2, clear=[(12., -1.9, 1.)], grade=OUT),
+    walk=dict(pos=(3.6, -7.75, 1.62), target=(14.2, -.9, 1.62), lens=17.5, shift=(0, .10), sun=(26, 214), sky=SKY, ev=-.8, fog=(.0002, 60), skygrade=CLOUDS, sungain=1.4, camclear=1.2, clear=[(12., -1.9, 1.)], grade=OUT),
     top=dict(pos=(5.2, 2.0, 150), target=(5.2, 2.05, 0), lens=78, sun=(50, 214), sky=SKY, ev=-.5, fog=(0., 60), grade=OUT),
     outside=dict(pos=(-17, -43, 9.5), target=(10.8, -4, 7.7), lens=28.5, **DAY),
     # small pictures for the buttons on the page
     gate=dict(scene='outside', pos=(6.5, -20.5, 1.7), target=(13.6, 0, 1.7), lens=21, shift=(0, .15), **DAY),
     right=dict(scene='outside', pos=(50, -33, 8.5), target=(20.5, -1, 7.6), lens=31, **DAY),
+    left=dict(scene='outside', pos=(-26, -21, 9), target=(3, 4.4, 7.6), lens=31, **DAY),
     back=dict(scene='outside', pos=(40, 31, 9.5), target=(15.8, 13.5, 7.4), lens=26, **{**DAY, 'ev': -.2}),
     above=dict(scene='outside', pos=(-13, -38, 47), target=(13.5, 2.5, 3), lens=34, **DAY),
 )
