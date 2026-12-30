@@ -49,7 +49,8 @@ const CAR_SHADE = CARS ? /* glsl */`
       under = max(under, exp(-dot(e, e) * 9.0) * 0.8);
     }
     return mix(l, min(l, vec3(0.80, 0.76, 0.72)), shadow) * (1.0 - under);
-  }` : 'vec3 carShade(vec3 l, vec3 at) { return l; }';
+  }` : /* glsl */`
+  vec3 carShade(vec3 l, vec3 at) { return l; }`;
 
 /** Paving: `f` = position inside a stone, returns how much of the pixel is joint. size = [length, width], j = joint width. */
 const PAVING = /* glsl */`

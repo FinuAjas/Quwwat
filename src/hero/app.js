@@ -80,7 +80,7 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   const fountain = createFountain(scene, site, lights.sunDir);
   const rig = createCameraRig(camera, renderer.domElement, heightAt);
   bindUI(rig, { hero });
-  const hotspots = createHotspots({ camera, dom: renderer.domElement, hero, site, rig, heightAt });
+  const hotspots = createHotspots({ camera, dom: renderer.domElement, hero, site, rig, heightAt, treeTopAt: forest.site.topAt });
   hotspots.addParts(people.group); // clicking somebody opens the hotspot they belong to
   const popups = createPopups({ scene, camera, stage, hero, hotspots, onResize });
 
@@ -109,7 +109,6 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   function detail(cam) { const t = clock.elapsedTime; cars.update(cam); trees.update(t, cam); garden.update(t, cam); people.update(t, cam); }
 
   // The full-detail people follow once the scene is on screen (desktops only): nobody waits for them.
-  let revealed = false;
   const partsReady = Promise.resolve().then(people.loadNear).catch((err) => console.warn('Close-up people could not be loaded', err));
 
   // Developer step: open the page with ?poster to re-render the poster images shown before the 3D loads (needs serve.py).
@@ -118,32 +117,32 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
     window.__posters = await savePosters(renderer, camera, post, detail).catch((err) => ({ error: String(err) }));
     console.info('Poster images', window.__posters);
   }
-  // Once everything is in: render stills from the camera presets for the thumbnails and the Site Images
-  // gallery (optional: never block the scene). If the scene is live by then, re-draw the current view at once.
-  const still = (names) => { // renders now (camera borrowed and put back), encodes later; the live view is re-drawn at once
-    const pending = capturePresets(renderer, scene, camera, names, { large: [1280, 800], render: post.render, prepare: detail });
-    detail(camera);
-    if (revealed) post.render();
-    return pending;
-  };
-  partsReady.then(() => still([...hero.querySelectorAll('.shot')].map((s) => s.dataset.preset))) // every carousel shot in index.html (data-preset)
-    .then(async (captures) => {
-      applyThumbnails(hero, captures);
-      // the gallery's close-ups (CONFIG.closeups) in a later task, so the page never stalls for all the stills at once
-      await new Promise((r) => setTimeout(r, 0));
-      Object.assign(captures, await still(Object.keys(CONFIG.closeups ?? {})));
-      const shots = [...hero.querySelectorAll('.shot')].map((s) => [s.dataset.preset, `${s.textContent.trim()} — 3D view`]);
-      const closeups = Object.entries(CONFIG.closeups ?? {});
-      page.addImages(shots.filter(([k]) => captures[k]).flatMap(([k, caption]) => [
+  // Once everything is in, the live scene draws the pictures of the carousel itself, from the camera presets in index.html
+  // (data-preset): one every quarter of a second, so that the opening flight never stalls. Large versions and the close-ups
+  // (CONFIG.closeups) are only for the Site Images gallery, so only made if the page has its tabs (see page.js).
+  const shots = [...hero.querySelectorAll('.shot')], gallery = Boolean(hero.querySelector('.views__tab'));
+  const closeups = gallery ? Object.entries(CONFIG.closeups ?? {}) : [];
+  const toDraw = [], drawn = [];
+  partsReady.then(() => toDraw.push(...shots.map((s) => s.dataset.preset), ...closeups.map(([name]) => name)));
+  function drawNext() { // borrows the camera and puts it back at once; the picture is encoded later
+    drawn.push(capturePresets(renderer, scene, camera, [toDraw.shift()], { large: gallery ? [1280, 800] : null, render: post.render, prepare: detail })
+      .then((captures) => { applyThumbnails(hero, captures); return captures; })
+      .catch((err) => { console.warn('Preset picture could not be rendered', err); return {}; }));
+    if (gallery && !toDraw.length) Promise.all(drawn).then((all) => {
+      const captures = Object.assign({}, ...all);
+      page.addImages(shots.map((s) => [s.dataset.preset, `${s.textContent.trim()} — 3D view`]).filter(([k]) => captures[k]).flatMap(([k, caption]) => [
         { src: captures[k].large, caption },
         ...closeups.filter(([c, v]) => v.after === k && captures[c]).map(([c, v]) => ({ src: captures[c].large, caption: v.caption, alt: v.alt })),
       ]));
-    }).catch((err) => console.warn('Preset thumbnails could not be rendered', err));
+    });
+  }
 
+  let lastDrawn = 0;
   function frame() {
     if (!perf.tick()) return;
-    renderer.info.reset(); // count draw calls across all post-processing passes of this frame
     const t = clock.getElapsedTime();
+    if (toDraw.length && t - lastDrawn > 0.25) { lastDrawn = t; drawNext(); perf.ignoreFrame(); }
+    renderer.info.reset(); // count draw calls across all post-processing passes of this frame
     detail(camera);
     traffic.update(t);
     motion.update(t);
@@ -166,7 +165,6 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   onProgress(1);
   rig.intro();
   renderer.setAnimationLoop(frame);
-  revealed = true;
   window.__hero = { cars, people, forest, hills, trees, garden, ground, renderer, scene, camera, rig, lights, site, perf, heightAt, hotspots, popups, page, post, traffic, birds, fountain, water, motion, detail, partsReady };
   return { onViewChange };
 }

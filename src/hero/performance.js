@@ -11,7 +11,7 @@ export function createPerformance(renderer, container, { onPixelRatio = () => {}
   const maxRatio = Math.min(devicePixelRatio, QUALITY.pixelRatio);
   let ratio = maxRatio;
   let frames = 0, acc = 0, last = performance.now(), cooldown = 0;
-  let visible = true, paused = false;
+  let visible = true, paused = false, ignore = false;
 
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { threshold: 0.01 }).observe(container);
   const active = () => visible && !paused; // hidden tabs already stop requestAnimationFrame
@@ -29,7 +29,8 @@ export function createPerformance(renderer, container, { onPixelRatio = () => {}
     const now = performance.now();
     const dt = now - last; last = now;
     if (!active()) return false;
-    if (dt < 250) { acc += dt; frames++; } // ignore stalls (tab switches, GC)
+    if (dt < 250 && !ignore) { acc += dt; frames++; } // ignore stalls (tab switches, GC)
+    ignore = false;
     if (frames >= p.sampleFrames) {
       const avg = acc / frames;
       if (cooldown-- <= 0) {
@@ -46,5 +47,7 @@ export function createPerformance(renderer, container, { onPixelRatio = () => {}
     }
     return true;
   }
-  return { tick, setPaused: (v) => { paused = v; }, get pixelRatio() { return ratio; } };
+  /** This frame does extra work (a thumbnail): it says nothing about how fast the scene runs. */
+  const ignoreFrame = () => { ignore = true; };
+  return { tick, ignoreFrame, setPaused: (v) => { paused = v; }, get pixelRatio() { return ratio; } };
 }

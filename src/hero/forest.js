@@ -15,6 +15,8 @@ import { LIVE, bitmap, bytes, json } from './prefetch.js';
  * the whole valley: how high the shade of the surrounding trees and hills reaches, and how closed the canopy is.
  */
 const PATH = `${LIVE}trees/`;
+/** A tree so close that it would fill the whole view dissolves: gone / fully there at these distances from the camera, in tree radii. */
+export const TOO_CLOSE = [1.8, 2.5];
 
 /** Vector helpers shared by the shaders: the photographs were taken in a frame with x east, y north, z up. */
 export const OCT_GLSL = /* glsl */`
@@ -86,7 +88,7 @@ export function createSiteLight({ trees, info, heightAt, sunDir, size = 512 }) {
   tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
   const uniforms = { tSite: { value: tex }, uSiteRect: { value: new THREE.Vector4(x0 - cx / 2, z0 - cz / 2, 1 / (w + cx), 1 / (d + cz)) }, uSunDir: { value: sunDir.clone() } };
   const look = (a) => (x, z) => at(a, (x - x0) / cx, (z - z0) / cz);
-  return { uniforms, shadeAt: look(shade), coverAt: look(closed) };
+  return { uniforms, shadeAt: look(shade), coverAt: look(closed), topAt: look(top) }; // topAt: height of the canopy, or of the ground where there is none
 }
 
 const VERT = /* glsl */`
@@ -169,6 +171,9 @@ const FRAG = /* glsl */`
     float texel = length(fwidth(vA.xy)) * FRAME_PX * 0.7; // photograph pixels per screen pixel
     // up close the outline is cut sharp; further away coverage is kept as it is, a little fuller to make up for the blending
     float alpha = clamp((sun.a - mix(0.36, 0.30, smoothstep(0.5, 1.6, texel))) * mix(3.4, 2.0, smoothstep(0.5, 1.6, texel)) + 0.5, 0.0, 1.0) * smoothstep(0.02, 0.12, sun.a) + (noise - 0.5) * 0.2;
+    #ifndef HILLS
+    alpha *= smoothstep(${TOO_CLOSE.map((v) => v.toFixed(2))}, distance(cameraPosition, vCrown.xyz) / vSize); // too close: dissolves
+    #endif
     if (alpha < 0.1) discard;
     float n = 1.0 / max(sun.a, 1e-3); vec3 lit = sun.rgb * n; rest *= n; vec4 L = uLight[int(vCell1.z + 0.5)];
     vec3 P = vWorld + vToCam * (rest.y * vSize);
