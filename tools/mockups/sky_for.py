@@ -1,0 +1,5 @@
+"""sky plate + lighting map for one shot (json)"""
+import sys,json; import os; sys.path[:0]=[os.path.join(os.path.dirname(os.path.abspath(__file__)),'lib'),os.path.dirname(os.path.abspath(__file__))]; import numpy as np, cloudsky as C, OpenEXR, os; from scipy.ndimage import median_filter
+sh=json.load(open(sys.argv[1])); d=sh['dir']; os.makedirs(d,exist_ok=True); W,H=int(sys.argv[2]),int(sys.argv[3]); q=float(sys.argv[4]) if len(sys.argv)>4 else 1
+s=C.Sky(el=sh['sun'][0],az=sh['sun'][1],**sh.get('sky',{})); x=s.equirect(int(2048*q) if q>=1 else 1024,60); OpenEXR.File({'compression':OpenEXR.ZIP_COMPRESSION,'type':OpenEXR.scanlineimage},{'RGB':x.astype('f4')}).write(d+'/sky.exr')
+n=1; p=s.rad(C.persp(np.array(sh['pos'],float),sh['target'],sh['lens'],W*n,H*n,shift=sh.get('shift',(0,0))),100,disc=sh.get('disc',900.)); p=p.reshape(H,n,W,n,3).mean((1,3)); p=(median_filter(p,size=(3,3,1))) if W>=1600 else p; np.savez(d+'/sky.npz',plate=p.astype('f4'),T=s.T,E=s.E,amb=s.amb,sun=s.sun); print('sky',x.shape,p.shape,s.T.round(2),(s.amb*s.E).round(3))
