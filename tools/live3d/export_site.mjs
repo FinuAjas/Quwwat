@@ -71,10 +71,19 @@ console.log('structures: triangles', before, '->', after);
   for (let i = 0; i < P.length; i += 3) { const [x, y, z] = P.subarray(i, i + 3); P.set([r[0] * x + r[3] * y + r[6] * z + o[0], r[1] * x + r[4] * y + r[7] * z + o[1], r[2] * x + r[5] * y + r[8] * z + o[2]], i); }
   const prim = t.getMesh().listPrimitives()[0]; prim.setIndices(index('t')).setAttribute('POSITION', acc(P, 'VEC3')).setAttribute('COLOR_0', acc(new Uint8Array(F2('t', 'col')), 'VEC3', true)); if (prim.getAttribute('NORMAL')) prim.setAttribute('NORMAL', acc(new Float32Array(F2('t', 'nor')), 'VEC3'));
   const group = doc.createNode('Roads_Outside'); t.getParentNode().addChild(group);
-  for (const [k, name, mat] of [['r', 'Road_Outside', 'Paving_Road'], ['s', 'Road_Outside_Shoulders', 'Ground_Shoulder'], ['m', 'Road_Outside_Markings', 'Road_Marking']]) {
+  for (const [k, name, mat] of [['r', 'Road_Outside', 'Paving_Road'], ['s', 'Road_Outside_Shoulders', 'Ground_Shoulder'], ['m', 'Road_Outside_Markings', 'Road_Marking'], ['w', 'Road_Wedge', 'Paving_Road']]) {
     const p2 = doc.createPrimitive().setMaterial(material(mat)).setIndices(index(k)).setAttribute('POSITION', acc(new Float32Array(F2(k, 'pos')), 'VEC3')).setAttribute('NORMAL', acc(new Float32Array(F2(k, 'nor')), 'VEC3'));
     if (k === 's') p2.setAttribute('COLOR_0', acc(new Uint8Array(F2(k, 'col')), 'VEC3', true));
     group.addChild(doc.createNode(name).setMesh(doc.createMesh(name).addPrimitive(p2)).setExtras({ receiveShadow: true }));
+  }
+  for (const [name, [at, n]] of Object.entries(J2.heights)) { // the roads inside, level with each other where they meet
+    const h = new Float32Array(A2, at, n), node = nodes.get(name), M = node.getWorldMatrix(), { r: q, t: c } = inv(M), part = node.getMesh().listPrimitives()[0], from = part.getAttribute('POSITION'), V = new Float32Array(n * 3), e = [];
+    if (from.getCount() !== n) throw new Error(`${name}: ${from.getCount()} points, expected ${n}`);
+    for (let i = 0; i < n; i++) {
+      from.getElement(i, e); const x = M[0] * e[0] + M[4] * e[1] + M[8] * e[2] + M[12], z = M[2] * e[0] + M[6] * e[1] + M[10] * e[2] + M[14], y = h[i];
+      V.set([q[0] * x + q[3] * y + q[6] * z + c[0], q[1] * x + q[4] * y + q[7] * z + c[1], q[2] * x + q[5] * y + q[8] * z + c[2]], i * 3);
+    }
+    part.setAttribute('POSITION', acc(V, 'VEC3'));
   }
 }
 for (const n of root.listNodes()) if (/^(Rocks_|People_|Cars_)/.test(n.getName()) && n.getMesh()) n.dispose(); // delivered separately

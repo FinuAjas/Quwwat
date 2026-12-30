@@ -48,8 +48,9 @@ bodies of all people (30), the light on them (20) and the tree photographs (15).
 (`LIVE3D_WORK` chooses another folder). `publish` copies the results into `public/live3d/` and updates the download list in
 `src/hero/prefetch.js`. After that, make new loading pictures: `python tools/build_assets.py`.
 
-Each step was run from this folder on the stored work files and gave the same files again; the longest renders were
-not repeated from zero.
+The packing and exporting steps, `ground_spots` and the other short steps were run from this folder on the stored work files
+and gave the files in `public/live3d/`. The long renders (light on buildings, people, plants and ground, tree photographs)
+are the scripts that made those files, but they were not repeated from here from beginning to end.
 
 ## What depends on what
 
@@ -59,6 +60,8 @@ not repeated from zero.
 | Colours of roofs, walls or stone | nothing: change `surfaces` in `src/hero/config.js` (the light they throw on their surroundings stays as it was) |
 | Clothes or people | parts `scene`, `people`, `ground` |
 | The road outside the south gate | parts `gate`, `buildings`, `rocks`, `ground` |
+| Height of a road where two roads meet (`road_joints.py`) | `gate_road`, `ground_kind`, `pack_structures`, `export_site`, `add_pots`, `pack_kind`, `ground_spots`, `pack_light`, `publish` |
+| The way the cars drive | nothing: change `traffic` in `src/hero/config.js` |
 | A file in `public/live3d/` replaced by hand | `python tools/live3d/manifest.py` |
 
 `data/gate_trees.json` lists the trees next to the south gate that were removed or made smaller by hand.

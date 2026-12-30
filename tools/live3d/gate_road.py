@@ -1,6 +1,6 @@
 """The road outside the south gate: a graded strip that leaves the gate, turns west-south-west along the hillside (towards the evening sun)
 and disappears under the trees. The terrain is divided finer there and shaped to it.
--> raw/gate_road.npz: new terrain (V, F, C) and the road, shoulders and markings (V, F, C)"""
+-> raw/gate_road.npz: new terrain (V, F, C) and the road, shoulders and markings (V, F, C); new heights of the roads inside where they meet (road_joints.py)"""
 from live_paths import *
 import bpy,sys; import site_io,numpy as np; from mathutils.bvhtree import BVHTree
 D=LIVE; O={o['name']:o for o in site_io.load() if o['name'] in('Terrain','Road_Shoulders','Road_Markings')}
@@ -44,5 +44,7 @@ out['rV'],out['rF']=strip(-3.5,3.5,8,flat); a=strip(-5.2,-3.5,3,shoulder); b=str
 MV=[];MF=[];n=0
 for s in np.arange(3.,S[-1]-5,6.):
     v,f=strip(-.09,.09,1,((-9,9),(.012,.012)),s,s+2.); MV.append(v); MF.append(f+n); n+=len(v)
-out['mV'],out['mF']=np.concatenate(MV),np.concatenate(MF); np.savez(D+'raw/gate_road.npz',**out); print({k:v.shape for k,v in out.items()})
+out['mV'],out['mF']=np.concatenate(MV),np.concatenate(MF); from road_joints import heights,wedge,ROADS   # and the places inside where two roads meet with a step
+out['tV'][:,2]=heights(out['tV'],'Terrain'); out['wV'],out['wF']=wedge(); out.update({'z'+k:heights(site_io.baked(o),k).astype('f4') for k,o in ROADS.items()})
+np.savez(D+'raw/gate_road.npz',**out); print({k:v.shape for k,v in out.items()})
 m=O['Road_Markings']; q=site_io.baked(m); e=q[np.abs(q[:,1]+66)<6]; print('dashes inside, lengths',np.unique(e.round(2),axis=0)[:14].tolist())

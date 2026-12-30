@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { LIVE, bytes } from './prefetch.js';
+import { createHeightSampler } from './terrainHeight.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const smooth = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
@@ -19,22 +20,45 @@ function blur(arr, passes) {
 }
 
 /**
+ * How a wheel takes a road, `h` = height of the road at the distances `s`: it stays on it, but where a piece of road begins with
+ * a step it climbs over the last metres instead of jumping, and it never sinks in. (Whatever lies below the parabolas of radius
+ * `r` that rest on the road is filled up: first the highest parabola over each point, then the lowest one under those.)
+ */
+function ride(h, s, r = 20, reach = 6) {
+  const n = h.length, over = new Float32Array(n);
+  for (const [from, to, sign] of [[h, over, 1], [over, h, -1]]) for (let i = 0; i < n; i++) {
+    let best = from[i];
+    for (const step of [-1, 1]) for (let j = i + step; j >= 0 && j < n && Math.abs(s[j] - s[i]) < reach; j += step) {
+      const y = from[j] - (sign * (s[j] - s[i]) ** 2) / (2 * r);
+      if (sign * (y - best) > 0) best = y;
+    }
+    to[i] = best;
+  }
+}
+
+/** Half the distance between the wheels of a car, across and along (metres). */
+const TRACK = 0.78, AXLE = 1.3;
+
+/**
  * A few cars driving the access road: in through the south gate, up the hairpin, once round the ring
  * road and out again on the other side of the road (left-hand traffic).
  *
- * The route is sampled once: lane position, road height (from the terrain, so it works on any model) and
- * a speed that drops in bends. Every car is the same function of time, offset from the others, so cars
- * never catch each other. The scene's shadow map is static, so each car brings its own shadow (see cars.js).
+ * The route is sampled once: lane position, a speed that drops in bends, and how the car stands with its four wheels on the
+ * road. `roads` = the meshes to drive on (without any, `heightAt` gives the ground). Every car is the same function of time,
+ * offset from the others, so cars never catch each other; the start times in CONFIG.traffic keep those apart that meet in
+ * the hairpin and at the turning head. The scene's shadow map is static: `frames` takes the matrix from the world into the
+ * frame of each car, from which the ground works out the shadows (see ground.js).
  */
-export function createTraffic(scene, cars, heightAt) {
+export function createTraffic({ scene, cars, roads, heightAt, frames }) {
   const T = CONFIG.traffic;
   if (!T?.count || reducedMotion) return { update() {} };
+  const roadAt = roads.length ? createHeightSampler(roads, { cell: 0.4 }) : heightAt;
 
   // ---- route: in → loop → back out (mirrored), as one smooth centre line ----
-  const way = [...T.inbound, ...T.loop, ...T.inbound.slice().reverse()];
+  const way = [...T.inbound, ...T.loop, ...T.inbound.slice().reverse().map(([x, z, backX = x, backZ = z]) => [backX, backZ])];
   const curve = new THREE.CatmullRomCurve3(way.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
   const n = Math.ceil(curve.getLength() / 1.5);
-  const px = new Float32Array(n + 1), py = new Float32Array(n + 1), pz = new Float32Array(n + 1);
+  const px = new Float32Array(n + 1), pz = new Float32Array(n + 1), yaw = new Float32Array(n + 1);
   const lane = new Float32Array(n + 1), speed = new Float32Array(n + 1), time = new Float32Array(n + 1), dist = new Float32Array(n + 1);
   const pts = [], tangents = [];
   for (let i = 0; i <= n; i++) { pts.push(curve.getPointAt(i / n)); tangents.push(curve.getTangentAt(i / n)); }
@@ -52,9 +76,12 @@ export function createTraffic(scene, cars, heightAt) {
   blur(lane, 4);
   for (let i = 0; i <= n; i++) {
     px[i] = pts[i].x + tangents[i].z * lane[i]; pz[i] = pts[i].z - tangents[i].x * lane[i]; // left of the direction of travel
-    py[i] = heightAt(pts[i].x, pts[i].z);                                                  // roads are level across: use the centre line
   }
-  blur(px, 2); blur(pz, 2); blur(py, 3);
+  blur(px, 2); blur(pz, 2);
+  for (let i = 0; i <= n; i++) { // which way the car looks; counted on through full turns, so that it can be blended
+    const a = Math.max(0, i - 1), b = Math.min(n, i + 1), way = Math.atan2(px[b] - px[a], pz[b] - pz[a]);
+    yaw[i] = i ? yaw[i - 1] + Math.atan2(Math.sin(way - yaw[i - 1]), Math.cos(way - yaw[i - 1])) : way;
+  }
   // Speed along the driven line: lateral acceleration capped at ~2 m/s², so cars slow into bends.
   for (let i = 1; i <= n; i++) dist[i] = dist[i - 1] + Math.hypot(px[i] - px[i - 1], pz[i] - pz[i - 1]);
   const seg = { x: 0, z: 0 }, seg2 = { x: 0, z: 0 };
@@ -69,6 +96,24 @@ export function createTraffic(scene, cars, heightAt) {
   for (let i = 1; i <= n; i++) time[i] = time[i - 1] + (2 * (dist[i] - dist[i - 1])) / (speed[i] + speed[i - 1]);
   const length = dist[n], lap = time[n];
 
+  // ---- how it stands on the road: height, pitch and roll from the road under the four wheels, every 40 cm or so ----
+  const PER = 4, m = n * PER, s = new Float32Array(m + 1), y = new Float32Array(m + 1), pitch = new Float32Array(m + 1), roll = new Float32Array(m + 1);
+  const mix = (a, at) => { const i = Math.min(a.length - 2, Math.floor(at)); return a[i] + (a[i + 1] - a[i]) * (at - i); };
+  const wheels = [[TRACK, AXLE], [-TRACK, AXLE], [TRACK, -AXLE], [-TRACK, -AXLE]].map(([left, ahead]) => {
+    const h = new Float32Array(m + 1);
+    for (let j = 0; j <= m; j++) {
+      const at = j / PER, a = mix(yaw, at), fx = Math.sin(a), fz = Math.cos(a);
+      s[j] = mix(dist, at); h[j] = roadAt(mix(px, at) + fz * left + fx * ahead, mix(pz, at) - fx * left + fz * ahead);
+    }
+    ride(h, s);
+    return h;
+  });
+  for (let j = 0; j <= m; j++) {
+    const [fl, fr, bl, br] = wheels.map((h) => h[j]);
+    pitch[j] = -Math.atan((fl + fr - bl - br) / (4 * AXLE)); roll[j] = Math.atan((fl + bl - fr - br) / (4 * TRACK));
+    y[j] = (fl + fr + bl + br + Math.abs(fl + br - fr - bl)) / 4; // on a twisted piece of road two wheels carry the car
+  }
+
   // ---- the cars ----
   const group = new THREE.Group();
   group.name = 'Traffic';
@@ -76,7 +121,7 @@ export function createTraffic(scene, cars, heightAt) {
     const car = cars.moving(...T.cars[i % T.cars.length]);
     car.rotation.order = 'YXZ';
     group.add(car);
-    return { car, offset: (i / T.count + (i % 2) * 0.04) * lap };
+    return { car, frame: frames[i], offset: (T.start?.[i] ?? i / T.count) * lap };
   });
   scene.add(group);
 
@@ -86,16 +131,17 @@ export function createTraffic(scene, cars, heightAt) {
       let lo = 0, hi = n; // last sample at or before tt
       while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (time[mid] <= tt) lo = mid; else hi = mid; }
       const k = (tt - time[lo]) / (time[hi] - time[lo]);
-      const dx = px[hi] - px[lo], dy = py[hi] - py[lo], dz = pz[hi] - pz[lo];
-      c.car.position.set(px[lo] + dx * k, py[lo] + dy * k + 0.02, pz[lo] + dz * k);
-      const yaw = Math.atan2(dx, dz);
-      c.car.rotation.set(-Math.atan2(dy, Math.hypot(dx, dz)), yaw, 0);
+      const at = lo + k, fine = at * PER;
+      c.car.position.set(mix(px, at), mix(y, fine) + 0.01, mix(pz, at));
+      c.car.rotation.set(mix(pitch, fine), mix(yaw, at), mix(roll, fine));
       // cars grow in / out over a few metres at the far end of the road outside the south gate, where it disappears in the forest
       const d = dist[lo] + (dist[hi] - dist[lo]) * k;
       const s = smooth(0, 7, d) * smooth(0, 7, length - d);
       c.car.userData.drive(d);
       c.car.visible = s > 0.01;
       c.car.scale.setScalar(Math.max(s, 0.01));
+      c.car.updateMatrix();
+      c.frame?.copy(c.car.matrix).invert();
     }
   }
   update(0);

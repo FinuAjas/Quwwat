@@ -1,8 +1,8 @@
 """Plants in pots: two bougainvilleas on the stage -> places.bin, five small palms at the pool -> trees.bin (both files are rebuilt from the untouched originals)"""
 from live_paths import *
-import numpy as np,json; S=LIVE; P=WEB
+import numpy as np,json; from road_joints import heights; S=LIVE; P=WEB
 J=json.load(open(S+'raw/orig_places.json')); b=open(S+'raw/orig_places.bin','rb').read(); z=np.load(S+'raw/bq_light.npz'); print({k:z[k].shape for k in z.files},J)
-rec=np.zeros(len(z['M']),dtype=[('M','<f4',12),('l','u1',18),('t','u1'),('z','u1')]); rec['M']=z['M'][:,:3].reshape(-1,12); rec['l']=(np.sqrt(np.clip(z['light'].reshape(-1,18)/J['light'],0,1))*255+.5).astype('u1'); rec['t']=J['types'].index('bougA'); old=np.frombuffer(b,dtype=rec.dtype); g=np.load(S+'raw/gate_road.npz')['P']; at=old['M'][:,[3,7]]; free=~((at[:,1]<-78)&(np.linalg.norm(at[:,None]-g[None],axis=2).min(1)<6.5)); print('off the road',int((~free).sum())); b=old[free].tobytes(); J['count']=int(free.sum())+len(rec)
+rec=np.zeros(len(z['M']),dtype=[('M','<f4',12),('l','u1',18),('t','u1'),('z','u1')]); rec['M']=z['M'][:,:3].reshape(-1,12); rec['l']=(np.sqrt(np.clip(z['light'].reshape(-1,18)/J['light'],0,1))*255+.5).astype('u1'); rec['t']=J['types'].index('bougA'); old=np.frombuffer(b,dtype=rec.dtype); g=np.load(S+'raw/gate_road.npz')['P']; at=old['M'][:,[3,7]]; free=~((at[:,1]<-78)&(np.linalg.norm(at[:,None]-g[None],axis=2).min(1)<6.5)); print('off the road',int((~free).sum())); old=old[free].copy(); old['M'][:,11]=heights(old['M'][:,[3,7,11]],'Terrain'); b=old.tobytes(); J['count']=int(free.sum())+len(rec)
 for d in(S+'out/',P): open(d+'places.bin','wb').write(b+rec.tobytes()); json.dump(J,open(d+'places.json','w'))
 print('light',z['light'].reshape(-1,6,3).mean(-1).round(2),'at',rec['M'][:,[3,7,11]],'size',np.linalg.norm(rec['M'][:,[0,4,8]],axis=1))
 T=[t['name'] for t in json.load(open(P+'trees/128/trees.json'))['trees']]; q=open(S+'raw/orig_trees.bin','rb').read(); n=int(np.frombuffer(q,'<u4',1)[0]); pos=np.frombuffer(q,'<i2',n*3,4).reshape(-1,3); by=np.frombuffer(q,'u1',n*4,4+n*6).reshape(4,n)

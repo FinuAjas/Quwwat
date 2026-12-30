@@ -18,10 +18,13 @@ def pack(name):
 if __name__=='__main__':
     pack(sys.argv[1])
     G=np.load(D+'raw/gate_road.npz'); b=open(D+'raw/gate_road.bin','wb'); J={}; at=0
-    for k in('t','r','s','m'):
+    for k in('t','r','s','m','w'):
         V,F=G[k+'V'].astype('f8'),G[k+'F']; n=np.cross(V[F[:,1]]-V[F[:,0]],V[F[:,2]]-V[F[:,0]]); N=np.zeros_like(V)
         for i in range(3): np.add.at(N,F[:,i],n)
         N/=np.maximum(np.linalg.norm(N,axis=1),1e-9)[:,None]; up=lambda a:np.stack([a[:,0],a[:,2],-a[:,1]],-1).astype('f4'); C=G['tC'] if k=='t' else np.repeat(G['soil'][None],len(V),0); r={}
         for q,a in(('pos',up(V)),('nor',up(N)),('col',np.round(np.clip(C,0,1)*255).astype('f4')),('idx',F.astype('u4'))): a=np.ascontiguousarray(a); r[q]=[at,a.size]; b.write(a.tobytes()); at+=a.nbytes
         J[k]=r
-    json.dump(J,open(D+'raw/gate_road.json','w')); print('gate road',at//1024,'KB')
+    J['heights']={}
+    for k in G.files:
+        if k.startswith('zRoad_'): a=np.ascontiguousarray(G[k].astype('f4')); J['heights'][k[1:]]=[at,a.size]; b.write(a.tobytes()); at+=a.nbytes
+    b.close(); json.dump(J,open(D+'raw/gate_road.json','w')); print('gate road',at//1024,'KB')

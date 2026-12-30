@@ -48,7 +48,7 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   const perf = createPerformance(renderer, stage, { onPixelRatio: () => post.setSize(stage.clientWidth, stage.clientHeight) });
 
   // The scenery is static and the sun never moves: render the shadow map once, on demand.
-  // (Moving cars carry their own shadows instead of casting into it.)
+  // (Moving cars do not cast into it: the ground works their shadows out by itself, see ground.js.)
   renderer.shadowMap.autoUpdate = false;
   renderer.info.autoReset = false;
 
@@ -67,13 +67,15 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
     site.file(`${LIVE}cars.glb`), json(`${LIVE}cars.json`),
   ]);
   site.dispose();
-  const cars = createCars({ model: carModel, places: carPlaces, site: forest.site, sunDir: lights.sunDir });
+  const cars = createCars({ model: carModel, places: carPlaces });
   scene.add(forest.group, trees.group, garden.group, people.group, cars.group);
   site.root.getObjectByName('Parking')?.add(cars.pick);
   const motion = createMotion(); // the swings and the roundabout, and the children on them
   motion.add(site.root);
   motion.add(people.group);
-  const traffic = createTraffic(scene, cars, heightAt);
+  const roads = [];
+  site.root.traverse((o) => { if (o.isMesh && o.material.name === 'Paving_Road') roads.push(o); });
+  const traffic = createTraffic({ scene, cars, roads, heightAt, frames: ground.cars });
   const birds = await createBirds(scene, lights.sunDir);
   const fountain = createFountain(scene, site, lights.sunDir);
   const rig = createCameraRig(camera, renderer.domElement, heightAt);

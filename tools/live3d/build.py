@@ -113,7 +113,7 @@ STEPS = [
     ('ground', 'ground_light', 'ground_light.py 18.2857143 16', 'light on the ground, 5 cm per pixel'),
     ('ground', 'ground_light_gate', 'ground_light.py 18.2857143 16 -96 -112 128 -50', 'the same around the gate road'),
     ('ground', 'valley_part', 'valley_part.py', 'the valley floor around the gate road'),
-    ('ground', 'ground_spots', 'ground_spots.py 64 -39,61.5,-27,71 -39,-49,-27,-40 43.5,-45.5,55.5,-36 -66,44.5,-54,54', 'where wall piers were removed'),
+    ('ground', 'ground_spots', 'ground_spots.py 64 -39,61.5,-27,71 -39,-49,-27,-40 43.5,-45.5,55.5,-36 -66,44.5,-54,54 -25,-6,-3,9 31,1,43,14', 'where wall piers were removed and where roads meet'),
     ('ground', 'pack_light', 'pack_light.py', 'ground-light*.webp'),
     ('ground', 'pack_valley', 'pack_valley.py', 'ground-valley.webp'),
     ('birds', 'birds_src', 'birds_src.py', 'egret and kite'),

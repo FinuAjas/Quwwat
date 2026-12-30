@@ -27,7 +27,7 @@ const FILES = {
     'plants/low.webp': 251,
     'rocks.bin': 255,
     'rocks.json': 2,
-    'site.glb': 1799,
+    'site.glb': 1800,
     'sky/around.webp': 18,
     'sky/pool.webp': 26,
     'sky/sky-dome.webp': 21,
@@ -47,7 +47,7 @@ const FILES = {
     'trees/trees.bin': 185,
   },
   full: {
-    'ground-light.webp': 603,
+    'ground-light.webp': 602,
     'plants/bark.webp': 13,
     'plants/trees.bin': 678,
     'plants/trees.json': 5,

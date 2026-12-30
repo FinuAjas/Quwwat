@@ -158,8 +158,8 @@ function createSky(sunDir) {
  * Distance-based soft shadows (PCSS): for each lit point, find the average depth of whatever blocks the sun
  * nearby, then blur the shadow edge in proportion to the gap between blocker and receiver — crisp under a
  * car or at the foot of a wall, soft where a treetop's shadow lands far below.
- * Replaces the fixed-width filter inside three.js' getShadow() for directional and spot lights. Sample
- * positions are rotated per block of pixels, so what is left of the noise shows as fine grain instead of bands.
+ * Replaces the fixed-width filter inside three.js' getShadow() for directional and spot lights. Fully lit points and points
+ * in full shade stop after the first few samples; only the half shade in between takes them all.
  * The two numbers the shader needs arrive packed in the light's `shadow.radius` (see setSoftness).
  */
 function installSoftShadows() {
@@ -172,17 +172,29 @@ function installSoftShadows() {
   }
   const functions = /* glsl */`
 	float softNoise( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) ); }
-	// The four pixels of a 2 x 2 block share what they find: three times the samples, far less grain. A graphics card may work out
-	// differences between pixels only once per block, so each pixel hands its value on by masking the others.
-	float softShare( float v, vec2 cell ) { return ( abs( dFdx( v * ( 1.0 - cell.x ) ) ) + abs( dFdx( v * cell.x ) ) + abs( dFdy( v * cell.y ) ) ) / 3.0; }
+	// The pixels of a 2 x 2 block share what they find: three or four times the samples, far less grain. A graphics card works out
+	// differences between pixels either for each pixel or once per block, from three of the four. cell.z = 1: for each pixel;
+	// cell.xy = place in the block, counted from the corner the card measures from.
+	vec3 softCell() {
+		vec2 c = mod( floor( gl_FragCoord.xy ), 2.0 );
+		float corner = c.x * c.y, dx = dFdx( corner ), dy = dFdy( corner );
+		return abs( dFdy( dx ) ) > 0.5 ? vec3( c, 1.0 ) : vec3( abs( c - abs( vec2( dy, dx ) ) ), 0.0 );
+	}
+	float softShare( float v, vec3 cell ) {
+		float three = ( abs( dFdx( v * ( 1.0 - cell.x ) ) ) + abs( dFdx( v * cell.x ) ) + abs( dFdy( v * cell.y ) ) ) / 3.0;
+		float four = v + dFdx( v ) * dFdx( cell.x ) * ( 0.5 - cell.x );
+		four += dFdy( four ) * dFdy( cell.y ) * ( 0.5 - cell.y );
+		return mix( three, four, cell.z );
+	}
 	vec2 softDisk( float i, float count, float turn ) { float a = floor( i ) * 2.39996323 + turn; return vec2( cos( a ), sin( a ) ) * sqrt( ( i + 0.125 ) / count ); }
 	float softShadow( sampler2D map, vec2 mapSize, float packed, vec3 coord ) {
 		float maxR = floor( packed ) / 16384.0; // widest blur, in shadow-map UV
 		float spread = fract( packed );           // UV of blur per unit of depth between blocker and receiver
 		float texel = 1.0 / mapSize.x;
-		// each pixel of a block turns the pattern by a quarter and shifts it, so together they cover the disk evenly
-		vec2 cell = mod( floor( gl_FragCoord.xy ), 2.0 ); float k = ( cell.x + 2.0 * cell.y ) * 0.25;
-		float turn = ( softNoise( floor( gl_FragCoord.xy * 0.5 ) ) + k ) * 6.2831853;
+		// each pixel of a block turns the pattern and shifts it, so together they cover the disk evenly; from block to block it turns
+		// only a little: neighbours then make the same small error, which shows as a smooth change instead of grain
+		vec3 cell = softCell(); float k = ( cell.x + 2.0 * cell.y ) / ( 3.0 + cell.z );
+		float turn = softNoise( floor( gl_FragCoord.xy * 0.5 ) ) * 0.12 + k * 6.2831853;
 		// Depth slope of the surface being shaded, so a wide filter on a hillside does not shadow itself.
 		vec3 dx = dFdx( coord ), dy = dFdy( coord );
 		float det = dx.x * dy.y - dx.y * dy.x;
