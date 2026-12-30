@@ -1,0 +1,77 @@
+/* What the new 3D controls could look like. Loaded after the site's own hero.css and pages.css. */
+.mock { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: #1c2a1c center/cover; isolation: isolate; color: var(--ink); }
+figcaption { color: #fff; }
+.mock .hero__vignette { background:
+  linear-gradient(180deg, rgba(8, 14, 9, .62) 0%, rgba(8, 14, 9, .26) 9%, transparent 19%),
+  radial-gradient(ellipse 46% 52% at 0% 100%, rgba(8, 14, 9, .72), transparent 72%); }
+.mock.is-plain .hero__vignette { background: linear-gradient(180deg, rgba(8, 14, 9, .62) 0%, rgba(8, 14, 9, .26) 9%, transparent 19%); }
+.mock .hero__copy { max-width: 420px; }
+.mock .hero__logo { height: clamp(118px, 19vh, 172px); }
+.mock .hero__lead { margin-top: 14px; font-size: 17px; }
+
+/* Outside / Walk around / Inside, with the places of that mode below */
+.dock { position: absolute; z-index: 2; right: var(--gutter); bottom: 34px; padding: 12px; border-radius: 22px; background: rgba(14, 22, 16, .68); border: 1px solid var(--line); backdrop-filter: blur(12px); }
+.dock .views { position: static; transform: none; display: flex; padding: 5px; background: rgba(0, 0, 0, .26); border-color: rgba(255, 255, 255, .16); backdrop-filter: none; }
+.dock .views__tab { flex: 1; justify-content: center; padding: 11px 24px; font-size: 15px; font-weight: 500; }
+.dock .views__tab svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.dock .shots__track { max-width: none; margin: 12px 0 0; padding: 0; gap: 10px; }
+.dock .shot { width: 132px; height: 84px; }
+.dock .shot span { left: 9px; bottom: 6px; font-size: 12.5px; color: #fff; }
+.mock .ctl svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* labels in the scene */
+.mock .pin { position: absolute; z-index: 2; transform: translate(-50%, -100%); }
+.mock .pin__label { font-size: 13px; white-space: nowrap; }
+.mock .pin--go .pin__label { background: var(--sand); color: var(--sand-ink); border-color: transparent; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; }
+.mock .pin--go svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* where you can step to on the ground */
+.step { position: absolute; z-index: 1; transform: translate(-50%, -50%); width: var(--w); height: calc(var(--w) * .34); border-radius: 50%; border: 2.5px solid rgba(255, 255, 255, .92); background: rgba(232, 201, 165, .34);
+  box-shadow: 0 0 0 6px rgba(255, 255, 255, .16), 0 2px 18px rgba(0, 0, 0, .25); }
+.step::after { content: ""; position: absolute; left: 50%; top: 50%; width: 26%; height: 26%; border-radius: 50%; transform: translate(-50%, -50%); background: #fff; }
+
+/* small panels */
+.panel-glass { position: absolute; z-index: 2; border-radius: 18px; background: var(--glass-strong); border: 1px solid var(--line); backdrop-filter: blur(10px); padding: 14px; }
+.panel-glass h2 { margin: 0 0 10px; font: 500 14px/1.2 var(--font-ui); }
+.minimap { left: var(--gutter); top: 112px; width: 236px; }
+.minimap svg { display: block; width: 100%; height: auto; border-radius: 10px; }
+.minimap p { margin: 10px 0 0; font-size: 13px; color: var(--ink-soft); }
+.seg { display: flex; gap: 6px; }
+.seg button { flex: 1; min-width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--line); background: rgba(0, 0, 0, .22); font-size: 14px; }
+.seg button.is-active { background: var(--sand); border-color: transparent; color: var(--sand-ink); font-weight: 600; }
+.stack { display: grid; gap: 12px; }
+.stack > div > span { display: block; margin-bottom: 6px; font-size: 12px; color: var(--ink-soft); }
+
+/* keys and joystick */
+.keys { left: var(--gutter); bottom: 34px; display: flex; align-items: center; gap: 18px; padding: 14px 20px 14px 16px; }
+.keys__pad { display: grid; grid-template-columns: repeat(3, 30px); gap: 4px; }
+.keys__pad i { display: grid; place-items: center; height: 26px; border-radius: 7px; border: 1px solid var(--line); background: rgba(0, 0, 0, .25); font: 600 12px/1 var(--font-ui); }
+.keys__pad i:first-child { grid-column: 2; }
+.keys__pad i:nth-child(2) { grid-column: 1; }
+.keys p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-soft); }
+.keys b { color: #fff; font-weight: 600; }
+.stick { position: absolute; z-index: 2; width: 112px; height: 112px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .5); background: rgba(14, 22, 16, .35); }
+.stick::after { content: ""; position: absolute; left: 50%; top: 34%; width: 46px; height: 46px; border-radius: 50%; transform: translate(-50%, -50%); background: rgba(255, 255, 255, .88); }
+
+/* flats on the opened floor */
+.flat { position: absolute; z-index: 2; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 3px; padding: 9px 15px; border-radius: 14px; background: rgba(14, 22, 16, .74); border: 1px solid rgba(255, 255, 255, .35); text-align: center; }
+.flat b { font: 400 21px/1.05 var(--font-display); }
+.flat span { font-size: 12px; color: var(--ink-soft); white-space: nowrap; }
+.flat.is-active { background: var(--sand); color: var(--sand-ink); border-color: transparent; }
+.flat.is-active span { color: rgba(31, 26, 20, .78); }
+.room { position: absolute; z-index: 1; transform: translate(-50%, -50%); padding: 3px 9px; border-radius: 999px; background: rgba(255, 255, 255, .92); color: #1f2a20; font-size: 11.5px; font-weight: 500; white-space: nowrap; }
+
+/* phone */
+.phone .nav { padding: 46px 16px 0; }
+.phone .nav__logo--group { height: 23px; }
+.phone .nav__logo--project { height: 42px; }
+.phone .nav__brand { gap: 12px; }
+.phone .nav__toggle { margin-left: auto; }
+.phone .hero__copy { left: 18px; bottom: 194px; }
+.phone .hero__logo { height: 104px; }
+.phone .hero__lead { font-size: 15px; margin-top: 10px; }
+.phone .dock { left: 12px; right: 12px; bottom: 30px; padding: 9px; overflow: hidden; }
+.phone .dock .views__tab { padding: 10px 8px; font-size: 13.5px; gap: 7px; }
+.phone .dock .shots__track { margin-top: 9px; gap: 8px; }
+.phone .dock .shot { width: 112px; height: 76px; }
+.phone .hero__vignette { background: linear-gradient(180deg, rgba(8, 14, 9, .66) 0%, transparent 22%, transparent 50%, rgba(8, 14, 9, .74) 100%); }
