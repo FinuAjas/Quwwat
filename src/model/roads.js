@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { roadData, covered } from './terrain.js';
 import { toY } from './layout.js';
 import { ribbon, merge, box, prep, paint, mulberry32, lerp, fbm } from './geom.js';
@@ -15,36 +16,73 @@ function interp(samples, closed, d, step = 2) {
   return { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t), nx: nx / l, nz: nz / l, h: lerp(a.h, b.h, t), parkL: a.parkL && b.parkL, parkR: a.parkR && b.parkR, hw: 0 };
 }
 
-/** Extrude a side profile ([z along the car, y up] points, front = +z) to the given width, centred on the car. */
-function profile(points, width) {
+/**
+ * Extrude a side profile ([z along the car, y up] points, front = +z) to the given width, centred on the car, then
+ * shape it: `half(z, y)` gives the half-width at each point, so noses and tails round off and cabins lean inwards.
+ */
+function shell(points, half, steps = 3) {
   const s = new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(z, y)));
-  const g = new THREE.ExtrudeGeometry(s, { depth: width, bevelEnabled: false });
-  return g.translate(0, 0, -width / 2).rotateY(-Math.PI / 2);
+  const g = new THREE.ExtrudeGeometry(s, { depth: 2, steps, bevelEnabled: false }).translate(0, 0, -1).rotateY(-Math.PI / 2);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i), z = p.getZ(i);
+    p.setXYZ(i, p.getX(i) * half(z, y), y, z); // x runs -1…1 across the car until here
+  }
+  g.deleteAttribute('normal');
+  return toCreasedNormals(g, 0.62); // smooth panels, crisp shut edges
 }
-// Body styles as side profiles: painted lower body, dark glasshouse, painted roof, wheels and a dark sill.
-// Vertex colours multiply the paint colour: white = paint, dark = glass / rubber whatever the paint.
+// Body styles as side profiles: painted lower body with wheel arches, dark glasshouse, painted roof and pillars, bumpers,
+// lamps, plates, mirrors and wheels. Vertex colours: white = the paint, any other colour is that part's own colour
+// (surfaces.js draws it so whatever the paint, and gives glass, rubber and lamps their own gloss).
 const CAR_STYLES = {
-  Sedan: { len: 4.4, wheel: 1.36, width: 1.76,
-    body: [[-2.2, 0.3], [2.2, 0.3], [2.2, 0.62], [2.02, 0.8], [0.98, 0.9], [-1.3, 0.93], [-2.08, 0.9], [-2.2, 0.72]],
-    glass: [[-1.5, 0.92], [0.98, 0.89], [0.3, 1.4], [-0.95, 1.42]], roof: [-0.95, 0.3, 1.42] },
-  Hatch: { len: 3.9, wheel: 1.2, width: 1.72,
-    body: [[-1.95, 0.3], [1.95, 0.3], [1.95, 0.64], [1.78, 0.82], [0.9, 0.92], [-1.8, 0.95], [-1.95, 0.8]],
-    glass: [[-1.82, 0.94], [0.9, 0.91], [0.28, 1.44], [-1.5, 1.46]], roof: [-1.5, 0.28, 1.46] },
-  SUV: { len: 4.6, wheel: 1.42, width: 1.86,
-    body: [[-2.3, 0.36], [2.3, 0.36], [2.3, 0.78], [2.1, 1.0], [1.05, 1.08], [-2.15, 1.1], [-2.3, 0.95]],
-    glass: [[-2.12, 1.09], [1.05, 1.07], [0.45, 1.68], [-1.85, 1.7]], roof: [-1.85, 0.45, 1.7] },
+  Sedan: { len: 4.4, wheel: 1.36, width: 1.78, sill: 0.24, r: 0.32,
+    top: [[2.2, 0.5], [2.14, 0.66], [1.9, 0.78], [1.45, 0.86], [0.95, 0.92], [-0.4, 0.95], [-1.55, 0.96], [-2.05, 0.93], [-2.18, 0.8], [-2.2, 0.52]],
+    glass: [[-1.62, 0.94], [1.02, 0.9], [0.32, 1.34], [0.02, 1.4], [-0.5, 1.42], [-0.9, 1.37]] },
+  Hatch: { len: 3.9, wheel: 1.2, width: 1.72, sill: 0.24, r: 0.32,
+    top: [[1.95, 0.5], [1.9, 0.68], [1.68, 0.8], [1.3, 0.88], [0.9, 0.94], [-0.4, 0.98], [-1.7, 1.0], [-1.9, 0.9], [-1.95, 0.55]],
+    glass: [[-1.78, 0.98], [0.98, 0.92], [0.3, 1.38], [0, 1.45], [-0.8, 1.47], [-1.4, 1.4]] },
+  SUV: { len: 4.6, wheel: 1.42, width: 1.88, sill: 0.32, r: 0.38,
+    top: [[2.3, 0.6], [2.26, 0.84], [2.05, 0.98], [1.6, 1.05], [1.1, 1.1], [-0.5, 1.13], [-2.1, 1.14], [-2.26, 1.02], [-2.3, 0.64]],
+    glass: [[-2.14, 1.12], [1.14, 1.08], [0.5, 1.6], [0.18, 1.69], [-1.2, 1.71], [-1.88, 1.64]] },
 };
+const PAINTED = 0xffffff, GLASS = 0x10161b, RUBBER = 0x0c0c0c, TRIM = 0x1b1b1c, ALLOY = 0x8d9195, HEAD = 0xcfd6da, TAIL = 0x8a1210, PLATE = 0xc9c9c0;
 function carGeometry(style) {
-  const c = CAR_STYLES[style], r = style === 'SUV' ? 0.37 : 0.32;
+  const c = CAR_STYLES[style], r = c.r, W = c.width / 2, L = c.len / 2, belt = c.glass[0][1], roofY = Math.max(...c.glass.map((g) => g[1]));
+  // plan view: full width amidships, corners rounded at nose and tail; slightly narrower low down and above the waist
+  const half = (z, y) => {
+    const e = Math.max(0, Math.abs(z) - (L - 0.75)) / 0.75;
+    return W * (1 - 0.17 * e * e) * (1 - 0.05 * Math.max(0, (0.5 - y) / 0.26)) * (1 - 0.07 * Math.max(0, (y - 0.62) / 0.4));
+  };
+  const cabin = (z, y) => { const t = (y - belt) / (roofY - belt); return (W - 0.1) * (1 - 0.2 * Math.max(0, t)) * (1 - 0.05 * (z / L) ** 2); };
+  const arch = (cz) => Array.from({ length: 6 }, (_, i) => { const a = Math.PI * (1 - i / 5); return [cz + Math.cos(a) * (r + 0.07), Math.max(c.sill, r + Math.sin(a) * (r + 0.07))]; });
+  const body = [[-L + 0.04, c.sill + 0.06], ...arch(-c.wheel), ...arch(c.wheel), [L - 0.04, c.sill + 0.06], ...c.top];
   const parts = [
-    paint(prep(profile(c.body, c.width)), 0xffffff),
-    paint(prep(profile(c.glass, c.width - 0.2)), 0x161b20),
-    paint(box(c.width - 0.24, 0.05, c.roof[1] - c.roof[0], 0, c.roof[2] + 0.02, (c.roof[0] + c.roof[1]) / 2), 0xffffff),
-    paint(box(c.width + 0.02, 0.14, c.len - 0.1, 0, c.body[0][1] + 0.05, 0), 0x1d1d1f),                      // sill / bumper line
+    paint(shell(body, half), PAINTED),
+    paint(shell(c.glass, cabin, 2), GLASS),
+    paint(box(W * 1.7, 0.2, c.len - 0.5, 0, c.sill + 0.13, 0), RUBBER),                                                       // dark underside behind the arches
   ];
+  // roof skin: the upper outline of the glasshouse, a little proud of it
+  const g = c.glass, front = g[2], back = g[g.length - 1], ridge = [...g.slice(2)].reverse();
+  parts.push(paint(shell([...ridge.map(([z, y]) => [z, y - 0.015]), ...ridge.slice().reverse().map(([z, y]) => [z, y + 0.025])], (z, y) => cabin(z, y) + 0.012, 2), PAINTED));
+  // pillars: windscreen, middle and rear on each side
+  const bar = (a, b, w) => {
+    for (const sx of [-1, 1]) {
+      const p0 = new THREE.Vector3(sx * (cabin(a[0], a[1]) + 0.004), a[1], a[0]), p1 = new THREE.Vector3(sx * (cabin(b[0], b[1]) + 0.004), b[1], b[0]), d = p1.clone().sub(p0);
+      const m = new THREE.BoxGeometry(0.035, d.length(), w).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()));
+      parts.push(paint(prep(m.translate((p0.x + p1.x) / 2, (p0.y + p1.y) / 2, (p0.z + p1.z) / 2)), PAINTED));
+    }
+  };
+  bar(g[1], front, 0.07); bar([-0.32, belt], [-0.38, roofY - 0.02], 0.08); bar(g[0], back, 0.12);
+  for (const s of [-1, 1]) {
+    const face = s * (L - 0.02), lampY = c.top[1][1] - 0.02;
+    parts.push(paint(box(W * 1.62, 0.17, 0.12, 0, c.sill + 0.16, face), TRIM));                                                  // bumper insert / grille
+    parts.push(paint(box(0.44, 0.1, 0.03, 0, c.sill + (s > 0 ? 0.2 : 0.42), face + s * 0.055), PLATE));
+    for (const sx of [-1, 1]) parts.push(paint(box(0.36, 0.13, 0.2, sx * W * 0.66, lampY, s * (L - 0.12), -sx * s * -0.28), s > 0 ? HEAD : TAIL));
+  }
+  for (const sx of [-1, 1]) parts.push(paint(box(0.18, 0.12, 0.1, sx * (W + 0.05), belt + 0.06, g[1][0] - 0.22), PAINTED));       // mirrors
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    parts.push(paint(prep(new THREE.CylinderGeometry(r, r, 0.24, 10).rotateZ(Math.PI / 2).translate(sx * (c.width / 2 - 0.1), r, sz * c.wheel)), 0x101012));
-    parts.push(paint(prep(new THREE.CylinderGeometry(r * 0.55, r * 0.55, 0.26, 8).rotateZ(Math.PI / 2).translate(sx * (c.width / 2 - 0.1), r, sz * c.wheel)), 0x8f9296)); // hub
+    const wheel = (rad, len, sides, colour) => parts.push(paint(prep(new THREE.CylinderGeometry(rad, rad, len, sides).rotateZ(Math.PI / 2).translate(sx * (W - 0.13), r, sz * c.wheel)), colour));
+    wheel(r, 0.22, 14, RUBBER); wheel(r * 0.66, 0.235, 10, ALLOY); wheel(r * 0.2, 0.25, 6, TRIM);
   }
   return merge(parts);
 }
@@ -128,6 +166,8 @@ export function buildRoads(legacy) {
     for (let i = 0; i < list.length - 1; i++) {
       const a = list[i], b = list[i + 1];
       for (const sign of [1, -1]) {
+        const mid = (s) => { const e = (sign > 0 ? s.hl : s.hr) + inner + wide / 2; return covered(s.x + s.nx * sign * e, s.z + s.nz * sign * e, def, 0.4); };
+        if (mid(a) || mid(b)) continue; // no bare earth across another road's surface (junctions)
         const edge = (s, off) => { const e = (sign > 0 ? s.hl : s.hr) + off; return [s.x + s.nx * sign * e, toY(s.h) + Y_ROAD - 0.05, s.z + s.nz * sign * e]; };
         const reach = (s) => inner + wide * (0.75 + 0.5 * (fbm(s.x / 4 + sign * 3, s.z / 4, 2) * 0.5 + 0.5));
         const a0 = edge(a, inner), a1 = edge(a, reach(a)), b0 = edge(b, inner), b1 = edge(b, reach(b));

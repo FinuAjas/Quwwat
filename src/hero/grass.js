@@ -76,7 +76,7 @@ export function createGrass(scene, site, heightAt) {
     const az = (i / 5) * 6.283 + (i % 2) * 0.5, lean = 0.12 + (i % 3) * 0.1, h = 0.7 + ((i * 37) % 10) * 0.03;
     const bx = Math.cos(az) * 0.06, bz = Math.sin(az) * 0.06, sx = -Math.sin(az) * 0.035, sz = Math.cos(az) * 0.035;
     P.push(bx - sx, 0, bz - sz, bx + sx, 0, bz + sz, bx + Math.cos(az) * lean, h, bz + Math.sin(az) * lean);
-    C.push(0.72, 0.72, 0.72, 0.72, 0.72, 0.72, 1.4, 1.4, 1.15);
+    C.push(0.82, 0.82, 0.8, 0.82, 0.82, 0.8, 1.25, 1.22, 1.0);
     N.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
   }
   const geo = new THREE.BufferGeometry();
@@ -108,7 +108,7 @@ export function createGrass(scene, site, heightAt) {
     const h = G.height[0] + rnd() * (G.height[1] - G.height[0]);
     q.setFromAxisAngle(up, rnd() * 6.283);
     mesh.setMatrixAt(i, m4.compose(v.set(s.x, heightAt(s.x, s.z) - 0.02, s.z), q, sc.set(h * 1.2, h, h * 1.2)));
-    const k = 0.9 + rnd() * 0.35;
+    const k = 1.1 + rnd() * 0.45;
     mesh.setColorAt(i, tint.setRGB(s.r * k * (1 + rnd() * 0.2), s.g * k, s.b * k));
   });
   mesh.instanceColor.needsUpdate = true;

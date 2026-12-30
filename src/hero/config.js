@@ -25,11 +25,11 @@ export const LOOKS = {
     sky: { top: 0x7f9fc0, horizon: 0xf1dcc0, bottom: 0xd2cab8 },
     fog: { color: 0xdcd3c0, near: 380, far: 1050 },
     sun: { color: 0xffd3a0, intensity: 3.6, position: [-205, 150, -45], shadowExtent: 160, shadowFar: 700 },
-    hemi: { sky: 0xc6d8f2, ground: 0x4b4a2e, intensity: 0.9 },
+    hemi: { sky: 0xcfdae6, ground: 0x4b4a2e, intensity: 0.9 },
     env: { intensity: 0.55, skyBoost: 1.25, ground: 0x3d4a26, sunGlow: 1.0 },
-    haze: { density: 0.00085, aerial: 0x8fa3b5, sunTint: 0xffd9a6, valleyAmount: 0.45, ridge: 0x6f7f86 },
-    cloudShadow: 0.42, exposure: 1.55, mistColor: 0xb4ada0, mistOpacity: 0.42,
-    grade: { contrast: 0.14, saturation: 1.14, greenDesat: 0.2, shadows: [0.93, 0.99, 1.09], highlights: [1.08, 1.01, 0.9], lift: 0.0, gain: 1.0 },
+    haze: { density: 0.0006, aerial: 0x8fa3b5, sunTint: 0xf3d6b0, valleyAmount: 0.2, ridge: 0x6f7f86 },
+    cloudShadow: 0.42, exposure: 1.5, mistColor: 0xb4b2ac, mistOpacity: 0.09,
+    grade: { contrast: 0.2, saturation: 1.1, greenDesat: 0.3, shadows: [0.97, 1.0, 1.04], highlights: [1.04, 1.01, 0.95], lift: 0.0, gain: 1.0 },
   },
   midday: { // high neutral sun, crisp and clear
     sky: { top: 0x6f9fd0, horizon: 0xd6e4ea, bottom: 0xc9d6cf },
@@ -157,8 +157,8 @@ export const CONFIG = {
   // Camera effects. bloom/tiltShift/aberration run on the desktop tier only; vignette + grain everywhere.
   post: {
     bloom: { strength: 0.22, radius: 0.75, threshold: 1.5 },   // threshold is in scene (HDR) brightness: only sun glints bloom
-    tiltShift: { blur: 5.5, band: 0.2, falloff: 0.34 },         // blur in CSS px at the frame edge; band = sharp half-height (0–0.5)
-    vignette: 0.34, grain: 0.035, aberration: 0.45,             // aberration in px at the corners
+    tiltShift: { blur: 1.4, band: 0.3, falloff: 0.3 },          // blur in CSS px at the frame edge (more looks like a miniature); band = sharp half-height (0–0.5)
+    vignette: 0.26, grain: 0.022, aberration: 0.3,              // aberration in px at the corners
   },
   // Atmosphere shape (colours/density come from the look's `haze`).
   // heightFalloff: metres over which the distance haze thins with altitude.
@@ -171,15 +171,16 @@ export const CONFIG = {
     amount: 1,
     wall: ['Wall_Plaster', 'Wall_Trim'],
     roof: ['Roof_Tile'],
-    stone: ['Wall_Stone', 'Amphi_Seat', 'Amphi_Stage', 'Paving_Kerb'],
+    stone: ['Wall_Stone', 'Amphi_Seat', 'Amphi_Stage', 'Boundary_Wall'],
     timber: ['Timber_Pergola', 'Timber_Frame'],
     terrain: ['Terrain'],
     asphalt: ['Paving_Road'],
     marking: ['Road_Marking'],
-    brick: ['Paving_Path'],
+    brick: ['Paving_Path', 'Paving_Kerb'],
     flagstone: ['Paving_Plaza'],
     tile: ['Pool_Deck'],
     rubber: ['Play_Surface'],
+    car: ['Car_White', 'Car_Silver', 'Car_Black', 'Car_Red', 'Car_Blue'],
   },
   // Grass tufts on the lawns (count per tier: QUALITY.grass). They shrink away between `near` and `far` metres from
   // the camera. area = the part of the terrain to scatter over; lawnGreen = how green (linear vertex colour, 0–1) the

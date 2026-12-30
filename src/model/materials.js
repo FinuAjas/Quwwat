@@ -9,8 +9,8 @@ const std = (name, color, o = {}) => {
 // Shared, named materials. Names are stable so the hero runtime can swap them (e.g. "Water").
 export const M = {
   terrain: std('Terrain', 0xffffff, { vertexColors: true, roughness: 1 }),
-  asphalt: std('Paving_Road', 0x7d7c78, { roughness: 0.95 }),
-  kerb: std('Paving_Kerb', 0x94583f, { roughness: 0.9 }),
+  asphalt: std('Paving_Road', 0x5d5d5c, { roughness: 0.95 }),
+  kerb: std('Paving_Kerb', 0x7e6152, { roughness: 0.9 }),
   marking: std('Road_Marking', 0xd9d8cf, { roughness: 0.7 }),
   path: std('Paving_Path', 0x9c6a52, { roughness: 0.95 }),
   plaza: std('Paving_Plaza', 0xb6ae9f, { roughness: 0.9 }),

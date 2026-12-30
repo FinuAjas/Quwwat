@@ -26,7 +26,7 @@ export function createWater(original, shape) {
   const uniforms = {
     uTime: { value: 0 },
     uDeep: { value: new THREE.Color(0x0b5a78) },      // colour scattered back by deep water
-    uFloor: { value: new THREE.Color(0xa9dfe0) },     // pale aqua mosaic
+    uFloor: { value: new THREE.Color(0x86c3cb) },     // pale aqua mosaic
     uShape: { value: new THREE.Vector4(...(Array.isArray(shape) && shape.length === 3 ? [...shape, 1] : [1, 1, 1, 0])) },
   };
 
@@ -74,16 +74,16 @@ export function createWater(original, shape) {
           vec3 floorCol = uFloor * mix(1.0, (0.86 + 0.22 * wHash(floor(tq))) * mix(0.7, 1.0, joint), fineDetail);
           float band = uShape.w > 0.5 ? 1.0 - smoothstep(0.3, 0.6, edge) : 0.0;
           floorCol = mix(floorCol, uFloor * vec3(0.3, 0.55, 0.9), band * 0.65);
-          floorCol += uFloor * caustics(floorP * 1.5, uTime * 0.9) * 0.6 * (1.15 - depth * 0.3);
+          floorCol += uFloor * (caustics(floorP * 2.6, uTime * 0.9) * 0.3 + caustics(floorP * 4.3 + 9.0, uTime * 0.7) * 0.2) * (1.15 - depth * 0.3);
           // absorption along the path through the water (red goes first), plus light scattered back from the depths
           float path = depth / down;
           vec3 keep = exp(-path * vec3(0.68, 0.15, 0.08));
           diffuseColor.rgb = floorCol * keep + uDeep * (1.0 - keep.g) * 0.9;
         }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        vec2 wg = waveGrad(vWPos.xz, uTime) * 0.18;
+        vec2 wg = waveGrad(vWPos.xz, uTime) * 0.13;
         normal = normalize(normal + (viewMatrix * vec4(-wg.x, 0.0, -wg.y, 0.0)).xyz);`);
   };
-  mat.customProgramCacheKey = () => 'water-v3';
+  mat.customProgramCacheKey = () => 'water-v4';
   return { material: mat, update: (t) => { uniforms.uTime.value = t; } };
 }

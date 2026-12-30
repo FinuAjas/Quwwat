@@ -10,11 +10,11 @@ import { rockiness } from './rocks.js';
  *
  *  - Trees are a solid inner canopy (keeps the mass and blocks light) dressed with "leaf cards":
  *    small alpha-clipped quads carrying a drawn leaf cluster, so silhouettes are ragged and leafy.
- *    Palms use the same idea with drooping frond strips. One 256 px texture serves every plant.
+ *    Palms use the same idea with drooping frond strips. One 512 px texture serves every plant.
  *  - Three levels of detail by distance from the site (the camera always orbits the site, so the
  *    level is chosen when a plant is placed, not per frame):
  *      hero  — in and around the plot: full card count, branches
- *      _mid  — the forest out to 240 m: same shapes, ~1/3 of the triangles
+ *      _mid  — the forest out to 240 m: same shapes, ~1/5 of the triangles
  *      far   — beyond that: one plain blob per tree
  *  - Forest placement follows noise fields: clumps and clearings, stands of old and young trees,
  *    denser growth and palm groves in the valleys, bare patches on steep / rocky ground.
@@ -32,27 +32,35 @@ const CELL = {
 const SOLID_UV = [0.75, 0.25]; // centre of the opaque cell: trunks and inner canopies sample here
 
 function leafAtlas() {
-  const S = 256, H = S / 2, cv = document.createElement('canvas');
+  const S = 512, H = S / 2, cv = document.createElement('canvas');
   cv.width = cv.height = S;
   const g = cv.getContext('2d'), rnd = mulberry32(5);
-  const leaf = (x, y, len, wid, ang, shade) => {
+  const grey = (v) => `rgb(${v | 0},${v | 0},${v | 0})`;
+  const leaf = (x, y, len, wid, ang, shade, rib = true) => {
     g.save(); g.translate(x, y); g.rotate(ang);
-    g.fillStyle = `rgb(${shade},${shade},${shade})`;
-    g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(len * 0.5, -wid, len, 0); g.quadraticCurveTo(len * 0.5, wid, 0, 0); g.fill();
+    g.fillStyle = grey(shade);
+    g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(len * 0.4, -wid, len, 0); g.quadraticCurveTo(len * 0.4, wid, 0, 0); g.fill();
+    if (rib) { // the half turned from the light, and a pale midrib
+      g.fillStyle = grey(shade * 0.82);
+      g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(len * 0.4, wid, len, 0); g.lineTo(0, 0); g.fill();
+    }
     g.restore();
   };
-  for (const cell of [0, 1]) { // two different clumps of leaves radiating from a twig
-    const cx = cell * H + H / 2, cy = H / 2;
-    for (let i = 0; i < 30; i++) {
-      const a = rnd() * Math.PI * 2, r = rnd() * 18;
-      leaf(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 20 + rnd() * 20, 6 + rnd() * 6, a + (rnd() - 0.5) * 0.9, 175 + Math.floor(rnd() * 80));
+  // Two sprays of many small leaves, painted from the shaded inside of the spray out to the bright tips.
+  // Leaves stay below 245 grey: pure white marks the solid cell (see foliage.js).
+  for (const cell of [0, 1]) {
+    const cx = cell * H + H / 2, cy = H / 2, N = 120, twigs = 7 + cell * 2;
+    for (let i = 0; i < N; i++) {
+      const t = i / N, tw = Math.floor(rnd() * twigs), a = (tw / twigs) * Math.PI * 2 + cell * 0.4 + (rnd() - 0.5) * 0.5;
+      const r = (0.1 + 0.62 * Math.sqrt(rnd())) * H * 0.5;
+      leaf(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 24 + rnd() * 16, 7 + rnd() * 5, a + (rnd() - 0.5) * 2.2, 105 + 105 * t + rnd() * 32);
     }
   }
-  for (let i = 0; i <= 30; i++) { // palm frond: leaflets either side of a midrib
-    const t = i / 30, x = 6 + t * 114, len = 50 * Math.sin(Math.PI * (0.1 + 0.9 * t)) ** 0.7;
-    for (const side of [-1, 1]) leaf(x, H + H / 2, len, 3.4, side * (1.1 - 0.35 * t), 185 + Math.floor(rnd() * 70));
+  for (let i = 0; i <= 52; i++) { // palm frond: narrow leaflets either side of a midrib
+    const t = i / 52, x = 10 + t * 232, len = 104 * Math.sin(Math.PI * (0.1 + 0.9 * t)) ** 0.7;
+    for (const side of [-1, 1]) leaf(x, H + H / 2, len, 4.6, side * (1.1 - 0.35 * t + (rnd() - 0.5) * 0.14), 150 + rnd() * 90, false);
   }
-  g.fillStyle = '#d8d8d8'; g.fillRect(4, H + H / 2 - 1.5, 118, 3);
+  g.fillStyle = '#d8d8d8'; g.fillRect(8, H + H / 2 - 2, 236, 4);
   g.fillStyle = '#ffffff'; g.fillRect(H, H, H, H); // solid cell
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -92,7 +100,7 @@ class Soup {
   }
 }
 
-const BARK = new THREE.Color(0.27, 0.2, 0.15), PALM_BARK = new THREE.Color(0.42, 0.36, 0.28);
+const BARK = new THREE.Color(0.15, 0.115, 0.085), PALM_BARK = new THREE.Color(0.27, 0.235, 0.19);
 const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
 
 /** Noisy ellipsoid (smooth-shaded): the solid heart of a canopy. lobe = { r, sx, sy, sz, x, y, z }. */
@@ -134,9 +142,9 @@ function leafCards(soup, l, count, size, base, rnd, centre, accents = null) {
     right.set(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).cross(face).normalize();
     up.crossVectors(face, right);
     const s = size * (0.75 + rnd() * 0.55) * 0.5;
-    const lit = 0.72 + 0.5 * clamp((pos.y - (l.y - l.r * l.sy)) / (2 * l.r * l.sy), 0, 1) + (rnd() - 0.5) * 0.2;
+    const lit = 0.85 + 1.0 * clamp((pos.y - (l.y - l.r * l.sy)) / (2 * l.r * l.sy), 0, 1) + (rnd() - 0.5) * 0.36;
     if (accents && rnd() < accents.share) col.set(accents.colors[Math.floor(rnd() * accents.colors.length)]).multiplyScalar(0.9 + rnd() * 0.3);
-    else col.set(base).multiplyScalar(lit).offsetHSL((rnd() - 0.5) * 0.03, 0, 0);
+    else col.set(base).multiplyScalar(lit).offsetHSL((rnd() - 0.5) * 0.045, (rnd() - 0.5) * 0.1, 0);
     nrm.multiplyScalar(0.8).addScaledVector(face, 0.2).normalize();
     soup.quad(
       tmpA.copy(pos).addScaledVector(right, -s).addScaledVector(up, -s).clone(), tmpA.copy(pos).addScaledVector(right, s).addScaledVector(up, -s).clone(),
@@ -146,45 +154,54 @@ function leafCards(soup, l, count, size, base, rnd, centre, accents = null) {
   }
 }
 
-/** Broadleaf tree. `lod` 0 = hero, 1 = mid. shape = { color, trunk, lobes: [...], cards, cardSize } */
+/**
+ * Broadleaf tree. `lod` 0 = hero, 1 = mid. shape = { color, trunk, lobes: [...], cards, cardSize }
+ * The crown is the species' few big lobes plus smaller boughs grown out of them, so its outline is uneven like a
+ * real tree's. The solid heart is small and dark: it only shows as shade between the leaves.
+ */
 function broadleaf(shape, seed, lod) {
   const soup = new Soup(), rnd = mulberry32(seed), [main, ...sides] = shape.lobes;
   const centre = new THREE.Vector3(0, main.y - main.r * main.sy * 0.2, 0);
   const inner = new THREE.Color(shape.color);
-  const core = (l, detail, s) => soup.solid(lobeGeometry({ ...l, r: l.r * 0.9 }, detail, s), (t) => inner.clone().multiplyScalar(0.5 + 0.45 * t));
+  const core = (l, detail, s) => soup.solid(lobeGeometry({ ...l, r: l.r * 0.8 }, detail, s), (t) => inner.clone().multiplyScalar(0.22 + 0.4 * t));
   const top = new THREE.Vector3(0, shape.trunk, 0);
-  limb(soup, new THREE.Vector3(0, -0.03, 0), top, 0.038, 0.025, lod ? 5 : 7);
-  if (lod) { // mid: a coarse heart and a few large cards — only the outline has to read
+  const boughs = [];
+  if (sides.length) for (let i = 0; i < 6; i++) { // none on the narrow columnar trees
+    const host = shape.lobes[i % shape.lobes.length], a = i * 2.4 + rnd() * 0.9, el = -0.1 + rnd() * 1.1, r = host.r * (0.42 + rnd() * 0.2);
+    boughs.push({ r, sx: 1, sy: Math.max(0.55, host.sy), sz: 1, x: host.x + Math.cos(a) * Math.cos(el) * host.r * host.sx * 0.86, y: host.y + Math.sin(el) * host.r * host.sy * 0.86, z: host.z + Math.sin(a) * Math.cos(el) * host.r * host.sz * 0.86 });
+  }
+  const all = [...shape.lobes, ...boughs], area = all.reduce((a, l) => a + l.r * l.r, 0);
+  const dress = (count, size) => { for (const l of all) leafCards(soup, l, Math.max(2, Math.round((count * l.r * l.r) / area)), size, shape.color, rnd, centre, shape.accents); };
+  limb(soup, new THREE.Vector3(0, -0.03, 0), top, 0.034, 0.02, lod ? 4 : 7);
+  if (lod) { // mid: a coarse heart and larger cards — only the outline has to read
     core(main, 0, seed);
-    leafCards(soup, main, Math.round(shape.cards * 0.13), shape.cardSize * 1.9, shape.color, rnd, centre, shape.accents);
-    for (const l of sides) leafCards(soup, l, 2, shape.cardSize * 2, shape.color, rnd, centre, shape.accents);
+    dress(shape.cards * 0.36, shape.cardSize * 1.65);
   } else {
     core(main, 1, seed);
-    leafCards(soup, main, Math.round(shape.cards * 0.55), shape.cardSize, shape.color, rnd, centre, shape.accents);
     sides.forEach((l, i) => {
       core(l, 0, seed + 3 + i);
-      limb(soup, top.clone().setY(shape.trunk * 0.8), new THREE.Vector3(l.x * 0.8, l.y - l.r * l.sy * 0.5, l.z * 0.8), 0.028, 0.014, 4);
-      leafCards(soup, l, Math.round((shape.cards * 0.45) / sides.length), shape.cardSize, shape.color, rnd, centre, shape.accents);
+      limb(soup, top.clone().setY(shape.trunk * 0.8), new THREE.Vector3(l.x * 0.8, l.y - l.r * l.sy * 0.5, l.z * 0.8), 0.022, 0.01, 4);
     });
+    dress(shape.cards * 2.1, shape.cardSize * 0.95);
   }
   return soup.build();
 }
 const lobe = (r, sx, sy, sz, x, y, z) => ({ r, sx, sy, sz, x, y, z });
 const SHAPES = {
   // dense, round, dark — mango / jackfruit
-  oakA: { color: 0x3f6a2a, trunk: 0.4, cards: 78, cardSize: 0.2, lobes: [lobe(0.31, 1, 0.8, 1, 0, 0.66, 0), lobe(0.2, 1, 0.8, 1, 0.19, 0.55, 0.08), lobe(0.2, 1, 0.8, 1, -0.13, 0.6, -0.16), lobe(0.17, 1, 0.8, 1, -0.06, 0.52, 0.2)] },
+  oakA: { color: 0x3d5c2a, trunk: 0.4, cards: 78, cardSize: 0.2, lobes: [lobe(0.31, 1, 0.8, 1, 0, 0.66, 0), lobe(0.2, 1, 0.8, 1, 0.19, 0.55, 0.08), lobe(0.2, 1, 0.8, 1, -0.13, 0.6, -0.16), lobe(0.17, 1, 0.8, 1, -0.06, 0.52, 0.2)] },
   // taller oval crown, deep green — teak / mahogany
-  oakB: { color: 0x2f5524, trunk: 0.46, cards: 72, cardSize: 0.19, lobes: [lobe(0.25, 0.9, 1.25, 0.9, 0, 0.68, 0), lobe(0.17, 1, 0.9, 1, 0.13, 0.52, -0.06), lobe(0.16, 1, 0.9, 1, -0.12, 0.56, 0.09)] },
+  oakB: { color: 0x2f4c25, trunk: 0.46, cards: 72, cardSize: 0.19, lobes: [lobe(0.25, 0.9, 1.25, 0.9, 0, 0.68, 0), lobe(0.17, 1, 0.9, 1, 0.13, 0.52, -0.06), lobe(0.16, 1, 0.9, 1, -0.12, 0.56, 0.09)] },
   // lighter, more open — young growth
-  oakC: { color: 0x5b8236, trunk: 0.42, cards: 62, cardSize: 0.21, lobes: [lobe(0.28, 1, 0.82, 1, 0, 0.67, 0), lobe(0.19, 1, 0.8, 1, 0.17, 0.57, -0.1), lobe(0.18, 1, 0.8, 1, -0.16, 0.58, 0.1)] },
+  oakC: { color: 0x566f35, trunk: 0.42, cards: 62, cardSize: 0.21, lobes: [lobe(0.28, 1, 0.82, 1, 0, 0.67, 0), lobe(0.19, 1, 0.8, 1, 0.17, 0.57, -0.1), lobe(0.18, 1, 0.8, 1, -0.16, 0.58, 0.1)] },
   // wide umbrella — rain tree
-  rain: { color: 0x46702c, trunk: 0.52, cards: 84, cardSize: 0.2, lobes: [lobe(0.34, 1.15, 0.46, 1.15, 0, 0.76, 0), lobe(0.24, 1.1, 0.45, 1.1, 0.3, 0.7, 0.08), lobe(0.24, 1.1, 0.45, 1.1, -0.26, 0.71, -0.16), lobe(0.22, 1.1, 0.45, 1.1, -0.06, 0.69, 0.31)] },
+  rain: { color: 0x45632d, trunk: 0.52, cards: 84, cardSize: 0.2, lobes: [lobe(0.34, 1.15, 0.46, 1.15, 0, 0.76, 0), lobe(0.24, 1.1, 0.45, 1.1, 0.3, 0.7, 0.08), lobe(0.24, 1.1, 0.45, 1.1, -0.26, 0.71, -0.16), lobe(0.22, 1.1, 0.45, 1.1, -0.06, 0.69, 0.31)] },
   // narrow column — Ashoka / mast tree
-  cypress: { color: 0x2a4d2b, trunk: 0.14, cards: 64, cardSize: 0.13, lobes: [lobe(0.47, 0.3, 1, 0.3, 0, 0.55, 0)] },
+  cypress: { color: 0x2a4428, trunk: 0.14, cards: 64, cardSize: 0.13, lobes: [lobe(0.47, 0.3, 1, 0.3, 0, 0.55, 0)] },
 };
 
 /** Coconut / areca palm: leaning ringed trunk, crown of drooping frond strips. */
-function palm(seed, lod, { height = 0.84, radius = 0.02, fronds = 13, length = 0.42, width = 0.15, color = 0x4f7a30, lean = 0.07, stems = 1, shaft = false }) {
+function palm(seed, lod, { height = 0.84, radius = 0.02, fronds = 13, length = 0.42, width = 0.15, color = 0x4a6a30, lean = 0.07, stems = 1, shaft = false }) {
   const soup = new Soup(), rnd = mulberry32(seed), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
   for (let s = 0; s < stems; s++) {
     const h = height * (1 - s * 0.16), a0 = rnd() * 6.28, ox = s ? Math.cos(a0 + s * 2.2) * 0.07 : 0, oz = s ? Math.sin(a0 + s * 2.2) * 0.07 : 0;
@@ -221,9 +238,9 @@ function palm(seed, lod, { height = 0.84, radius = 0.02, fronds = 13, length = 0
 }
 
 /** Low plants: a small solid mound with cards; `accents` adds blossom-coloured cards. */
-function bush(seed, { color, r = 0.5, sy = 0.65, cards = 18, cardSize = 0.3, accents = null }) {
+function bush(seed, { color, r = 0.5, sy = 0.65, cards = 46, cardSize = 0.24, accents = null }) {
   const soup = new Soup(), rnd = mulberry32(seed), l = lobe(r, 1, sy, 1, 0, r * sy * 0.9, 0), inner = new THREE.Color(color);
-  soup.solid(lobeGeometry({ ...l, r: r * 0.88 }, 1, seed), (t) => inner.clone().multiplyScalar(0.5 + 0.5 * t));
+  soup.solid(lobeGeometry({ ...l, r: r * 0.88 }, 1, seed), (t) => inner.clone().multiplyScalar(0.3 + 0.45 * t));
   leafCards(soup, l, cards, cardSize, color, rnd, new THREE.Vector3(0, l.y * 0.6, 0), accents);
   return soup.build();
 }
@@ -241,15 +258,14 @@ function hedge(seed) {
   }
   g.computeVertexNormals();
   soup.solid(g, (t) => inner.clone().multiplyScalar(0.5 + 0.5 * t));
-  leafCards(soup, lobe(0.5, 1.25, 0.66, 0.62, 0, 0.42, 0), 16, 0.2, color, rnd, new THREE.Vector3(0, 0.2, 0));
+  leafCards(soup, lobe(0.5, 1.25, 0.66, 0.62, 0, 0.42, 0), 44, 0.17, color, rnd, new THREE.Vector3(0, 0.2, 0));
   return soup.build();
 }
 function farTree(color, seed) {
-  const g = lobeGeometry(lobe(0.42, 1, 0.8, 1, 0, 0.5, 0), 0, seed).toNonIndexed();
-  g.computeVertexNormals(); // faceted: reads as a rough crown from far away
+  const g = lobeGeometry(lobe(0.42, 1, 0.8, 1, 0, 0.5, 0), 0, seed).toNonIndexed(); // smooth-shaded; foliage.js draws the leaf texture
   const p = g.attributes.position, c = new THREE.Color(color), out = new THREE.Color(), col = new Float32Array(p.count * 3), rnd = mulberry32(seed);
   for (let i = 0; i < p.count; i += 3) {
-    out.copy(c).multiplyScalar(0.62 + 0.55 * p.getY(i) + (rnd() - 0.5) * 0.12);
+    out.copy(c).multiplyScalar(0.5 + 0.7 * p.getY(i) + (rnd() - 0.5) * 0.08);
     for (let k = 0; k < 3; k++) col.set([out.r, out.g, out.b], (i + k) * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -265,10 +281,10 @@ const SPECIES = {
   areca: () => palm(67, 0, ARECA), areca_mid: () => palm(67, 1, ARECA),
   shrub: () => bush(71, { color: 0x426d2d }),
   flowering: () => bush(83, { color: 0x4d7430, sy: 0.72, accents: { share: 0.4, colors: BLOSSOM.slice(0, 2) } }),
-  flower: () => bush(89, { color: 0x4f7a33, r: 0.5, sy: 0.5, cards: 14, cardSize: 0.34, accents: { share: 0.55, colors: BLOSSOM } }),
+  flower: () => bush(89, { color: 0x4f7a33, r: 0.5, sy: 0.5, cards: 34, cardSize: 0.24, accents: { share: 0.55, colors: BLOSSOM } }),
   hedge: () => hedge(93),
-  farA: () => farTree(0x2a4a22, 91),
-  farB: () => farTree(0x37592a, 97),
+  farA: () => farTree(0x2f4422, 91),
+  farB: () => farTree(0x3b522b, 97),
 };
 const SMALL = new Set(['shrub', 'flowering', 'flower', 'hedge']); // no LOD versions; only planted near the buildings
 
