@@ -1,9 +1,9 @@
 import { bindNav } from '../hero/nav.js';
 
-/** Behaviour for the content below the hero and the About / Contact pages:
+/** Behaviour for the content below the hero, the project pages and the About / Contact pages:
  *  header menu, solid header on scroll, back-to-top, reveal-on-scroll, enquiry form. */
 const hasHero = !!document.getElementById('hero');
-if (!hasHero) bindNav(document, { idlePrefetch: true }); // the home page binds its own header in page.js
+if (!hasHero) bindNav(document, { idlePrefetch: true }); // the pages with the 3D model bind their own header in page.js
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -49,12 +49,14 @@ reveal();
 // PLACEHOLDER address (".example" never delivers) — replace with the real enquiries inbox before launch.
 const ENQUIRY_EMAIL = 'enquiries@mountaincourtyard.example';
 
+// Contact page: a wedding enquiry (occasion, date, guests). Good Hope Flats: name, phone, email and message only,
+// with its own subject line in data-subject.
 const form = document.getElementById('enquiry');
 if (form) {
   const status = document.getElementById('form-status');
   const now = new Date(), pad = (n) => String(n).padStart(2, '0');
   const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`; // local date, not UTC
-  form.elements.date.min = today;
+  if (form.elements.date) form.elements.date.min = today;
   const rules = {
     name: (v) => (v.trim().length >= 2 ? '' : 'Please enter your name.'),
     phone: (v) => (/^[+()\d\s-]{7,20}$/.test(v.trim()) ? '' : 'Please enter a phone number (digits, spaces, + or -).'),
@@ -84,10 +86,11 @@ if (form) {
     const when = d.date ? new Date(`${d.date}T00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Not decided';
     const body = [
       `Name: ${d.name}`, `Phone: ${d.phone}`, `Email: ${d.email || '—'}`,
-      `Occasion: ${d.event}`, `Preferred date: ${when}`, `Guests: ${d.guests || 'Not sure yet'}`,
+      ...('event' in d ? [`Occasion: ${d.event}`, `Preferred date: ${when}`, `Guests: ${d.guests || 'Not sure yet'}`] : []),
       '', d.message || '',
     ].join('\n');
-    location.href = `mailto:${ENQUIRY_EMAIL}?subject=${encodeURIComponent(`${d.event} enquiry — Mountain Courtyard`)}&body=${encodeURIComponent(body)}`;
+    const subject = form.dataset.subject ?? `${d.event} enquiry — Mountain Courtyard`;
+    location.href = `mailto:${ENQUIRY_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     status.textContent = 'Opening your email app with your enquiry. If nothing opens, contact us using the details on this page.';
     status.hidden = false;
   });

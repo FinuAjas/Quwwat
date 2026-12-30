@@ -15,7 +15,7 @@ export const MODELS = {
 };
 
 // Modules app.js needs from the CDN. Preloaded in parallel instead of being discovered one import level at a time.
-// Must match the import map in index.html; a stale entry only costs a wasted request.
+// Must match the import map in index.html and mountain-courtyard.html; a stale entry only costs a wasted request.
 const THREE_BASE = 'https://cdn.jsdelivr.net/npm/three@0.170.0/';
 const THREE_MODULES = [
   'build/three.module.js',
