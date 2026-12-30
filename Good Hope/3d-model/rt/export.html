@@ -9,7 +9,7 @@ try{
  const s=await makeSky(dev,{sun,E:10,turb:2,cover:v.sky.cover,seed:v.sky.seed,cirrus:[.5,1.1,0,0],envW:1024,bgSpp:2,erode:.85,clear:[1000,1000]},co,bw,bw*9/16); await put('env.bin',await rd(dev,s.env)); await put('bg.bin',await rd(dev,s.bg)); await log('sky done');
  const W=3840, cam=camera(v.cam,W,2160); const p=new Float32Array([...cam.pos,cam.focal,...cam.R,cam.cx,...cam.U,cam.cy,...cam.F,v.fog||.0005,...sun,Math.cos(.5*Math.PI/180),...E,8,60,1.15,6,1024,512,bw,bw*9/16]); await put('params.bin',p); }
  await put('mats.bin',matsBuffer());
- const S=new World(null); S.add(S.mesh(v.M?complete():building()),v.M||T(0,0,0),[1,1,1],.5); await site(S,{...v.site,M:v.M,cam:v.cam});
+ const S=new World(null); S.add(S.mesh(v.M?complete():building()),v.M||T(0,0,0),[1,1,1],.5); await site(S,{...v.site,M:v.M,cam:v.cam,flip:v.flip});
  let list=[]; for(let i=0;i<S.A.length;i++){const e=S.A[i]; if(e.pk){const f='mesh'+i+'.bin'; await put(f,new Blob([e.pk.nodes,e.pk.geo,e.pk.att])); list.push([nm+'_'+f,e.nn,e.nt]);} else list.push(['a_'+e.file+'.bin',e.nn,e.nt]);} await put('meshes.json',JSON.stringify(list));
  const a=new Float32Array(S.I.length*29); S.I.forEach((s,i)=>{a.set(s.M,i*29);a.set(inv(s.M),i*29+12);a.set(s.tint,i*29+24);a[i*29+27]=s.seed;a[i*29+28]=s.id;}); await put('insts.bin',a); await log(nm+': '+(S.nT/1e6).toFixed(2)+' M tris, '+S.I.length+' instances');
 }catch(e){await log('ERR '+e.message+' '+(e.stack||'').slice(0,600))} done();

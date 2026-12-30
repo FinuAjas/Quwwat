@@ -70,7 +70,8 @@ export async function site(S, o = {}) {
   // weeds in the joints: foot of the wall, kerbs, gate piers
   for (let i = 0; i < 260; i++) { const x = rr(PL, 60), k = R(); if (k < .55 && ((x > G0 - .5 && x < G1 + .5) || (x > H0 - .5 && x < H1 + .5))) continue; await put(R() < .7 ? 'tuft2' : 'tuft1', x, k < .55 ? 8.56 : k < .75 ? 10.33 : 17.27, rr(.18, .48), k < .55 ? .125 : -.005, R() * 6.28, rr(1.0, 1.5)); }
   // two passers-by on the footpath, seen from behind
-  if (o.people) for (const [n, x, z, ry] of o.people) S.add(await A(n), xf(x, .132, z, ry), [1, 1, 1], R()); else if (o.people !== false) { S.add(await A('womanB'), xf(19.6, .132, 9.15, .05), [1, 1, 1], .2); S.add(await A('womanA'), xf(20.25, .132, 9.62, -.04, .985), [1, 1, 1], .4); }
+  const ms = o.flip ? [1, 1, -1] : 1; // a picture that gets mirrored needs its people and cars mirrored first, so saris and steering wheels end up on the right side
+  if (o.people) for (const [n, x, z, ry] of o.people) S.add(await A(n), xf(x, .132, z, ry, ms), [1, 1, 1], R()); else if (o.people !== false) { S.add(await A('womanB'), xf(19.6, .132, 9.15, .05), [1, 1, 1], .2); S.add(await A('womanA'), xf(20.25, .132, 9.62, -.04, .985), [1, 1, 1], .4); }
   // ---- undergrowth on the neighbouring plots
   await cover(['wild2', 'wild1', 'wild3'], 36.4, -14, 66, 8.2, -.03, [.8, 1.9]); await cover(['wild2', 'wild1', 'wild3'], -24, -18, PL - .2, 8.2, -.03, [.8, 1.8]);
   for (let i = 0; i < 46; i++) { const x = rr(37.5, 66), z = rr(-12, 7.4); await put(['green1', 'green2', 'hibiscus', 'croton', 'green2'][Math.floor(R() * 5)], x, z, rr(.7, 1.35)); } for (let i = 0; i < 24; i++) await put(['green1', 'green2', 'green2', 'hibiscus'][Math.floor(R() * 4)], rr(-23, PL - 1), rr(-16, 7), rr(.8, 1.4));
@@ -78,7 +79,7 @@ export async function site(S, o = {}) {
   for (let i = 0; i < 190; i++) { const L_ = R() < .55, x = L_ ? rr(-34, 2) : rr(37, 84), z = L_ ? rr(-58, -24) : rr(-46, -13); const k = R(); await put(k < .4 ? 'green2' : k < .65 ? 'green1' : k < .8 ? 'hibiscus' : k < .9 ? 'banana1' : 'banana2', x, z, k < .8 ? rr(1.1, 2.3) : rr(.9, 1.3), 0, R() * 6.28, rr(.95, 1.3)); }
   await cover(['wild2', 'wild1'], -34, -60, 6, -23, -.03, [1, 2.4], (x, z) => R() < .8); await cover(['wild2', 'wild1'], 36.4, -46, 80, -14, -.03, [1, 2.4], () => R() < .6);
   // ---- cars
-  if (o.cars) for (const [n, x, z, ry, t] of o.cars) S.add(await A(n), xf(x, z > 10 ? .002 : .036, z, ry), t || [1, 1, 1], R()); else if (o.cars !== false) { S.add(await A('suvw'), xf(-1.5, .002, 12.15, Math.PI), [1, 1, 1], .3); S.add(await A('suvg'), xf(26.2, .031, 3.1, .02), [1, 1, 1], .6); S.add(await A('suvw'), xf(-3.6, .031, 3.4, .03), [.40, .42, .46], .7); }
+  if (o.cars) for (const [n, x, z, ry, t] of o.cars) S.add(await A(n), xf(x, z > 10 ? .002 : .036, z, ry, ms), t || [1, 1, 1], R()); else if (o.cars !== false) { S.add(await A('suvw'), xf(-1.5, .002, 12.15, Math.PI), [1, 1, 1], .3); S.add(await A('suvg'), xf(26.2, .031, 3.1, .02), [1, 1, 1], .6); S.add(await A('suvw'), xf(-3.6, .031, 3.4, .03), [.40, .42, .46], .7); }
   // ---- trees: beside, behind, and (out of frame) on the camera's side for shade and reflections
   const tr = [['coco1', -17.5, -7, 1], ['mango2', -20.5, -14, 1.0], ['coco4', -14.8, -20, 1], ['mango1', -15.5, 2.2, .92], ['coco2', -8.5, -30, 1], ['tree4', -3, -34, 1.05], ['coco3', -19, 3.5, 1.05], ['raintree', -25, -26, 1.1], ['coco1', -2, -45, 1.1],
     ['mango2', 41, -3, .92], ['tree3', 38.6, 4.6, 1.0], ['coco2', 40, -12, .95], ['coco4', 46.5, -6, 1], ['tree4', 47, 2.5, .9], ['mango1', 53, -1, 1.0], ['coco3', 51.5, 5.2, 1.0], ['raintree', 60, -10, 1.0], ['coco1', 57, -20, 1.05], ['tree3', 44, 6.2, .8], ['gulmohar', 62, 3.5, 1.0], ['coco2', 66, -4, 1]];

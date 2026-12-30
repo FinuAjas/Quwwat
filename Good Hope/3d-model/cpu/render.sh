@@ -7,6 +7,7 @@ set -e
 export GH_WORK=${GH_WORK:-/tmp/good-hope-3d}; H=$(cd "$(dirname "$0")" && pwd); O=$GH_WORK/out; S=$GH_WORK/scene/$1; mkdir -p "$O" "$S" "$GH_WORK/rend"
 [ -x "$GH_WORK/pt" ] || g++ -std=c++17 -Ofast -march=native -fno-finite-math-only "$H/pt.cpp" -o "$GH_WORK/pt" -lembree4 -lpthread
 [ -f "$O/a_litter.bin" ] || python3 "$H/run_linux.py" bake.html 600
+rm -f "$O/$1_"{params,mats,env,bg,insts}.bin "$O/$1_meshes.json" # so a failed export stops here instead of drawing an old scene
 python3 "$H/run_linux.py" "export.html?v=$1&bw=1920" 2400
 for f in params mats env bg insts; do cp "$O/$1_$f.bin" "$S/$f.bin"; done
 python3 -c "

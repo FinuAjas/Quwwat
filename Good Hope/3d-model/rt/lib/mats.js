@@ -61,6 +61,6 @@ def('lampdark', { base: [.10, .105, .115], rough: .03, spec: .09 });
 def('hill', { base: [.050, .078, .036], rough: 1, spec: .01, pat: 7, bump: 0 });
 def('nameplate', { base: [.020, .024, .026], rough: .25, spec: .05 });
 def('gold', { kind: 3, base: [.80, .60, .30], rough: .28 });
-def('tan', { base: [.325, .225, .108], rough: .8, spec: .016, pat: 1 }); // end walls and gate piers, from the site photos
+def('tan', { base: [.365, .282, .182], rough: .8, spec: .016, pat: 1 }); // end walls and gate piers, from the site photos
 def('paving', { base: [.235, .225, .205], rough: .82, spec: .035, pat: 23 });
 export function matsBuffer() { const b = new ArrayBuffer(L.length * 48), f = new Float32Array(b), u = new Uint32Array(b); L.forEach((m, i) => { const o = i * 12; f.set(m.base, o); f[o + 3] = m.rough; f[o + 4] = m.spec; u[o + 5] = m.kind; u[o + 6] = m.pat; f[o + 7] = m.emis; f.set(m.trans, o + 8); f[o + 11] = m.bump; }); return new Uint8Array(b); }
