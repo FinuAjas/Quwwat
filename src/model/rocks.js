@@ -14,26 +14,34 @@ export function rockiness(x, z, heightAt) {
   return Math.max(smoothstep(0.42, 0.75, slope), smoothstep(0.74, 0.86, stony));
 }
 
-/** One boulder ≈ 1 unit across, faceted, sitting a third into the ground; grey with warm and lichen-green faces. */
+/**
+ * One boulder ≈ 1 unit across, sitting a third into the ground: a lumpy block broken along a few random planes, so it has
+ * flat faces with worn edges instead of even facets. Colours only set the broad tone (dark and damp at the foot,
+ * lighter on top); src/hero/surfaces.js draws the stone itself.
+ */
 function boulder(seed) {
-  let g = new THREE.IcosahedronGeometry(0.5, 1);
+  let g = new THREE.IcosahedronGeometry(0.5, 2);
   g.deleteAttribute('normal'); g.deleteAttribute('uv');
   g = mergeVertices(g);
-  const p = g.attributes.position;
+  const p = g.attributes.position, rnd = mulberry32(seed), v = new THREE.Vector3();
+  const cuts = Array.from({ length: 11 }, () => {
+    const y = rnd() * 1.5 - 0.5, a = rnd() * Math.PI * 2, r = Math.sqrt(Math.max(0, 1 - y * y));
+    return { n: new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r).normalize(), d: 0.27 + rnd() * 0.15 };
+  });
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const k = 1 + fbm(x * 3 + seed, z * 3 + y * 2.5 - seed, 3) * 0.55;
-    p.setXYZ(i, x * k, y * k * 0.62 + 0.12, z * k * 0.85);
+    v.fromBufferAttribute(p, i);
+    v.multiplyScalar(1.05 + fbm(v.x * 3 + seed, v.z * 3 + v.y * 2.5 - seed, 2) * 0.4);
+    for (const c of cuts) { const over = v.dot(c.n) - c.d; if (over > 0) v.addScaledVector(c.n, -over * 0.94); } // 0.94: faces keep a slight belly
+    const L = v.length(); if (L > 0.45) v.multiplyScalar((0.45 + (L - 0.45) * 0.3) / L); // wear down the corners the cuts leave
+    v.multiplyScalar(1.25 + fbm(v.x * 9 + seed, v.z * 9 + v.y * 8, 2) * 0.07);
+    p.setXYZ(i, v.x * 1.05, v.y * 0.72 + 0.1, v.z * 0.86);
   }
-  g = g.toNonIndexed();
-  g.computeVertexNormals(); // faceted
-  const q = g.attributes.position, col = new Float32Array(q.count * 3), rnd = mulberry32(seed), c = new THREE.Color();
-  for (let i = 0; i < q.count; i += 3) {
-    const r = rnd(), top = smoothstep(-0.1, 0.4, q.getY(i));
-    c.setRGB(0.2, 0.19, 0.17).multiplyScalar(0.7 + 0.55 * top + (rnd() - 0.5) * 0.25);
-    if (r < 0.2) c.lerp(new THREE.Color(0.22, 0.15, 0.1), 0.5);            // iron-stained (laterite) face
-    else if (r < 0.38 && top > 0.5) c.lerp(new THREE.Color(0.14, 0.2, 0.09), 0.45); // lichen / moss on top
-    for (let k = 0; k < 3; k++) col.set([c.r, c.g, c.b], (i + k) * 3);
+  g.computeVertexNormals();
+  const col = new Float32Array(p.count * 3), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const top = smoothstep(-0.1, 0.4, p.getY(i));
+    c.setRGB(0.215, 0.2, 0.178).multiplyScalar(0.6 + 0.6 * top + (rnd() - 0.5) * 0.1);
+    col.set([c.r, c.g, c.b], i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return g;
@@ -81,6 +89,11 @@ export function buildRocks(heightAt, world, legacy) {
   const kinds = [boulder(3), boulder(17), boulder(41)];
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), tint = new THREE.Color();
   let total = 0;
+  // Bedded into the ground: on a slope a rock goes by the lowest ground under it, so its downhill side never hangs in the air.
+  const seat = ({ x, z, s }) => {
+    const r = s * 0.36, y = heightAt(x, z), low = Math.min(...[0, 1, 2, 3, 4, 5].map((k) => heightAt(x + Math.cos(k * 1.047) * r, z + Math.sin(k * 1.047) * r)));
+    return Math.max(low, y - 0.4 * s) - 0.12 * s;
+  };
   kinds.forEach((geo, k) => {
     const list = lists[k]; if (!list.length) return;
     const im = new THREE.InstancedMesh(geo, M.rock, list.length);
@@ -88,7 +101,7 @@ export function buildRocks(heightAt, world, legacy) {
     im.userData = { castShadow: true, receiveShadow: true };
     list.forEach((t, i) => {
       q.setFromEuler(e.set(t.tilt, t.rot, t.tilt * 0.6, 'YXZ'));
-      im.setMatrixAt(i, m4.compose(v.set(t.x, heightAt(t.x, t.z) - 0.12 * t.s, t.z), q, sc.set(t.s, t.s * t.sy, t.s)));
+      im.setMatrixAt(i, m4.compose(v.set(t.x, seat(t), t.z), q, sc.set(t.s, t.s * t.sy, t.s)));
       im.setColorAt(i, tint.setRGB(...t.rgb));
     });
     im.instanceColor.needsUpdate = true;

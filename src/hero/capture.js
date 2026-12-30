@@ -68,7 +68,7 @@ const POSTERS = [
  * post-processing chain and posts it to serve.py, which writes it into public/assets/images/.
  * Run it before the animation loop starts. Returns [{ file, kb, ok }].
  */
-export async function savePosters(renderer, camera, post, quality = 0.8) {
+export async function savePosters(renderer, camera, post, quality = 0.6) {
   const canvas = renderer.domElement;
   const saved = { size: renderer.getSize(new THREE.Vector2()), ratio: renderer.getPixelRatio(), pos: camera.position.clone(), quat: camera.quaternion.clone() };
   const setFrame = (w, h) => { renderer.setSize(w, h, false); post.setSize(w, h); frameCamera(camera, w, h); };
