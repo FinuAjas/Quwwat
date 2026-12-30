@@ -1,0 +1,7 @@
+<!doctype html><script>addEventListener('error',e=>fetch('/log',{method:'POST',body:'PAGE ERROR '+e.message+' '+(e.filename||'').split('/').pop()+':'+e.lineno+':'+e.colno}).then(()=>fetch('/done',{method:'POST',body:'error'})),true)</script><script type=module>
+import { log, done } from './lib/rt.js';
+import { ASSETS } from './lib/assets.js';
+const q=new URLSearchParams(location.search), names=q.get('only')?q.get('only').split(',').flatMap(n=>Object.keys(ASSETS).filter(k=>k===n||(n.endsWith('*')&&k.startsWith(n.slice(0,-1))))):Object.keys(ASSETS);
+try{ for(const n of names){ const t=performance.now(), m=ASSETS[n](), pk=m.pack(4); const r=pk.root; await fetch('/save?name=a_'+n+'.bin',{method:'POST',body:new Blob([pk.nodes,pk.geo,pk.att])}); await fetch('/save?name=a_'+n+'.json',{method:'POST',body:JSON.stringify({nt:pk.nt,nn:pk.nodes.length/16,root:r})}); await log(`${n}: ${pk.nt} tris, size ${(r[3]-r[0]).toFixed(1)} x ${(r[4]-r[1]).toFixed(1)} x ${(r[5]-r[2]).toFixed(1)}, ${performance.now()-t|0} ms`); }
+}catch(e){await log('ERR '+e.message+' '+(e.stack||'').slice(0,600))} done();
+</script>

@@ -1,0 +1,23 @@
+<!doctype html><script>addEventListener('error',e=>fetch('/log',{method:'POST',body:'PAGE ERROR '+e.message+' '+(e.filename||'').split('/').pop()+':'+e.lineno+':'+e.colno}).then(()=>fetch('/done',{method:'POST',body:'error'})),true)</script><script type=module>
+import { log, done, initGPU, camera, makeSky, develop, save, saveBin, sunIrr, Tracer, denoise } from './lib/rt.js';
+import { T } from './lib/mesh.js';
+import { World } from './lib/world.js';
+import { site, RZ0, RZ1 } from './lib/site.js';
+import { matsBuffer } from './lib/mats.js';
+import { building } from './lib/building.js';
+const q=new URLSearchParams(location.search), n=(k,d)=>q.has(k)?+q.get(k):d, L=(k,d)=>(q.get(k)||d).split(',').map(Number);
+try{
+ const dev=await initGPU(), FW=n('w',1280), FH=Math.round(FW*9/16); let t=performance.now(); const tick=m=>{const d=performance.now()-t|0; t=performance.now(); return log(m+' '+d+' ms');};
+ const co={pos:L('pos','-24.5,6.6,55.5'),yaw:n('yaw',33.4),hfov:n('hfov',50.5),horizon:n('hz',.655)};
+ const el=n('el',25)*Math.PI/180, az=n('az',31)*Math.PI/180; const sun={dir:[Math.cos(el)*Math.sin(az),Math.sin(el),Math.cos(el)*Math.cos(az)],ang:.5*Math.PI/180};
+ const sk={sun:sun.dir,E:10,turb:n('turb',2.0),cover:n('cover',.36),seed:L('seed','.33,.64,.21,.86'),cirrus:[n('cir',.5),n('cira',1.1),0,0],envW:1024,bgSpp:n('sspp',2),erode:.85,clear:L('clear','1000,1000')}; sun.E=sunIrr(el,sk.turb,sk.E);
+ const S=new World(dev); S.add(S.mesh(building()),T(0,0,0),[1,1,1],.5); if(q.get('site')!=='0') await site(S); const sc=await S.finalize(); await tick(`scene: ${(sc.nT/1e6).toFixed(2)} M tris stored, ${sc.nI} instances, `);
+ const crops=q.has('crops')?q.get('crops').split(';').map(s=>s.split(',').map(Number)):[null], nm=q.get('n')||'m';
+ for(let i=0;i<crops.length;i++){ const cr=crops[i]||[0,0,FW,FH], W=cr[2], H=cr[3], cam=camera(co,FW,FH); cam.cx-=cr[0]; cam.cy-=cr[1];
+  const sky=await makeSky(dev,sk,cam,W,H), tr=new Tracer(dev,W,H); await tr.init(sc,matsBuffer(),sky,{RZ0,RZ1},true);
+  const sec=await tr.render(cam,sun,n('spp',24),{bounces:n('b',6),lamp:n('lamp',1.15),fog:n('fog',.0005),clamp:n('clamp',8),clampPx:60}); log(`${nm}${i}: render ${sec.toFixed(1)} s, ${(W*H*n('spp',24)/sec/1e6).toFixed(1)} Mpaths/s`);
+  const g={exp:n('exp',1.75),bloom:crops[i]?0:.04,vig:crops[i]?0:.1,grain:n('grain',.005),sharp:n('sharp',.35),wb:L('wb','.97,1,1.08'),sat:n('sat',1.25),contrast:n('con',1.42),shadow:n('sh',1.35),shadowTo:n('sht',.035)}; const D=q.get('dn')==='0'?tr.acc:await denoise(dev,tr);
+  if(q.has('bin')) { await saveBin(dev,D,W*H*16,nm+'.bin'); await saveBin(dev,tr.acc,W*H*16,nm+'_raw.bin'); }
+  await save(await develop(dev,D,W,H,g),nm+(crops[i]?i:'')+(q.has('png')?'.png':'.jpg'),q.has('png')?'image/png':'image/jpeg'); if(q.has('raw')) await save(await develop(dev,tr.acc,W,H,g),nm+i+'_raw.jpg','image/jpeg'); if(D!==tr.acc) D.destroy(); tr.acc.destroy(); tr.aov.destroy(); sky.env.destroy(); sky.bg.destroy(); }
+}catch(e){await log('ERR '+e.message+' '+(e.stack||'').slice(0,600))} done();
+</script>

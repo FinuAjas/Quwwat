@@ -1,0 +1,10 @@
+<!doctype html><script>addEventListener('error',e=>fetch('/log',{method:'POST',body:'PAGE ERROR '+e.message+' '+(e.filename||'').split('/').pop()+':'+e.lineno+':'+e.colno}).then(()=>fetch('/done',{method:'POST',body:'error'})),true)</script><script type=module>
+// develops saved light data (out/<src>.bin) with different finishing settings. v = list of settings -> contact sheet; z = x,y,w,h area at true scale
+import { log, done, initGPU, develop, buf, save } from './lib/rt.js';
+const q=new URLSearchParams(location.search), W=+(q.get('w')||3840), H=Math.round(W*9/16), V=JSON.parse(q.get('v')||'[{}]'), nm=q.get('n')||'g';
+try{ const dev=await initGPU(), r=await fetch('/out/'+q.get('src')+'.bin'), a=buf(dev,new Uint8Array(await r.arrayBuffer())); const base={exp:1.45,bloom:.04,vig:.1,grain:0,wb:[.95,1,1.10],sat:1.28,contrast:1.30,shadow:.9,shadowTo:.035};
+ const Z=q.has('z')?q.get('z').split(',').map(Number):null, C=V.length>1?2:1, cw=Z?Z[2]:960, ch=Z?Z[3]:540, S=new OffscreenCanvas(C*cw,Math.ceil(V.length/C)*ch), g=S.getContext('2d'); g.imageSmoothingQuality='high'; let full;
+ for(let i=0;i<V.length;i++){ const im=full=await develop(dev,a,W,H,{...base,...V[i]}), c=new OffscreenCanvas(W,H); c.getContext('2d').putImageData(im,0,0); const x=(i%C)*cw,y=(i/C|0)*ch; if(Z) g.drawImage(c,Z[0],Z[1],Z[2],Z[3],x,y,cw,ch); else { const m=new OffscreenCanvas(W/2,H/2),mg=m.getContext('2d'); mg.imageSmoothingQuality='high'; mg.drawImage(c,0,0,W/2,H/2); g.drawImage(m,x,y,cw,ch); } }
+ if(q.has('png')) await save(full,nm+'.png'); else await save(g.getImageData(0,0,S.width,S.height),nm+'.jpg','image/jpeg',.95);
+}catch(e){await log('ERR '+e.message+' '+(e.stack||'').slice(0,500))} done();
+</script>

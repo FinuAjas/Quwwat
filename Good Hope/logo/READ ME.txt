@@ -1,0 +1,33 @@
+GOOD HOPE LUXURY FLATS - LOGO PACK
+
+FOLDERS
+AI     Adobe Illustrator (PDF-compatible), vector, separate named parts
+PDF    Vector, for print and sharing
+EPS    Vector, for printers and sign makers
+SVG    Vector, for websites. "editable-words" files keep the words as live text (install the fonts first)
+PSD    Photoshop, 300 dpi, every part on its own layer. Hide or show the "Background" layer as needed
+PNG    Transparent background. Logo 4000 px wide, icon 3000 px wide
+Fonts  Install these to edit or add matching words
+
+VERSIONS (each as full logo and as icon only)
+original-for-dark-backgrounds   White and sand, as on the building picture
+for-light-backgrounds           Dark green and brown
+black                           One colour
+white                           One colour
+
+COLOURS (RGB)
+Sand        #E8C9A5   232, 201, 165
+White       #FFFFFF   255, 255, 255
+Dark green  #17221A    23,  34,  26
+Brown       #8A6B44   138, 107,  68
+
+FONTS
+Good Hope                 DM Serif Display Regular
+LUXURY FLATS              DM Sans SemiBold
+Own your own dream        DM Sans Regular
+Both families are free for commercial use under the SIL Open Font License (licences in Fonts).
+
+NOTES
+The white and original PDFs include a dark background so the logo can be seen. For no background use AI, EPS, SVG or PNG.
+Words are converted to shapes in the AI, PDF, EPS and normal SVG files, and are pixels in the PSD.
+All files are RGB. Ask your printer to match or convert the colours for CMYK or Pantone printing.
