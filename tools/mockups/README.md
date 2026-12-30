@@ -82,7 +82,15 @@ python tools/mockups/good-hope/finish.py living
 ```
 
 `export_model.cjs` needs Playwright with Chromium. Cameras and light are in `shots_gh.py`, the rooms in `interior.py`,
-and people and cars in `scenes.py`. When all pictures are there, the page mockups are made with:
+and people and cars in `scenes.py`. The page mockups also need these pictures:
+
+| Shot names | Size and samples | Used for |
+|---|---|---|
+| `gate`, `right`, `back`, `left`, `above` | `640 360 40` | buttons with the outside views |
+| `phone-outside`, `phone-walk`, `phone-living` | `585 1266 56` | phones |
+| `top` | `1920 1080 40` | plan of who moves where |
+
+When all pictures are there, the page mockups are made with:
 
 ```
 python tools/mockups/good-hope/publish.py

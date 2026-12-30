@@ -64,6 +64,40 @@ def read(name, info):
     return dict(P=p, N=N, uv=half, rnd=(a[:, 6] >> 24) / 255., mat=a[:, 7], turned=int(wrong.sum()))
 
 
+def slits(P, wide=.0045):
+    """the open joints between shutters and frames: for each one the two corners of a strip that closes it halfway"""
+    g = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
+    n = g / np.maximum(np.linalg.norm(g, axis=1), 1e-12)[:, None]
+    lo, hi = P.min(1), P.max(1)
+    out = set()
+    for ax in range(3):
+        k = np.abs(n[:, ax]) > .99
+        box = np.unique(np.round(np.concatenate([lo, hi, np.sign(n[:, ax:ax + 1])], 1)[k], 4), axis=0)  # one line for both halves of a face
+        box = box[np.sort(box[:, 3:6] - box[:, :3], axis=1)[:, 2] > .2]
+        a, b = box[box[:, 6] > 0], box[box[:, 6] < 0]
+        b = b[np.argsort(b[:, ax])]
+        first, last = np.searchsorted(b[:, ax], a[:, ax] + 2e-4), np.searchsorted(b[:, ax], a[:, ax] + wide)
+        for q, i, j in zip(a, first, last):
+            for r in b[i:j]:
+                l_, h_ = np.maximum(q[:3], r[:3]), np.minimum(q[3:6], r[3:6])
+                l_[ax], h_[ax] = q[ax], r[ax]
+                size = h_ - l_
+                size[ax] = 1
+                thin = int(np.argmin(size))
+                if size[thin] < -.005 or size[3 - ax - thin] < .2:
+                    continue
+                if size[thin] < .008:  # sliding doors in two tracks: the strip lies between them
+                    l_[thin], h_[thin], side = h_[thin] - .001, l_[thin] + .001, .012
+                else:
+                    mid = (l_[thin] + h_[thin]) / 2
+                    l_[thin], h_[thin], side = mid - .003, mid + .003, .002
+                l_[3 - ax - thin] -= .006  # past the rounded ends
+                h_[3 - ax - thin] += .006
+                l_[ax], h_[ax] = l_[ax] - side, h_[ax] + side
+                out.add(tuple(np.round([*l_, *h_], 4).tolist()))
+    return sorted(out)
+
+
 def clip(P, extra, z):
     """cut triangles at a height and keep what is below; extra arrays are per corner"""
     keep = P[..., 2].max(1) <= z
@@ -153,6 +187,10 @@ class GoodHope(World):
                 k.box(12.17, 1.22, F(n) - .15, 16.24, 1.62, F(n), 'path')
                 for h_ in (.35, .65, .98):
                     k.tube([(12.17, 1.30, F(n) + h_), (16.24, 1.30, F(n) + h_)], .02 if h_ > .9 else .009, 'steel')
+        # real shutters overlap where they meet: no daylight through the joints
+        for x0, y0, z0, x1, y1, z1 in slits(d['P'][d['mat'] == s.names.index('frame')]):
+            if cut is None or z0 < cut - .05:
+                k.box(x0, y0, z0, x1, y1, min(z1, cut or z1), 'frame', 0)
         # the wall at the back of the two recesses where the pipes run
         for x0, x1 in ((3.1, 3.38), (25.44, 25.9)):
             k.wall('y', 7.2, 8.7, x0, x1, 0, min(15.6, cut or 15.6), 'white')

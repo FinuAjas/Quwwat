@@ -93,6 +93,8 @@ def room(sh):
     w.lamps(f, n, sh['box'], *sh.get('lamps', (9., 5.)))
     for axis, a0, a1, z0, z1, p, inward in sh.get('openings', ()):
         w.portal(axis, a0, a1, F(n) + z0, F(n) + z1, p, inward)
+    if sh.get('life'):
+        w.life(TRAFFIC + YARD, [p for p in PEOPLE if p[3] < 1], flock(w, 6, 45, *sh['life']))
     return w
 
 

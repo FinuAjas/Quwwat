@@ -7,7 +7,7 @@ import OpenEXR; f=OpenEXR.File(d+'/raw.exr',separate_channels=True); ch={}
 for p in f.parts: ch.update({k:v.pixels for k,v in p.channels.items()})
 if __import__('os').path.exists(d+'/patches.json'):   # small areas that were rendered again
     for i,(x0,y0,x1,y1) in enumerate(json.load(open(d+'/patches.json'))):
-        q={k:v.pixels for p in OpenEXR.File(d+f'/patch{i}.exr',separate_channels=True).parts for k,v in p.channels.items()}; m=np.zeros(r['rgb'].shape[:2]); m[y0+4:y1-4,x0+4:x1-4]=1; m=gaussian_filter(m,1.5); b=m>.5
+        q={k:v.pixels for p in OpenEXR.File(d+f'/patch{i}.exr',separate_channels=True).parts for k,v in p.channels.items()}; m=np.zeros(r['rgb'].shape[:2]); h_,w_=m.shape; m[y0+4*(y0>0):y1-4*(y1<h_),x0+4*(x0>0):x1-4*(x1<w_)]=1; m=gaussian_filter(m,1.5); m[:y0]=m[y1:]=0; m[:,:x0]=m[:,x1:]=0; b=m>.5   # soft edge, but only where there is something new
         for k in ch: ch[k]=np.where(b,q[k],ch[k]) if ('Depth' in k or 'Mist' in k) else ch[k]*(1-m)+q[k]*m
     r=dict(r,rgb=np.stack([next(np.asarray(v,'f4') for k,v in ch.items() if k.endswith('Combined.'+c)) for c in 'RGB'],-1))
 a=np.asarray(next(v for k,v in ch.items() if k.endswith('Combined.A')),'f4')[...,None]; rgb=r['rgb']; z=np.load(d+'/sky.npz'); pl=z['plate']; H,W=rgb.shape[:2]

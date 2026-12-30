@@ -504,9 +504,11 @@ class Floor:
             k.box(kw + T + .02, 2.87, .10, cu - .5, 3.41, .82, 'white')
             k.box(kw + T + .02, 2.87, 0, cu - .5, 3.37, .10, 'black')
             s.shutters(kw + T + .02, cu - .56, .11, .81, 3.41, lower, 5, 'brass', 'x', 1, 1)
-            k.box(kw + T + .01, 2.87, .82, cu - .55, 3.47, .86, 'granite', .004)
+            k.box(kw + T - .002, 2.87, .82, cu - .55, 3.47, .86, 'granite', .004)
             s.skin('x', kw + T, cu, 2.87, 1, 'subway', .86, 1.46, [(d['window'][0], d['window'][1], 1.10, 1.6)])
             k.box(cu - .558, 3.40, .11, cu - .50, run[0] + .618, .81, lower, .002)  # corner post
+            k.box(kw + T - .002, 2.87, .10, kw + T + .019, 3.425, .82, lower, .001)  # filler at the wall
+            k.box(kw + T - .002, 2.87, 0, kw + T + .021, 3.37, .10, 'black')
             # a board against the wall, a bowl of fruit and a vase
             s.at(rot_z(0, (kw + T + .36, 2.972, .862)) @ rot_x(9))
             k.box(-.15, -.022, 0, .15, 0, .40, 'oakwood', .006)
