@@ -1,7 +1,9 @@
 """Step 12: the furnished floor with its light -> public/goodhope3d/rooms.bin, rooms.json, rooms-light.webp, rooms-open.webp.
 
 Light is stored as brightness of a white wall. In the pictures every flat area has a brightness of its own that counts as
-white, so dark rooms keep fine steps; lists hold a common exponent as the fourth byte."""
+white, so dark rooms keep fine steps. A light picture consists of three grey ones, one above the other: brightness (square
+root), share of red and share of blue; as one colour picture it would show wrong colours in dark places. Lists hold a common
+exponent as the fourth byte."""
 import json
 import os
 import subprocess
@@ -14,6 +16,7 @@ from webfile import WebFile, oct8, to_three
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WIDTH = 2048
+SHARE = 1.6  # the shares of red and blue are stored times this
 THIN = ('linen', 'sheer', 'greencloth', 'ochrecloth')
 GLASS = ('glass', 'frost', 'mirror')
 X0, X1, MID = 12.17, 16.24, 7.95
@@ -24,6 +27,18 @@ def zone(P):
     x, y = P[..., 0], P[..., 1]
     door = ((np.abs(y - MID) < 1.12) & (P[..., 2] < 2.3)) * .135
     return np.where((x > X0 - door) & (x < X1 + door), 4, (x >= X1) * 1 + (y > MID) * 2)
+
+
+def reach(P, n):
+    """the sides of openings in the outer walls go on to the outer face; the mockup leaves a gap of 12 mm there"""
+    P = P.copy()
+    c = P.mean(1)
+    right, back = c[:, 0] > (X0 + X1) / 2, c[:, 1] > MID
+    v = np.where(back[:, None], 2 * MID - P[..., 1], P[..., 1])
+    for inner, outer, far in ((2.662, 2.65, 2.87), (1.612, 1.6, 1.82)):
+        q = (np.abs(n[:, 1]) < .1) & (np.abs(v - inner) < 1.5e-3).any(1) & (v > inner - .002).all(1) & (v < far + .002).all(1) & (np.abs(c[:, 0] - 14.5) > 2.6)
+        P[..., 1] = np.where(q[:, None] & (np.abs(v - inner) < 1.5e-3), np.where(back[:, None], 2 * MID - outer, outer), P[..., 1])
+    return P
 
 
 def rgbe(E):
@@ -40,6 +55,21 @@ def spread(E, bad, P):
         w = 1 / (d + .01) ** 2
         E[bad] = (E[~bad][i] * w[..., None]).sum(1) / w.sum(1)[:, None]
     return E
+
+
+def outcasts(E, P, N, bad, group):
+    """corners that touch something get no light and would show as dark stars and dots"""
+    from scipy.spatial import cKDTree
+    good = np.flatnonzero(~bad)
+    if len(good) < 40:
+        return bad
+    p, l = np.c_[P[good], N[good] * .15, group[good] * 90.], E[good].sum(1)
+    i = cKDTree(p).query(p, k=9)[1][:, 1:]
+    same = group[good][i] == group[good][:, None]
+    near = np.nanmedian(np.where(same, l[i], np.nan), 1)
+    out = bad.copy()
+    out[good[l < near * .12]] = True
+    return out
 
 
 def soften(E, P, N, bad, group=None, reach=.09, times=2):
@@ -70,27 +100,36 @@ def picture(d, L, light, asked, name, half, quality):
     E, ok = np.zeros((n, 3)), L['used'].copy()
     E[L['used']] = light[a:b]
     ok[L['used']] &= ~d['hid'][a:b] & asked[a:b]
+    for y in (6.63, 9.31):  # the lobby's light strips: the thin bright line beside them is finer than these pictures
+        p = L['pos']
+        ok &= ~((p[:, 2] > 2.75) & (np.abs(p[:, 1] - y) < .11) & (p[:, 0] > 12.60) & (p[:, 0] < 15.82) & (L['nor'][:, 2] < -.9))
     E = denoise.clean(L, E, ok)
     k = len(L['size'])
     own = L['own']
     top = np.full(k, 1e-3)
     np.maximum.at(top, own[ok], E[ok].max(1))
     p99 = np.array([np.percentile(v, 99.7) if len(v) else 1e-3 for v in np.split(E.max(1)[np.argsort(own, kind='stable')], np.cumsum(np.bincount(own, minlength=k))[:-1])])
-    white = np.minimum(top, p99 * 1.25).clip(2e-3)
-    im = charts.picture(L, np.sqrt(np.clip(E / white[own][:, None], 0, 1)), WIDTH)
-    out = Image.fromarray((np.clip(im + (np.random.default_rng(2).random(im.shape[:2])[..., None] - .5) / 255, 0, 1) * 255 + .5).astype('u1'))
+    half_ = np.array([np.median(v) if len(v) else 1 for v in np.split(E[ok].max(1)[np.argsort(own[ok], kind='stable')], np.cumsum(np.bincount(own[ok], minlength=k))[:-1])])
+    white = np.minimum(np.minimum(top, p99 * 1.25), half_ * 8).clip(2e-3)
+    s = np.sqrt(np.clip(E / white[own][:, None], 0, 1))
+    share = s / np.maximum(s.sum(1, keepdims=True), 1e-5) * SHARE
+    planes = [charts.picture(L, np.repeat(v[:, None], 3, 1), WIDTH)[..., 0] for v in (s.mean(1), share[:, 0], share[:, 2])]
+    for p in planes[1:]:
+        p[p == 0] = SHARE / 3
+    im = np.concatenate(planes)
+    out = Image.fromarray((np.clip(im + (np.random.default_rng(2).random(im.shape) - .5) / 255, 0, 1) * 255 + .5).astype('u1'))
     if half:
         out = out.resize((WIDTH // 2, im.shape[0] // 2), Image.BOX)
     out.save(os.path.join(PUBLIC, name + '.webp'), quality=quality, method=6)
     out.resize((out.width // 2, out.height // 2), Image.BOX).save(os.path.join(PUBLIC, name + '-small.webp'), quality=quality - 4, method=6)
     log(name, out.size, os.path.getsize(os.path.join(PUBLIC, name + '.webp')) // 1024, 'KB')
-    return white, im.shape[0]
+    return white, L['height']
 
 
 def main():
     d, info, r = load('rooms_points'), undump('rooms'), load('rooms')
     L = {k[2:]: v for k, v in d.items() if k.startswith('L_')}
-    L['height'] = int(L['height'])
+    L['height'] = -(-int(L['height']) // 8) * 8  # halves and quarters of it are whole numbers
     S = undump('rooms_sets')
     A = load('rooms_closed')
     try:
@@ -98,13 +137,14 @@ def main():
     except FileNotFoundError:
         B = dict(light=A['light'], asked=A['asked'])
         log('no light yet for the opened floor')
-    whiteA, H = picture(d, L, A['light'], A['asked'], 'rooms-light', False, 84)
-    whiteB, _ = picture(d, L, B['light'], B['asked'], 'rooms-open', True, 82)
+    whiteA, H = picture(d, L, A['light'], A['asked'], 'rooms-light', False, 88)
+    whiteB, _ = picture(d, L, B['light'], B['asked'], 'rooms-open', True, 86)
     part = lambda s, k: s[S[k][0]:S[k][1]]
     mats, P, N = info['mats'], r['P'].astype('f8'), r['N'].astype('f8')
     mat = np.array(mats)[r['mat']]
     out = WebFile('rooms')
     n, _ = face_normals(P)
+    P = reach(P, n)
     z = zone(P.mean(1) + n * .08)
 
     # light of corners and cloth
@@ -115,6 +155,10 @@ def main():
         c, bad = part(s['light'], 'corner').astype('f8').copy(), part(d['hid'], 'corner') | ~part(s['asked'], 'corner')
         bk, badk = part(s['light'], 'back').astype('f8').copy(), part(d['hid'], 'back') | ~part(s['asked'], 'back')
         back = np.zeros_like(c)
+        hang = np.array([1., 1., .4])  # cloth: folds hang down, so the light is averaged further along them
+        t = d['is_thin']
+        c[t], bk = soften(c[t], pts[t] * hang, part(d['N'], 'corner')[t], bad[t], reach=.13, times=3), soften(bk, part(d['P'], 'back') * hang, part(d['N'], 'back'), badk, reach=.13, times=3)
+        bad = outcasts(c, pts, part(d['N'], 'corner'), bad, np.zeros(len(c)))
         c, bk = soften(c, pts, part(d['N'], 'corner'), bad), soften(bk, part(d['P'], 'back'), part(d['N'], 'back'), badk)
         back[d['is_thin']] = spread(bk, badk, part(d['P'], 'back'))
         e[key], e[key + 'back'] = spread(c, bad, pts)[inv], back[inv]
@@ -122,13 +166,27 @@ def main():
     own = np.full(len(P), -1)
     own[d['flat']] = np.arange(int(d['flat'].sum()))
     isl = np.full(len(P), -1)
-    chart = np.unique(charts.islands(P)[d['flat']], return_inverse=True)[1].ravel()
+    chart = np.unique(charts.islands(r['P'].astype('f8'))[d['flat']], return_inverse=True)[1].ravel()  # as when the light was laid out
     isl[d['flat']] = chart
     corner = np.zeros((len(P), 3, 2))
     corner[d['flat']] = L['corner'] / [WIDTH, H]
     light = {k: np.zeros((len(P), 3, 3)) for k in e}
     for k in e:
         light[k][rest] = e[k].reshape(-1, 3, 3)
+    # strips beside the outer walls that were taken for hidden: lit like what is next to them, the outer walls included
+    lost = np.flatnonzero(~d['flat'] & ~d['rest'] & ~np.isin(mat, GLASS + ('cove', 'down', 'bulb', 'sign')))
+    f = d['L_used'].astype(bool)
+    F, G = load('light_building'), load('baked_building.flat')
+    out_ = (F['L_pos'][F['L_used']][:, 2] > 6.6) & (F['L_pos'][F['L_used']][:, 2] < 9.8) & ~G['hid'] & (G['light'].sum(1) > .06)
+    q = np.flatnonzero(~d['hid'][S['flat'][0]:S['flat'][1]] & A['asked'][S['flat'][0]:S['flat'][1]] & (part(A['light'], 'flat').sum(1) > .012))
+    at = np.concatenate([part(d['P'], 'flat')[q], F['L_pos'][F['L_used']][out_] - [0, 0, 6.7]])
+    no = np.concatenate([part(d['N'], 'flat')[q], F['L_nor'][F['L_used']][out_]])
+    from scipy.spatial import cKDTree
+    dist, i = cKDTree(np.c_[at, no]).query(np.c_[P[lost].reshape(-1, 3), np.repeat(n[lost], 3, 0)], k=24)
+    for k, s in (('A', A), ('B', B)):
+        l = np.concatenate([part(s['light'], 'flat')[q], G['light'][out_]])
+        light[k][lost] = (l[i].mean(1) * np.exp(-dist.mean(1) / .5)[:, None]).reshape(-1, 3, 3)
+    log('faces without light of their own', len(lost))
     # faces that reach beyond the light picture end at its border
     flat = d['flat'].copy()
     w = np.flatnonzero(flat)
@@ -142,6 +200,21 @@ def main():
     light = {k: np.concatenate([v, np.zeros((len(of), 3, 3))]) for k, v in light.items()}
     log(len(out_), 'faces cut at the border of the light picture')
     STEP = .0005
+    # the window frames as seen from the rooms
+    try:
+        fr = load('rooms_frames')
+    except FileNotFoundError:
+        fr = None
+        log('no window frames yet')
+    if fr is not None:
+        mats = mats + ['frame']
+        fz = zone(fr['P'].mean(1) + 0.)
+        fl = soften(fr['light'].reshape(-1, 3).astype('f8'), fr['P'].reshape(-1, 3), fr['N'].reshape(-1, 3), fr['light'].reshape(-1, 3).sum(1) < 1e-4, reach=.12)
+        for q in range(4):
+            s = fz == q
+            p3, n3 = to_three(fr['P'][s].reshape(-1, 3).astype('f8')), to_three(fr['N'][s].reshape(-1, 3))
+            mid, l = np.round((p3.min(0) + p3.max(0)) / 2, 2), rgbe(fl.reshape(-1, 3, 3)[s].reshape(-1, 3))
+            out.mesh(f'frame.{q}', dict(position=(np.round((p3 - mid) / STEP), 'i2'), info=(np.c_[oct8(n3), np.full(len(p3), len(mats) - 1), np.zeros(len(p3))], 'i1'), uv=(np.zeros((len(p3), 2)), 'i2'), light=(l, 'u1'), open=(l, 'u1')), scale=STEP, middle=mid.tolist(), kind='corner', zone=q, frame=True)
     glass, thin = np.isin(mat, GLASS), np.isin(mat, THIN)
     for q in range(5):
         for kind, sel in (('flat', flat), ('cloth', thin & ~flat), ('glass', glass), ('corner', ~flat & ~thin & ~glass)):
@@ -207,6 +280,9 @@ def main():
         w1, w2 = (~bad[leafy]).astype(float)[:, None], (~b2).astype(float)[:, None]
         l[leafy] = (l[leafy] * w1 + u * w2) / np.maximum(w1 + w2, 1e-6)
         bad[leafy] = (w1 + w2)[:, 0] == 0
+    before = badA.sum()
+    badA, badB = (outcasts(l, pP, part(d['N'], 'piece'), b, who) for l, b in ((lA, badA), (lB, badB)))
+    log('corners of furniture without light', int(badA.sum() - before))
     lA, lB = (soften(l, pP, part(d['N'], 'piece'), b, who) for l, b in ((lA, badA), (lB, badB)))
     start = np.r_[0, np.cumsum(np.bincount(who))]
     T = np.array([[1, 0, 0, 0], [0, 0, 1, 0], [0, -1, 0, 0], [0, 0, 0, 1.]])  # Blender -> three.js axes
@@ -221,7 +297,7 @@ def main():
         at += b - a
     out.raw('lightA', dict(l=(np.concatenate(fA), 'u1')))
     out.raw('lightB', dict(l=(np.concatenate(fB), 'u1')))
-    out.meta = dict(materials=mats, picture=[WIDTH, int(H)], white=8, kinds=kinds, items=items, pictures=pics['files'])
+    out.meta = dict(materials=mats, picture=[WIDTH, int(H)], white=8, share=SHARE, kinds=kinds, items=items, pictures=pics['files'])
     out.write()
     size = os.path.getsize(os.path.join(PUBLIC, 'rooms.bin'))
     log('rooms.bin', size // 1024, 'KB', {k: sum(m['indices'] for m in out.meshes if m['name'].startswith(k)) // 3 for k in ('flat', 'corner', 'cloth', 'glass', 'piece')})

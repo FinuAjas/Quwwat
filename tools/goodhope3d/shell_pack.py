@@ -36,7 +36,7 @@ def load_part(part):
     E, ok = np.zeros((len(L['used']), 3), 'f4'), L['used'].copy()
     E[L['used']] = b['light']
     ok[L['used']] &= ~b['hid']
-    light = denoise.clean(L, E, ok)
+    light = denoise.clean(L, E, ok, dark=(.06, .03))
     # corners inside a wall take the light of the open corners of the same part, or of the triangle's others
     e, hid = c['light'].astype('f8'), c['hid']
     inv = a['inv'].reshape(-1, 3)
@@ -75,6 +75,23 @@ def corner_light(p):
         w = 1 / (d + .02) ** 2
         e[need] = (val[i] * w[..., None]).sum(1) / w.sum(1)[:, None]
         log('corners inside other parts', int(need.sum()), 'lit from', np.median(d[:, 0]).round(3), 'm away')
+    # thin bevels in a joint would show as black lines: at least .45 of the light around them
+    from scipy.spatial import cKDTree
+    q = p['rest']
+    P, N = np.zeros((len(e), 3)), np.zeros((len(e), 3))
+    P[inv], N[inv] = p['P'][q], p['N'][q]
+    edge = np.linalg.norm(p['P'][q] - np.roll(p['P'][q], 1, 1), axis=2).max(1)
+    thin = np.zeros(len(e), bool)
+    thin[inv[(2 * face_normals(p['P'][q])[1] / np.maximum(edge, 1e-9) < .025) & (edge > .3)]] = True
+    used = np.zeros(len(e), bool)
+    used[inv] = True
+    ok = p['L']['used']
+    val = np.concatenate([e[used], p['light'].reshape(-1, 3)[ok]])
+    d, i = cKDTree(np.concatenate([np.c_[P[used], N[used] * .1], np.c_[p['L']['pos'], p['L']['nor'] * .1][ok]])).query(np.c_[P[thin], N[thin] * .1], k=12, workers=-1)
+    near = np.median(val[i[:, 2:]], 1)
+    share = e[thin].sum(1) / np.maximum(near.sum(1), 1e-6)
+    e[thin] = np.where(share[:, None] < .45, near * .45, e[thin])
+    log('corners of thin bevels made brighter', int((share < .45).sum()), 'of', int(thin.sum()))
     return e[inv]
 
 

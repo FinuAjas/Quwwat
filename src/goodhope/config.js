@@ -45,10 +45,10 @@ export const CONFIG = {
     outside: { ev: -0.85, dim: 1, punch: 1.24, saturation: 1.3, greens: 0.6, vignette: 0.26, grain: 0.012, bloom: 0.1, threshold: 2.7 },
     walk: { ev: -0.8 }, opened: { ev: -1.0 }, sitout: { ev: -0.05 },
     room: { ev: 2.3, dim: 0.17, punch: 1.1, saturation: 1.14, greens: 0.35, vignette: 0.16, grain: 0.006, bloom: 0.14, threshold: 1.8 },
-    kitchen: { ev: 2.65 }, bedroom: { ev: 2.35, dim: 0.16 }, bath: { ev: 2.6 }, lobby: { ev: 1.75 },
+    kitchen: { ev: 2.65 }, bedroom: { ev: 2.22, dim: 0.17 }, bath: { ev: 2.6 }, lobby: { ev: 1.75 },
   },
   dust: 0.07, // on the lower parts of the cars
-  shadows: { softness: 0.03, maxBlur: 1.1, gap: 0.00022 },
+  shadows: { softness: 0.03, maxBlur: 1.1, gap: 0.00022 }, roomShadows: { softness: 0.01, maxBlur: 0.35 },
 
   // light on the trees; turn = angle in degrees by which the tree pictures (lit from 238 degrees) are turned towards this sun (214)
   forest: { list: './public/goodhope3d/trees.bin', sun: 0.80, sky: [0.80, 0.83, 0.49], deepSky: 0.35, deepSun: 0.2, turn: 24 },

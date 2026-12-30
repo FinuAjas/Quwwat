@@ -135,6 +135,9 @@ export async function createPeople({ light, lights, map, traffic }) {
   /** The bodies for close up: fetched after the start. */
   const finer = async () => { if (!QUALITY.bloom) return; const f = await pack('people-near'); for (const p of list) if (f.has(`${p.who}.0`)) p.levels[0] = p.body(f, 0); };
   /** Leave out who stands higher than y, when the building is opened. */
-  const below = (y) => { for (const p of list) p.hidden = p.pos.y > y; };
-  return { group, update, below, list, moving, inGate, finer };
+  let top = Infinity, home = [null, null]; const hide = () => { for (const p of list) p.hidden = p.pos.y > top || (p.fixed && home[1] !== null && Math.abs(p.pos.y - floorHeight(home[0])) < 1 && (p.pos.x > 14.2 ? 1 : 0) + (p.pos.z < -7.95 ? 2 : 0) === home[1]); };
+  const below = (y) => { top = y; hide(); };
+  /** Nobody stands on the balconies of the flat the visitor is in. */
+  const leaveOut = (level, flat) => { home = [level, flat]; hide(); };
+  return { group, update, below, leaveOut, list, moving, inGate, finer };
 }

@@ -60,6 +60,8 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
   const rig = createRig({ camera, dom: renderer.domElement, size: () => ({ w: stage.clientWidth || innerWidth, h: stage.clientHeight || innerHeight }) });
   rig.go(OUTSIDE.front, { mode: 'orbit', seconds: 0 });
 
+  let blur = CONFIG.shadows; // sunlight that falls into a room has crisper edges than shadows out in the haze
+  const soften = (sh = CONFIG.shadows) => { blur = sh; setSoftness(lights.sun, blur); };
   /** The sun's shadow map covers the plot, the road and the strip in front of it. */
   function fitSun() {
     const { sun } = lights, cam = sun.shadow.camera, box = new THREE.Box3(), p = new THREE.Vector3();
@@ -69,7 +71,7 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
     Object.assign(cam, { left: box.min.x, right: box.max.x, bottom: box.min.y - 1, top: box.max.y + 1, near: Math.max(1, -box.max.z - 55), far: -box.min.z + 6 });
     cam.updateProjectionMatrix();
     const texel = Math.max(cam.right - cam.left, cam.top - cam.bottom) / sun.shadow.mapSize.x;
-    sun.shadow.normalBias = texel * 1.6; sun.shadow.bias = -0.00012; setSoftness(sun); renderer.shadowMap.needsUpdate = true;
+    sun.shadow.normalBias = texel * 1.6; sun.shadow.bias = -0.00012; soften(blur); renderer.shadowMap.needsUpdate = true;
     return { width: cam.right - cam.left, height: cam.top - cam.bottom, depth: cam.far - cam.near, texel };
   }
 
@@ -89,7 +91,7 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
   /** The furnished floor is fetched when somebody wants to look inside. */
   let rooms = null, ui = null;
   async function loadRooms() { const { createRooms } = await import('./rooms.js'); rooms = await createRooms({ renderer, scene, camera, lights, light, garden: [plants.group, grass.group, vehicles.group, people.group] }); scene.add(rooms.group); return rooms; }
-  const tour = createTour({ renderer, scene, camera, lights, post, light, shell, glass, windows, plants, people, rig, map, loadRooms, fitSun, drawShadows, onStatus: (text) => ui?.status(text) });
+  const tour = createTour({ renderer, scene, camera, lights, post, light, shell, glass, windows, plants, people, rig, map, loadRooms, fitSun, soften, drawShadows, onStatus: (text) => ui?.status(text) });
 
   const clock = new THREE.Clock(); let now = 0;
   function draw(t = now, dt = 0) {

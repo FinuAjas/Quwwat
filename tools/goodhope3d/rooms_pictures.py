@@ -138,5 +138,14 @@ def main():
     dump('pictures', dict(pieces=table, files=out))
 
 
+def wood():
+    """the wood of floors and doors, sharper than the one the outside uses"""
+    import gh_mats
+    f = os.path.join(PUBLIC, 'rooms-wood.webp')
+    Image.open(gh_mats.WOOD).convert('RGB').resize((1024, 1024), Image.LANCZOS).save(f, quality=84, method=6)
+    log('rooms-wood.webp', os.path.getsize(f) // 1024, 'KB')
+
+
 if __name__ == '__main__':
+    wood()
     main()

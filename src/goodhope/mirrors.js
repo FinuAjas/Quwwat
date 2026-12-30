@@ -2,12 +2,17 @@ import * as THREE from 'three';
 import { QUALITY } from './config.js';
 
 /**
- * Real mirrors: wardrobe doors and the mirrors over the wash basins. What they show is drawn a second time, from the
- * visitor's place as seen in the mirror; only for the one that fills most of the view, and without the garden's details.
+ * Real mirrors: wardrobe doors, the mirrors over the wash basins, and polished level surfaces (granite worktops, the
+ * lobby's floor). What they show is drawn a second time, from the visitor's place as seen in the mirror; only for the one
+ * that fills most of the view, and without the garden's details.
  */
 export const MIRROR_GLSL = /* glsl */`
   uniform sampler2D tMirror; uniform mat4 uMirrorView; uniform vec4 uMirrorPlane;
-  bool inMirror(vec3 p, vec3 n, out vec3 seen) { if (uMirrorPlane.w > 9000.0 || abs(dot(p, uMirrorPlane.xyz) - uMirrorPlane.w) > 0.02 || dot(n, uMirrorPlane.xyz) < 0.9) return false; vec4 q = uMirrorView * vec4(p, 1.0); seen = texture2D(tMirror, q.xy / q.w).rgb; return true; }`;
+  bool inMirror(vec3 p, vec3 n, out vec3 seen) { if (uMirrorPlane.w > 9000.0 || abs(dot(p, uMirrorPlane.xyz) - uMirrorPlane.w) > 0.02 || dot(n, uMirrorPlane.xyz) < 0.9) return false; vec4 q = uMirrorView * vec4(p, 1.0); seen = texture2D(tMirror, q.xy / q.w).rgb; return true; }
+  bool onPolished(vec3 p, float soft, out vec3 seen) { // the same for a polished surface that one looks down on, a little blurred
+    vec3 a; if (!inMirror(p, vec3(0.0, 1.0, 0.0), a)) return false; vec4 q = uMirrorView * vec4(p, 1.0); vec2 u = q.xy / q.w; float s = soft * 0.02;
+    seen = a * 0.28 + 0.18 * (texture2D(tMirror, u + vec2(s, s * 0.6)).rgb + texture2D(tMirror, u + vec2(-s * 0.6, s)).rgb + texture2D(tMirror, u + vec2(-s, -s * 0.6)).rgb + texture2D(tMirror, u + vec2(s * 0.6, -s)).rgb); return true;
+  }`;
 
 /** The mirrors among the glass of the rooms: { zone, box, normal, offset } in the coordinates of the storey. */
 function find(meshes, id) {
@@ -25,15 +30,28 @@ function find(meshes, id) {
   return list.filter((m) => m.box.getSize(a).length() > 0.5);
 }
 
-export function createMirrors({ renderer, scene, camera, group, meshes, id, leaveOut = [] }) {
-  const list = find(meshes, id), target = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: QUALITY.fullPictures ? 4 : 0 }), eye = new THREE.PerspectiveCamera();
+/** Level polished surfaces: `tops` = [{ id, height }], the material and its height above the floor. */
+function findTops(meshes, tops) {
+  const list = [], v = new THREE.Vector3();
+  for (const mesh of meshes) {
+    const { position, info } = mesh.geometry.attributes, ix = mesh.geometry.index.array, s = mesh.scale.x;
+    for (const i of ix) {
+      const top = tops.find((t) => t.id === info.array[i * 4 + 2]); if (!top) continue; v.fromBufferAttribute(position, i).multiplyScalar(s).add(mesh.position); if (Math.abs(v.y - top.height) > 0.004) continue;
+      const near = list.find((m) => m.zone === mesh.userData.zone && m.offset === top.height) ?? (list.push({ zone: mesh.userData.zone, normal: new THREE.Vector3(0, 1, 0), offset: top.height, reach: top.reach, box: new THREE.Box3() }), list[list.length - 1]); near.box.expandByPoint(v);
+    }
+  }
+  return list;
+}
+
+export function createMirrors({ renderer, scene, camera, group, meshes, id, solid = [], tops = [], leaveOut = [] }) {
+  const list = [...find(meshes, id), ...findTops(solid, tops)], target = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: QUALITY.fullPictures ? 4 : 0 }), eye = new THREE.PerspectiveCamera();
   const uniforms = { tMirror: { value: target.texture }, uMirrorView: { value: new THREE.Matrix4() }, uMirrorPlane: { value: new THREE.Vector4(0, 0, 0, 9999) } };
   const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), size = new THREE.Vector2(), v = new THREE.Vector3(), at = new THREE.Vector3(), up = new THREE.Vector3(), box = new THREE.Box3(), plane = new THREE.Plane(), clip = new THREE.Vector4(), q = new THREE.Vector4(); let turn = 0;
   function choose(zone) {
     frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); let best = null, most = 0.02;
     for (const m of list) {
-      if (m.zone !== zone) continue; const front = m.normal.dot(camera.position) - m.offset; if (front < 0.02) continue; box.copy(m.box).translate(group.position); if (!frustum.intersectsBox(box)) continue;
-      const d = box.distanceToPoint(camera.position) + 0.3, share = (box.getSize(v).length() * front) / d ** 3; if (share > most) { most = share; best = m; }
+      if (m.zone !== zone) continue; const front = m.normal.dot(v.copy(camera.position).sub(group.position)) - m.offset; if (front < 0.02) continue; box.copy(m.box).translate(group.position); if (!frustum.intersectsBox(box)) continue;
+      if (m.reach && box.distanceToPoint(camera.position) > m.reach) continue; const d = box.distanceToPoint(camera.position) + 0.3, share = (box.getSize(v).length() * front) / d ** 3; if (share > most) { most = share; best = m; }
     }
     return best;
   }
@@ -41,13 +59,13 @@ export function createMirrors({ renderer, scene, camera, group, meshes, id, leav
     uniforms, list,
     update(zone) {
       camera.updateMatrixWorld(); const m = choose(zone); if (!m) { uniforms.uMirrorPlane.value.w = 9999; return; }
-      const same = uniforms.uMirrorPlane.value.w === m.offset; uniforms.uMirrorPlane.value.set(m.normal.x, m.normal.y, m.normal.z, m.offset); if (same && !QUALITY.fullPictures && turn++ % 3) return; // phones: every third picture
+      const offset = m.offset + m.normal.dot(group.position), same = uniforms.uMirrorPlane.value.w === offset; uniforms.uMirrorPlane.value.set(m.normal.x, m.normal.y, m.normal.z, offset); if (same && !QUALITY.fullPictures && turn++ % 3) return; // phones: every third picture
       // the visitor's eye, mirrored
-      const mirrored = (p) => p.addScaledVector(m.normal, -2 * (m.normal.dot(p) - m.offset)); mirrored(eye.position.copy(camera.position)); camera.getWorldDirection(at).add(camera.position); mirrored(at); up.set(0, 1, 0).applyQuaternion(camera.quaternion); up.addScaledVector(m.normal, -2 * up.dot(m.normal));
+      const mirrored = (p) => p.addScaledVector(m.normal, -2 * (m.normal.dot(p) - offset)); mirrored(eye.position.copy(camera.position)); camera.getWorldDirection(at).add(camera.position); mirrored(at); up.set(0, 1, 0).applyQuaternion(camera.quaternion); up.addScaledVector(m.normal, -2 * up.dot(m.normal));
       eye.up.copy(up); eye.lookAt(at); eye.near = camera.near; eye.far = camera.far; eye.updateMatrixWorld(); eye.projectionMatrix.copy(camera.projectionMatrix);
       uniforms.uMirrorView.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
       // nothing between that eye and the mirror may be drawn: the mirror itself becomes the near end of the view
-      plane.setFromNormalAndCoplanarPoint(m.normal, v.copy(m.normal).multiplyScalar(m.offset + 0.004)).applyMatrix4(eye.matrixWorldInverse); clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant); const e = eye.projectionMatrix.elements;
+      plane.setFromNormalAndCoplanarPoint(m.normal, v.copy(m.normal).multiplyScalar(offset + 0.004)).applyMatrix4(eye.matrixWorldInverse); clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant); const e = eye.projectionMatrix.elements;
       q.set((Math.sign(clip.x) + e[8]) / e[0], (Math.sign(clip.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); clip.multiplyScalar(2 / clip.dot(q)); e[2] = clip.x; e[6] = clip.y; e[10] = clip.z + 1; e[14] = clip.w; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
       renderer.getDrawingBufferSize(size).multiplyScalar(QUALITY.fullPictures ? 0.75 : 0.5).round(); if (target.width !== size.x || target.height !== size.y) target.setSize(size.x, size.y);
       const shown = leaveOut.filter((o) => o.visible), before = renderer.getRenderTarget(); for (const o of shown) o.visible = false; const plane0 = uniforms.uMirrorPlane.value.w; uniforms.uMirrorPlane.value.w = 9999;

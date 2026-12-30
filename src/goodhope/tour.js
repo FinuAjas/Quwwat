@@ -14,7 +14,7 @@ const { looks } = CONFIG, OUT = looks.outside, IN = { ...OUT, ...looks.room };
 const LOOKS = { outside: OUT, walk: { ...OUT, ...looks.walk }, opened: { ...OUT, ...looks.opened }, sitout: { ...OUT, ...looks.sitout }, living: IN, kitchen: { ...IN, ...looks.kitchen }, bedroom: { ...IN, ...looks.bedroom }, bath: { ...IN, ...looks.bath }, lobby: { ...IN, ...looks.lobby } };
 Object.assign(LOOKS, { bedroom2: LOOKS.bedroom, bath2: LOOKS.bath, stairs: LOOKS.lobby });
 
-export function createTour({ renderer, scene, camera, lights, post, light, shell, glass, windows, plants, people, rig, map, loadRooms, fitSun, drawShadows, veil = async (fn) => fn(), onStatus = () => {} }) {
+export function createTour({ renderer, scene, camera, lights, post, light, shell, glass, windows, plants, people, rig, map, loadRooms, fitSun, soften, drawShadows, veil = async (fn) => fn(), onStatus = () => {} }) {
   const state = { mode: 'outside', view: 'front', level: 2, flat: 0, room: null }, listeners = new Set(), look = { ...OUT }, grade = post.grade.uniforms; let want = OUT, rooms = null, roomMap = null, sunNow = 'day', gone = 0;
   const say = () => listeners.forEach((fn) => fn({ ...state }));
 
@@ -37,7 +37,8 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
     const y = level === null ? 1000 : floorHeight(level) + 1.85; shell.cut.constant = y; plants.below(y); people.below(y);
     const s = level === null ? 0 : ((CONFIG.highSun.intensity / Math.PI) * (CONFIG.highSun.position[1] / Math.hypot(...CONFIG.highSun.position)) + 0.95 * CONFIG.unit); shell.uniforms.uCutLight.value = s; if (rooms) rooms.uniforms.uCutLight.value = s;
   }
-  function storey(level) { shell.uniforms.uStorey.value.set(...(level === null ? [-9, -8] : [floorHeight(level) - 0.05, floorHeight(level) + 2.95])); glass.uniforms.uMirror.value = level === null ? 1 : 0.3; windows.leaveOut(level); shell.furnish(level); }
+  /** Which storey shows its real rooms, and which flat the visitor is in (nobody else stands on its balconies). */
+  function storey(level, flat = null) { shell.uniforms.uStorey.value.set(...(level === null ? [-9, -8] : [floorHeight(level) - 0.05, floorHeight(level) + 2.95])); glass.uniforms.uMirror.value = level === null ? 1 : 0.3; windows.leaveOut(level); shell.furnish(level); people.leaveOut(level, flat); soften(flat === null ? undefined : CONFIG.roomShadows); }
   const near = (v) => { if (camera.near !== v) { camera.near = v; camera.updateProjectionMatrix(); } };
   async function need() { if (rooms) return; onStatus('Loading the rooms…'); [rooms, roomMap] = await Promise.all([loadRooms(), loadMap('rooms-walk')]); onStatus(''); }
   const still = () => gone; // a newer wish has come in meanwhile
@@ -68,7 +69,7 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
     const me = ++gone; await need(); if (me !== still()) return; if (!roomViews(flat)[name]) name = Object.keys(roomViews(flat))[0]; const view = roomView(flat, name, level), was = { ...state };
     if (seconds && !force && was.mode === 'room' && was.flat === flat && was.level === level) { const way = roomMap.path(rig.eye.at, view.pos); if (way) { const d = view.target.clone().sub(view.pos); await rig.walkTo(way, { yaw: Math.atan2(-d.x, -d.z), pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)), fov: view.fov, shift: view.shift }); return; } }
     await veil(async () => {
-      cutAt(null); storey(level); setSun('day'); near(0.05); rooms.show(level, flat, { first: ['sitout'].includes(name) ? 'living' : name }); if (glass.back) glass.back.visible = flat === LOBBY; drawShadows();
+      cutAt(null); storey(level, flat); setSun('day'); near(0.05); rooms.show(level, flat, { first: ['sitout'].includes(name) ? 'living' : name }); if (glass.back) glass.back.visible = flat === LOBBY; drawShadows();
       const y = floorHeight(level); rig.setWalkable({ at: (x, z) => (roomMap.at(x, z) === null ? null : y) }); rig.eye.height = view.pos.y - y; rig.eye.ground = y; rig.eye.speed = 1.15;
       Object.assign(state, { mode: 'room', view: null, level, flat, room: name }); want = LOOKS[name]; adapt(Infinity); await rig.go(view, { mode: 'eye', seconds: 0 });
     }); say();

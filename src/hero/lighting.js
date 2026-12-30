@@ -234,11 +234,11 @@ function installSoftShadows() {
 /**
  * Hand the soft-shadow shader its two numbers through the one spare per-light value, `shadow.radius`:
  * whole part = widest blur (UV × 16384), fraction = blur in UV per unit of shadow depth. Both depend on the
- * shadow camera's size, so call again whenever that changes.
+ * shadow camera's size, so call again whenever that changes. `sh` = { softness, maxBlur }.
  */
-export function setSoftness(sun) {
+export function setSoftness(sun, sh = CONFIG.shadows) {
   if (!QUALITY.softShadows) return;
-  const cam = sun.shadow.camera, sh = CONFIG.shadows;
+  const cam = sun.shadow.camera;
   const width = ((cam.right - cam.left) + (cam.top - cam.bottom)) / 2;
   const spread = Math.min(0.999, ((cam.far - cam.near) * sh.softness) / width);
   sun.shadow.radius = Math.max(1, Math.round((sh.maxBlur / width) * 16384)) + spread;

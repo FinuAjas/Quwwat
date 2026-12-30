@@ -23,19 +23,19 @@ const tile = (w, h, gap, shift, vary, c1, c2, joint, rough) => [SLABS, c1, rough
 const LOOK = {
   wall: [PAINT, [0.80, 0.775, 0.725], 0.62, 0.8], ceiling: [PAINT, [0.86, 0.855, 0.84], 0.7, 0.8], sage: [PAINT, [0.255, 0.300, 0.225], 0.62, 0.8], sand: [PAINT, [0.56, 0.435, 0.295], 0.62, 0.8], blue: [PAINT, [0.20, 0.27, 0.33], 0.62, 0.8],
   skirting: [PLAIN, [0.74, 0.72, 0.68], 0.3, 1], oak: [OAK, [0.42, 0.255, 0.135], 0.26, 1],
-  tile: tile(0.6, 0.6, 0.0016, 0, 0.05, [0.62, 0.595, 0.545], [0.66, 0.635, 0.585], [0.40, 0.38, 0.34], 0.12), lobbytile: tile(0.8, 0.8, 0.0016, 0, 0.08, [0.50, 0.51, 0.47], [0.55, 0.56, 0.515], [0.30, 0.30, 0.27], 0.08),
+  tile: tile(0.6, 0.6, 0.0016, 0, 0.05, [0.62, 0.595, 0.545], [0.66, 0.635, 0.585], [0.40, 0.38, 0.34], 0.12), lobbytile: tile(0.8, 0.8, 0.0022, 0, 0.035, [0.50, 0.51, 0.47], [0.55, 0.56, 0.515], [0.30, 0.30, 0.27], 0.08),
   greentile: tile(0.3, 0.3, 0.0028, 0, 0.12, [0.075, 0.150, 0.108], [0.100, 0.190, 0.138], [0.25, 0.29, 0.25], 0.12), greenfloor: tile(0.3, 0.3, 0.0028, 0, 0.12, [0.135, 0.225, 0.170], [0.165, 0.265, 0.205], [0.25, 0.28, 0.25], 0.3),
   whitetile: tile(0.3, 0.6, 0.002, 0, 0.03, [0.74, 0.73, 0.70], [0.77, 0.76, 0.73], [0.50, 0.49, 0.46], 0.08), subway: tile(0.20, 0.066, 0.0024, 0.5, 0.05, [0.70, 0.705, 0.67], [0.76, 0.765, 0.73], [0.44, 0.44, 0.41], 0.07),
   teak: [WOOD, [0.270, 0.125, 0.055], 0.32, 1], oakwood: [WOOD, [0.40, 0.235, 0.120], 0.41, 1], walnut: [WOOD, [0.115, 0.050, 0.022], 0.37, 1],
-  white: [PLAIN, [0.80, 0.79, 0.765], 0.22, 1], cream: [PLAIN, [0.72, 0.68, 0.60], 0.3, 1], green: [PLAIN, [0.115, 0.165, 0.115], 0.35, 1], greylam: [PLAIN, [0.30, 0.31, 0.30], 0.4, 1],
+  white: [PLAIN, [0.80, 0.79, 0.765], 0.22, 1], cream: [PLAIN, [0.72, 0.68, 0.60], 0.3, 1], green: [PLAIN, [0.115, 0.165, 0.115], 0.35, 0.45], greylam: [PLAIN, [0.30, 0.31, 0.30], 0.4, 0.6],
   granite: [GRANITE, [0.016, 0.017, 0.018], 0.10, 1.1, [0, 0, 0, 0], [0.16, 0.165, 0.17]], step: [GRANITE, [0.34, 0.335, 0.32], 0.22, 1.1, [0, 0, 0, 0], [0.16, 0.16, 0.155]], sill: [GRANITE, [0.022, 0.024, 0.024], 0.14, 1.1, [0, 0, 0, 0], [0.12, 0.125, 0.12]],
   marble: [MARBLE, [0.60, 0.555, 0.47], 0.09, 1.1, [0.9, 0, 0, 0], [0.30, 0.235, 0.165]],
   steel: [METAL, [0.60, 0.60, 0.60], 0.24, 1], brushed: [BRUSHED, [0.60, 0.60, 0.59], 0.24, 1], chrome: [METAL, [0.80, 0.81, 0.82], 0.07, 1], brass: [METAL, [0.72, 0.49, 0.21], 0.22, 1], mirror: [METAL, [0.90, 0.92, 0.91], 0.0, 1],
   black: [PLAIN, [0.016, 0.016, 0.017], 0.38, 1], blackglass: [PLAIN, [0.006, 0.006, 0.007], 0.03, 1.1], ceramic: [PLAIN, [0.82, 0.82, 0.80], 0.06, 1.2], clay: [PLAIN, [0.40, 0.17, 0.085], 0.7, 1], plastic: [PLAIN, [0.80, 0.80, 0.78], 0.35, 1],
   paper: [PLAIN, [0.78, 0.77, 0.73], 0.8, 0.8], red: [PLAIN, [0.40, 0.030, 0.018], 0.4, 1], orange: [PLAIN, [0.60, 0.185, 0.018], 0.42, 1], lime: [PLAIN, [0.215, 0.300, 0.035], 0.42, 1], yellow: [PLAIN, [0.62, 0.36, 0.03], 0.4, 1], coir: [CLOTH, [0.135, 0.080, 0.038], 0.95, 0.3],
-  linen: [CLOTH, [0.60, 0.53, 0.42], 0.9, 0.4, [0.28, 0, 0, 0]], sheer: [CLOTH, [0.90, 0.89, 0.86], 0.9, 0.2, [0.6, 1, 0, 0]], greencloth: [CLOTH, [0.105, 0.165, 0.095], 0.9, 0.4, [0.15, 0, 0, 0]], ochrecloth: [CLOTH, [0.50, 0.27, 0.055], 0.9, 0.4, [0.15, 0, 0, 0]],
+  linen: [CLOTH, [0.60, 0.53, 0.42], 0.9, 0.4, [0.28, 0, 0, 0]], sheer: [CLOTH, [0.72, 0.71, 0.68], 0.9, 0.2, [0.5, 1, 0, 0]], greencloth: [CLOTH, [0.105, 0.165, 0.095], 0.9, 0.4, [0.15, 0, 0, 0]], ochrecloth: [CLOTH, [0.50, 0.27, 0.055], 0.9, 0.4, [0.15, 0, 0, 0]],
   cove: [LAMP, [1, 0.70, 0.40], 0.5, 1, [6, 0, 0, 0]], down: [LAMP, [1, 0.80, 0.56], 0.5, 1, [40, 0, 0, 0]], bulb: [LAMP, [1, 0.68, 0.36], 0.5, 1, [26, 0, 0, 0]], sign: [LAMP, [0.95, 0.97, 1], 0.5, 1, [3, 0, 0, 0]],
-  glass: [PLAIN, [0.93, 0.955, 0.945], 0.0, 1], frost: [PLAIN, [0.80, 0.86, 0.84], 0.35, 1],
+  frame: [PLAIN, [0.78, 0.775, 0.75], 0.32, 1], glass: [PLAIN, [0.93, 0.955, 0.945], 0.0, 1], frost: [PLAIN, [0.80, 0.86, 0.84], 0.35, 1],
 };
 const f = (n) => Number(n).toFixed(5), vec = (a) => `vec${a.length}(${a.map(f).join(', ')})`;
 /** the dark faces where walls are cut open: matt, in the light from above (no shading, so a cut wall looks solid) */
@@ -43,6 +43,7 @@ const CUT = [0.045, 0.060, 0.052];
 
 const COMMON = /* glsl */`
   float rough = 0.6, metal = 0.0, spec = 1.0, bump = 0.0, through = 0.0, sunlit = 1.0, alpha = 1.0; vec3 glow = vec3(0.0), still = vec3(0.0), behind = vec3(0.0), gone = vec3(0.0);
+  float nSoft(vec2 p, float s, float fine) { return textureLod(tNoise, p * s * 0.3333, fine).r; } // without its finest detail
   float rng(float v, float a, float b) { return clamp((v - a) / (b - a), 0.0, 1.0); }
   float joints(vec2 u, vec2 size, float shift, float j, out vec2 id) {
     vec2 cell = u / size; cell.x += shift * mod(floor(cell.y), 2.0); id = floor(cell);
@@ -51,7 +52,7 @@ const COMMON = /* glsl */`
   }`;
 const SURFACE = /* glsl */`
   vec3 an = abs(gn); vec2 q = an.y > 0.7 ? vec2(p.x, -p.z) : an.x > an.z ? vec2(-p.z, p.y) : vec2(p.x, p.y);
-  vec4 more = MORE[id]; vec3 base = BASE[id], second = SECOND[id]; int kind = KIND[id]; c = base; rough = LOOK[id].x; spec = LOOK[id].y; float px = max(fwidth(q.x), fwidth(q.y));
+  vec4 more = MORE[id]; vec3 base = BASE[id], second = SECOND[id]; int kind = KIND[id]; c = base; rough = LOOK[id].x; spec = LOOK[id].y; vec2 fw = max(fwidth(q), vec2(1e-6)); float px = max(fw.x, fw.y);
   if (kind == ${PAINT}) { c = base * mix(0.97, 1.025, rng(nA(q, 1.1), 0.3, 0.7)); bump = nC(q, 90.0) * 0.00016 * (1.0 - smoothstep(0.001, 0.004, px)); }
   else if (kind == ${OAK}) { // planks 1.25 m long, laid along the house
     vec2 k; float j = joints(uvm, vec2(1.25, 0.148), 0.37, 0.0012, k), r = hash2(k), shade = r < 0.35 ? mix(0.80, 0.96, r / 0.35) : r < 0.7 ? mix(0.96, 1.06, (r - 0.35) / 0.35) : mix(1.06, 1.20, (r - 0.7) / 0.3);
@@ -61,19 +62,19 @@ const SURFACE = /* glsl */`
     vec2 k; float j = joints(uvm, more.xy, more.w, more.z, k), r = hash2(k + float(id)), n = nB(q, 3.5), v = VARY[id];
     c = mix(base, second, r) * mix(1.0 - v, 1.0 + v * 0.7, rng(n, 0.3, 0.75)); c = mix(c, THIRD[id], j); rough = mix(rough + (n - 0.5) * 0.14, 0.9, j); bump = (1.0 - j) * 0.0006;
   } else if (kind == ${MARBLE}) {
-    vec2 u = q * more.x, w = u + (vec2(nA(u, 1.4), nA(u + 5.0, 1.4)) - 0.5) * 1.1; float v = 1.0 - smoothstep(0.0, 0.055, abs(nA(w, 1.15) - 0.5)), v2 = 1.0 - smoothstep(0.0, 0.03, abs(nB(w, 1.6) - 0.5));
-    c = mix(base * 0.9, base * 1.08, nA(u, 0.8)); c = mix(c, second, v * 0.55); c = mix(c, second, v2 * 0.22);
-  } else if (kind == ${GRANITE}) { float g = smoothstep(0.60, 0.70, nC(q, 95.0)) * smoothstep(0.42, 0.58, nC(q + 3.1, 21.0)); c = mix(base, second, mix(0.12, g, 1.0 - smoothstep(0.002, 0.008, px))); }
+    vec2 u = q * more.x, w = u + (vec2(nSoft(u, 1.4, 2.0), nSoft(u + 5.0, 1.4, 2.0)) - 0.5) * 0.6; float v = 1.0 - smoothstep(0.0, 0.065, abs(nSoft(w, 1.15, 5.0) - 0.5)), v2 = 1.0 - smoothstep(0.0, 0.04, abs(nSoft(w + 3.7, 2.6, 5.0) - 0.5));
+    c = mix(base * 0.9, base * 1.08, nSoft(u, 0.8, 2.0)); c = mix(c, second, v * 0.55); c = mix(c, second, v2 * 0.2);
+  } else if (kind == ${GRANITE}) { float g = smoothstep(0.60, 0.70, nC(q, 95.0)) * smoothstep(0.42, 0.58, nC(q + 3.1, 21.0)); c = mix(base, second, mix(0.12, g, 1.0 - smoothstep(0.003, 0.012, sqrt(fw.x * fw.y)))); }
   else if (kind == ${WOOD}) {
     vec2 u = uvm + vec2(rnd * 7.3, rnd * 3.9); vec3 t = pow(texture2D(tWood, u * 0.9).rgb, vec3(2.2)) / vec3(0.0467, 0.01233, 0.0020);
-    c = base * mix(vec3(1.0), mix(vec3(t.g), t, 0.35), 0.85) * mix(0.9, 1.1, hash2(vec2(rnd * 91.0, 3.0))); bump = t.g * 0.0004;
+    c = base * mix(vec3(1.0), mix(vec3(t.g), t, 0.35), 0.85) * mix(0.9, 1.1, hash2(vec2(rnd * 91.0, 3.0))); bump = t.g * 0.0004 * (1.0 - smoothstep(0.0012, 0.005, px));
   } else if (kind == ${METAL}) { metal = 1.0; if (rough > 0.01) rough += (nA(q, 1.6) - 0.5) * 0.08; }
   else if (kind == ${BRUSHED}) { metal = 1.0; float n = texture2D(tNoise, vec2(uvm.x * 11.0, uvm.y * 0.06)).b; rough = mix(0.18, 0.30, rng(n, 0.3, 0.7)); c *= mix(0.94, 1.04, n); }
   else if (kind == ${CLOTH}) { c *= mix(0.93, 1.05, rng(nB(q, 9.0), 0.3, 0.7)); through = more.x; float w = 1.0 - smoothstep(0.0006, 0.003, px); bump = (sin(uvm.x * 900.0) + sin(uvm.y * 900.0)) * 0.00003 * w; }
   else if (kind == ${LAMP}) { c = vec3(0.0); glow = base * more.x * UNIT * uLamps; }`;
 
 /** What every material of the rooms has in common: oct-packed normals, cutting open, stored light, reflections, sun. */
-function dress(m, uniforms, { key, vertexPars, vertexMain, normal, pars = '', main, double = false, cloth = false, scale = 'UNIT', lampless = '' }) {
+function dress(m, uniforms, { key, vertexPars, vertexMain, normal, pars = '', main, double = false, cloth = false, polished = false }) {
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -90,25 +91,26 @@ function dress(m, uniforms, { key, vertexPars, vertexMain, normal, pars = '', ma
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         #define UNIT ${f(CONFIG.unit)}
-        varying vec3 vPos, vNor; uniform sampler2D tWood; uniform vec3 uSun; uniform float uOpen, uLamps;
-        ${NOISE_GLSL}${MOVING_GLSL}${REFLECTION_GLSL}${COMMON}${pars}`)
+        varying vec3 vPos, vNor; uniform sampler2D tWood; uniform vec3 uSun; uniform float uOpen, uLamps, uHeads;
+        ${NOISE_GLSL}${MOVING_GLSL}${REFLECTION_GLSL}${polished ? MIRROR_GLSL : ''}${COMMON}${pars}`)
       .replace('#include <map_fragment>', '')
       .replace('#include <color_fragment>', `
         if (uOpen > 0.5 && !gl_FrontFacing && ${double || cloth ? 'false' : 'true'}) { gl_FragColor = vec4(${vec(CUT)} * uCutLight, 1.0); return; } // the inside of a cut wall
-        { vec3 p = vPos, gn = normalize(vNor), c = vec3(0.5); ${main} diffuseColor.rgb = c; diffuseColor.a = alpha; }`)
+        { vec3 p = vPos, gn = normalize(vNor), c = vec3(0.5); ${main} diffuseColor.rgb = c; diffuseColor.a = alpha; sunlit = 1.0 - smoothstep(uHeads - 0.05, uHeads, p.y); }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rough, 0.02, 1.0);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if (bump != 0.0) {
           vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
           normal = normalize(abs(det) * normal - sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2) * (1.0 - smoothstep(0.012, 0.05, length(sx))));
+          vec3 to = normalize(vViewPosition); float nv = dot(normal, to); if (nv < 0.08) normal = normalize(normal + to * (0.08 - nv)); // seen very flat, relief must not turn a surface away
         }`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = glow;')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= mix(spec, 1.0, metal); material.specularF90 *= mix(min(spec, 1.0), 1.0, metal); material.roughness = max(material.roughness, 0.02);')
       .replace('#include <lights_fragment_begin>', sunChunk().replaceAll('RE_Direct( directLight', 'gone += directLight.color * max(dot(-geometryNormal, directLight.direction), 0.0); RE_Direct( directLight'))
       .replace('#include <lights_fragment_maps>', `
         irradiance += mix(still, behind, through) * ${UNIT_PI}; vec3 rv = normalize(vPos - cameraPosition), wn = inverseTransformDirection(normal, viewMatrix);
-        ${cloth ? '' : 'radiance += roomView(vPos, wn, reflect(rv, wn), rough, still * UNIT);'}`)
+        ${cloth ? '' : `vec3 below; ${polished ? 'if (rough < 0.2 && vNor.y > 0.98 && onPolished(vPos, rough, below)) radiance += below; else' : ''} radiance += roomView(vPos, wn, reflect(rv, wn), rough, still * UNIT);`}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         ${cloth || double ? 'reflectedLight.directDiffuse *= 1.0 - through; reflectedLight.directDiffuse += gone * material.diffuseColor * RECIPROCAL_PI * through;' : ''}`);
     shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform float uCutLight;\nvoid main() {');
@@ -129,9 +131,10 @@ async function pictures(meta) {
 export async function createRooms({ renderer, scene, camera, lights, light, garden = [] }) {
   const file = await pack('rooms'), { meta } = file, small = QUALITY.fullPictures ? '' : '-small', mats = meta.materials, n = mats.length, of = (m) => LOOK[m] ?? LOOK.white;
   const reflections = createReflections({ renderer, scene, sky: lights.sky });
-  const [closed, open] = ['rooms-light', 'rooms-open'].map((name) => texture(`${DIR}${name}${small}.webp`, { generateMipmaps: false, minFilter: THREE.LinearFilter }));
+  const [closed, open] = ['rooms-light', 'rooms-open'].map((name) => texture(`${DIR}${name}${small}.webp`, { generateMipmaps: false, minFilter: THREE.LinearFilter, format: THREE.RedFormat, colorSpace: THREE.NoColorSpace })); // three grey pictures one above the other: brightness, share of red, share of blue
+  const wood = QUALITY.fullPictures ? texture(`${DIR}rooms-wood.webp`, { repeat: true, anisotropy: 8 }) : light.uniforms.tWood.value; // sharper than the one the outside uses
   const lamps = { value: 1 }, cut = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000);
-  const uniforms = { ...light.uniforms, ...reflections.uniforms, tClosed: { value: closed }, tOpen: { value: open }, uOpen: { value: 0 }, uLamps: lamps, uCutLight: { value: 1 } };
+  const uniforms = { ...light.uniforms, ...reflections.uniforms, tWood: { value: wood }, tClosed: { value: closed }, tOpen: { value: open }, uOpen: { value: 0 }, uLamps: lamps, uCutLight: { value: 1 }, uHeads: { value: 1e4 } }; // uHeads = where the windows end: above that no sun comes in
   const tables = `
     const vec3 BASE[${n}] = vec3[${n}](${mats.map((m) => vec(of(m)[1])).join(', ')}), SECOND[${n}] = vec3[${n}](${mats.map((m) => vec(of(m)[5] ?? [0, 0, 0])).join(', ')}), THIRD[${n}] = vec3[${n}](${mats.map((m) => vec(of(m)[6] ?? [0, 0, 0])).join(', ')});
     const vec2 LOOK[${n}] = vec2[${n}](${mats.map((m) => vec(of(m).slice(2, 4))).join(', ')}); const vec4 MORE[${n}] = vec4[${n}](${mats.map((m) => vec(of(m)[4] ?? [0, 0, 0, 0])).join(', ')});
@@ -143,17 +146,18 @@ export async function createRooms({ renderer, scene, camera, lights, light, gard
   const pars = `varying vec2 vUvm; varying float vRnd; flat varying int vId; ${tables}`, start = 'int id = vId; float rnd = vRnd; vec2 uvm = vUvm;';
   const standard = (o) => new THREE.MeshStandardMaterial({ color: 0xffffff, fog: false, clippingPlanes: [cut], clipShadows: true, shadowSide: THREE.DoubleSide, ...o });
   const flat = dress(standard({ name: 'Rooms_flat', side: THREE.DoubleSide }), uniforms, {
-    key: 'flat', normal: 'unpackOct(info.xy / 127.0)', vertexPars: `${info} attribute vec4 lightUv; varying vec4 vLightUv;`, vertexMain: `${infoMain} vLightUv = lightUv;`, pars: `${pars} varying vec4 vLightUv; uniform sampler2D tClosed, tOpen;`,
-    main: `${start}${SURFACE} still = uOpen > 0.5 ? textureLod(tOpen, vLightUv.xy, 0.0).rgb : textureLod(tClosed, vLightUv.xy, 0.0).rgb; still *= still * ${f(meta.white)} * (uOpen > 0.5 ? vLightUv.w : vLightUv.z);`,
+    key: 'flat', polished: true, normal: 'unpackOct(info.xy / 127.0)', vertexPars: `${info} attribute vec4 lightUv; varying vec4 vLightUv;`, vertexMain: `${infoMain} vLightUv = lightUv;`, pars: `${pars} varying vec4 vLightUv; uniform sampler2D tClosed, tOpen;
+      vec3 lit(sampler2D t, vec2 q) { q.y /= 3.0; float r = textureLod(t, q + vec2(0.0, ${f(1 / 3)}), 0.0).r * ${f(1 / meta.share)}, b = textureLod(t, q + vec2(0.0, ${f(2 / 3)}), 0.0).r * ${f(1 / meta.share)}; return max(textureLod(t, q, 0.0).r * 3.0 * vec3(r, 1.0 - r - b, b), 0.0); }`,
+    main: `${start}${SURFACE} still = uOpen > 0.5 ? lit(tOpen, vLightUv.xy) : lit(tClosed, vLightUv.xy); still *= still * ${f(meta.white)} * (uOpen > 0.5 ? vLightUv.w : vLightUv.z);`,
   });
   const corner = dress(standard({ name: 'Rooms_corner', side: THREE.DoubleSide }), uniforms, {
-    key: 'corner', normal: 'unpackOct(info.xy / 127.0)', vertexPars: `${info} attribute vec4 light, open; varying vec3 vStill;`, vertexMain: `${infoMain} vStill = rgbe(uOpen > 0.5 ? open : light);`, pars: `${pars} varying vec3 vStill;`, main: `${start}${SURFACE} still = vStill;`,
+    key: 'corner', polished: true, normal: 'unpackOct(info.xy / 127.0)', vertexPars: `${info} attribute vec4 light, open; varying vec3 vStill;`, vertexMain: `${infoMain} vStill = rgbe(uOpen > 0.5 ? open : light);`, pars: `${pars} varying vec3 vStill;`, main: `${start}${SURFACE} still = vStill;`,
   });
   const clothOptions = (sheer) => ({
     key: sheer ? 'sheer' : 'cloth', cloth: true, normal: 'unpackOct(info.xy / 127.0)', vertexPars: `${info} attribute vec4 light, back, open; varying vec3 vStill, vBack;`,
     vertexMain: `${infoMain} vStill = rgbe(uOpen > 0.5 ? open : light); vBack = rgbe(uOpen > 0.5 ? open : back);`, pars: `${pars} varying vec3 vStill, vBack;`,
     main: `${start}${SURFACE} bool face = gl_FrontFacing; still = face ? vStill : vBack; behind = face ? vBack : vStill;
-      ${sheer ? 'float facing = abs(dot(gn, normalize(cameraPosition - p))); alpha = 1.0 - max(0.42 - 0.5 * pow(1.0 - facing, 1.6), 0.06);' : ''}`,
+      ${sheer ? 'float facing = abs(dot(gn, normalize(cameraPosition - p))); alpha = 1.0 - max(0.50 - 0.5 * pow(1.0 - facing, 1.6), 0.08);' : ''}`,
   });
   const cloth = dress(standard({ name: 'Rooms_cloth', side: THREE.DoubleSide }), uniforms, clothOptions(false));
   const sheer = dress(standard({ name: 'Rooms_sheer', side: THREE.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true }), uniforms, clothOptions(true));
@@ -172,17 +176,17 @@ export async function createRooms({ renderer, scene, camera, lights, light, gard
   for (const m of file.list) {
     if (!['flat', 'corner', 'cloth', 'glass'].includes(m.kind)) continue;
     const g = file.geometry(m.name); if (g.attributes.uv) { g.setAttribute('uvm_', g.attributes.uv); g.deleteAttribute('uv'); }
-    const put = (geometry, material, order) => { const mesh = new THREE.Mesh(geometry, material); mesh.name = m.name; mesh.position.fromArray(m.middle); mesh.scale.setScalar(m.scale); mesh.receiveShadow = material !== pane; mesh.castShadow = material !== pane; return add(mesh, m.zone, order); };
+    const put = (geometry, material, order) => { const mesh = new THREE.Mesh(geometry, material); mesh.name = m.name; mesh.position.fromArray(m.middle); mesh.scale.setScalar(m.scale); mesh.receiveShadow = material !== pane; mesh.castShadow = material !== pane && !m.frame; mesh.userData.frame = !!m.frame; return add(mesh, m.zone, order); };
     if (m.kind === 'flat') put(g, flat); else if (m.kind === 'corner') put(g, corner); else if (m.kind === 'glass') put(g, pane, 7);
     else { const [thin, thick] = split(g, (id) => id === ID('sheer')), a = g.clone(); if (thick.length) { g.setIndex(thick); put(g, cloth); } if (thin.length) { a.setIndex(thin); put(a, sheer, 4).customDepthMaterial = sheerDepth; } }
   }
 
-  const mirrors = createMirrors({ renderer, scene, camera, group, meshes: parts.filter((m) => m.material === pane), id: ID('mirror'), leaveOut: garden }); Object.assign(uniforms, mirrors.uniforms); let here = null;
+  const mirrors = createMirrors({ renderer, scene, camera, group, meshes: parts.filter((m) => m.material === pane), id: ID('mirror'), solid: parts.filter((m) => m.material === flat || m.material === corner), tops: [{ id: ID('granite'), height: 0.86, reach: 2.5 }, { id: ID('lobbytile'), height: 0 }], leaveOut: garden }); Object.assign(uniforms, mirrors.uniforms); let here = null;
 
   // ---- furniture ----
   const wide = 512, data = (key) => { const a = file.arrays(key).l.array, rows = Math.ceil(a.length / 4 / wide), out = new Uint8Array(wide * rows * 4); out.set(a); const t = new THREE.DataTexture(out, wide, rows, THREE.RGBAIntegerFormat, THREE.UnsignedByteType); t.internalFormat = 'RGBA8UI'; t.needsUpdate = true; return t; };
   Object.assign(uniforms, { tPieceClosed: { value: data('lightA') }, tPieceOpen: { value: data('lightB') } });
-  const picture = await pictures(meta), sets = new Map(), waits = [closed.ready, open.ready];
+  const picture = await pictures(meta), sets = new Map(), waits = [closed.ready, open.ready, wood.ready];
   const lit = `attribute float aFirst; uniform highp usampler2D tPieceClosed, tPieceOpen; varying vec3 vStill;`, litMain = `int i_ = int(aFirst + 0.5) + gl_VertexID; ivec2 at_ = ivec2(i_ % ${wide}, i_ / ${wide}); vStill = rgbe(vec4(uOpen > 0.5 ? texelFetch(tPieceOpen, at_, 0) : texelFetch(tPieceClosed, at_, 0)));`;
   for (const item of meta.items) { if (!sets.has(item.name)) sets.set(item.name, []); sets.get(item.name).push(item); }
   const pieces = [];
@@ -197,9 +201,15 @@ export async function createRooms({ renderer, scene, camera, lights, light, gard
     g.setAttribute('aFirst', new THREE.InstancedBufferAttribute(first, 1)); mesh.name = name; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; group.add(mesh);
     pieces.push({ mesh, first, items: items.map((i) => ({ zone: i.zone, low: i.low, first: i.first, matrix: new THREE.Matrix4().set(...i.m, 0, 0, 0, 1).multiply(local) })) });
   }
+  // ---- the glow inside the pendant lamps ----
+  const hang = meta.items.filter((i) => i.name === 'pendant'), glow = new THREE.InstancedMesh(new THREE.CircleGeometry(0.139, 32).rotateX(Math.PI / 2).translate(0, -0.742, 0), new THREE.ShaderMaterial({
+    name: 'Rooms_glow', side: THREE.DoubleSide, vertexShader: 'varying vec2 vAt; void main() { vAt = position.xz / 0.139; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec2 vAt; void main() { float r = length(vAt); gl_FragColor = vec4(mix(vec3(1.0, 0.74, 0.44) * 2.4, vec3(1.0, 0.80, 0.52) * 16.0, exp(-r * r * 6.0)) * ${f(CONFIG.unit)}, 1.0); }`,
+  }), hang.length); glow.name = 'Pendant_glow'; glow.frustumCulled = false; group.add(glow);
   /** Draw only what the visitor can see: one flat, or everything that stands below the cut. */
   function choose(zone, opened) {
-    for (const mesh of parts) mesh.visible = zone === null || mesh.userData.zone === zone;
+    let lit_ = 0; if (!opened) for (const i of hang) if (zone === null || i.zone === zone) glow.setMatrixAt(lit_++, new THREE.Matrix4().set(...i.m, 0, 0, 0, 1)); glow.count = lit_; glow.visible = lit_ > 0; glow.instanceMatrix.needsUpdate = true;
+    for (const mesh of parts) mesh.visible = (zone === null && !mesh.userData.frame) || mesh.userData.zone === zone;
     for (const { mesh, first, items } of pieces) { let k = 0; for (const i of items) if (zone === null ? !opened || i.low : i.zone === zone) { mesh.setMatrixAt(k, i.matrix); first[k++] = i.first; } mesh.count = k; mesh.visible = k > 0; mesh.instanceMatrix.needsUpdate = true; mesh.geometry.attributes.aFirst.needsUpdate = true; }
   }
   await Promise.all(waits);
@@ -208,7 +218,7 @@ export async function createRooms({ renderer, scene, camera, lights, light, gard
     group, cut, uniforms, reflections, mirrors, parts, pieces, meta,
     /** level = storey, zone = 0-3 for a flat, LOBBY, or null for the whole floor; opened = the building is cut open above it */
     show(level, zone = null, { opened = false, first = null } = {}) {
-      group.visible = true; group.position.y = floorHeight(level); group.updateMatrixWorld(true); uniforms.uOpen.value = opened ? 1 : 0; cut.constant = opened ? floorHeight(level) + 1.85 : 1000; choose(zone, opened); here = opened ? null : zone;
+      group.visible = true; group.position.y = floorHeight(level); group.updateMatrixWorld(true); uniforms.uOpen.value = opened ? 1 : 0; cut.constant = opened ? floorHeight(level) + 1.85 : 1000; uniforms.uHeads.value = !opened && zone !== null && zone !== LOBBY ? floorHeight(level) + 2.31 : 1e4; choose(zone, opened); here = opened ? null : zone;
       if (opened || zone === null) reflections.leave(); else reflections.enter(zone, level, first);
     },
     hide() { group.visible = false; reflections.leave(); },
