@@ -10,53 +10,30 @@ export const TIER = getTier();
 // high = ordinary desktops and the fastest phones. low = phones and weak GPUs (no AO / bloom / blur).
 // Ultra used 8× MSAA and a 6144² shadow map (~150 MB of GPU memory); 4× and 4096² look the same from the aerial view.
 export const QUALITY = {
-  ultra: { pixelRatio: 2, antialias: true, msaa: 4, bloom: true, shadows: true, softShadows: [16, 24], shadowMapSize: 4096, cars: 7, tufts: 5200, nearTrees: 80, hillTrees: 1, fullPictures: true },
-  high: { pixelRatio: 2, antialias: true, msaa: 4, bloom: true, shadows: true, softShadows: [12, 16], shadowMapSize: 4096, cars: 5, tufts: 3600, nearTrees: 62, hillTrees: 0.8, fullPictures: true },
+  ultra: { pixelRatio: 2, antialias: true, msaa: 4, bloom: true, shadows: true, softShadows: [24, 64], shadowMapSize: 4096, cars: 7, tufts: 5200, nearTrees: 80, hillTrees: 1, fullPictures: true },
+  high: { pixelRatio: 2, antialias: true, msaa: 4, bloom: true, shadows: true, softShadows: [16, 48], shadowMapSize: 4096, cars: 5, tufts: 3600, nearTrees: 62, hillTrees: 0.8, fullPictures: true },
   low: { pixelRatio: 1.5, antialias: true, msaa: 2, bloom: false, shadows: true, shadowMapSize: 2048, cars: 3, tufts: 0, nearTrees: 0, hillTrees: 0.3, treePx: 64, fullPictures: false },
 }[TIER];
 
-// ---------- time-of-day looks ----------
-// Pick with DEFAULT_LOOK, or try one from the address bar: ?look=midday
-// Colours are 0xrrggbb, or linear [r, g, b] where a value may go above 1. The brightness scale is physical (sun, sky and
-// haze share one unit; `exposure` brings it to the screen), taken from the design pictures.
-//   sky:    image = use the cloud pictures in public/live3d/sky (`gain` = brightness, `tint` = colour); otherwise a gradient
-//           horizon → top. ground = light coming up from the sunlit land.
-//   haze:   density per metre, height over which it thins, tint = how much more blue than red it takes away,
-//           sun / sky = the light it scatters towards the viewer.
-//   forest: sun = share of the sunlight that reaches the trees, sky = sky light on them; deepSky / deepSun = how much of it is left deep inside the forest.
-//   grade:  punch (contrast), saturation, slope (white level per channel), shadows / highlights (tints added to dark and
-//           light parts), greens (0–1, pulls bright greens towards olive).
-export const LOOKS = {
-  golden: { // late afternoon as in the design pictures: low warm sun from the south-west behind the camera, blue sky with golden clouds
-    sky: { image: true, around: true, gain: 0.0959, ground: [0.026, 0.028, 0.0113], top: [0.03, 0.055, 0.10], horizon: [0.22, 0.20, 0.17] },
-    // compass bearing 238 degrees, 20 degrees high: the light in the tree photographs (public/live3d/trees) is baked for exactly this sun
-    sun: { color: [1, 0.796, 0.549], intensity: 3.6, position: [-207.2, 88.9, 129.5], shadowExtent: 160, shadowFar: 700 },
-    haze: { density: 0.00025, height: 60, tint: [0.86, 1.0, 1.22], sun: [0.796, 0.632, 0.438], sky: [0.0271, 0.0463, 0.0813] },
-    forest: { sun: 0.77, sky: [0.250, 0.227, 0.205], deepSky: 0.03, deepSun: 0.01 },
-    cloudShadow: 0, exposure: 13.06,
-    grade: { punch: 1.34, saturation: 1.40, slope: [1.0, 0.985, 0.985], shadows: [-0.07, 0.01, 0.07], highlights: [0.02, -0.005, -0.015], greens: 0.8 },
-  },
-  midday: { // high, nearly white sun, crisp and clear
-    sky: { image: true, gain: 0.12, tint: [0.86, 0.97, 1.12], ground: [0.045, 0.05, 0.024], top: [0.035, 0.07, 0.14], horizon: [0.24, 0.26, 0.28] },
-    sun: { color: [1, 0.94, 0.84], intensity: 4.2, position: [-120, 230, 75], shadowExtent: 150, shadowFar: 700 },
-    haze: { density: 0.0004, height: 55, tint: [0.86, 1.0, 1.22], sun: [0.9, 0.85, 0.76], sky: [0.045, 0.07, 0.11] },
-    forest: { sun: 0.77, sky: [0.250, 0.227, 0.205], deepSky: 0.03, deepSun: 0.01 },
-    cloudShadow: 0.36, exposure: 9,
-    grade: { punch: 1.34, saturation: 1.34, slope: [1.0, 1.0, 1.0], shadows: [-0.05, 0.0, 0.05], highlights: [0, 0, 0], greens: 0.6 },
-  },
-  overcast: { // soft, almost shadowless monsoon light
-    sky: { gain: 1, ground: [0.03, 0.034, 0.022], top: [0.22, 0.24, 0.26], horizon: [0.17, 0.185, 0.2] },
-    sun: { color: [1, 0.98, 0.94], intensity: 0.5, position: [-207.2, 160, 129.5], shadowExtent: 150, shadowFar: 700 },
-    haze: { density: 0.0013, height: 70, tint: [0.95, 1.0, 1.06], sun: [0.1, 0.1, 0.1], sky: [0.16, 0.175, 0.19] },
-    forest: { sun: 0.77, sky: [0.250, 0.227, 0.205], deepSky: 0.03, deepSun: 0.01 },
-    cloudShadow: 0, exposure: 9,
-    grade: { punch: 1.3, saturation: 1.15, slope: [1.0, 1.0, 1.0], shadows: [-0.02, 0.0, 0.03], highlights: [0, 0, 0], greens: 0.5 },
-  },
+// ---------- light, sky and colour ----------
+// Late afternoon, as in the design pictures: low warm sun from the south-west behind the camera, blue sky with golden clouds.
+// The light on trees, ground, buildings and people was worked out offline for exactly this sun and sky (see tools/live3d/README.md),
+// so another time of day needs all of it again; changing the numbers here moves only part of the light.
+// Colours are linear [r, g, b] where a value may go above 1. The brightness scale is physical (sun, sky and haze share one
+// unit; `exposure` brings it to the screen), taken from the design pictures.
+const LIGHT = {
+  // the cloud pictures in public/live3d/sky, `gain` = brightness; until they arrive a gradient horizon -> top. ground = light coming up from the sunlit land
+  sky: { gain: 0.0959, ground: [0.026, 0.028, 0.0113], top: [0.03, 0.055, 0.10], horizon: [0.22, 0.20, 0.17] },
+  // compass bearing 238 degrees, 20 degrees high
+  sun: { color: [1, 0.796, 0.549], intensity: 3.6, position: [-207.2, 88.9, 129.5], shadowExtent: 160, shadowFar: 700 },
+  // density per metre, height over which it thins, tint = how much more blue than red it takes away, sun / sky = the light it scatters towards the viewer
+  haze: { density: 0.00025, height: 60, tint: [0.86, 1.0, 1.22], sun: [0.796, 0.632, 0.438], sky: [0.0271, 0.0463, 0.0813] },
+  // sun = share of the sunlight that reaches the trees, sky = sky light on them; deepSky / deepSun = how much of it is left deep inside the forest
+  forest: { sun: 0.77, sky: [0.250, 0.227, 0.205], deepSky: 0.03, deepSun: 0.01 },
+  exposure: 13.06,
+  // punch (contrast), saturation, slope (white level per channel), shadows / highlights (tints added to dark and light parts), greens (0-1, pulls bright greens towards olive)
+  grade: { punch: 1.34, saturation: 1.40, slope: [1.0, 0.985, 0.985], shadows: [-0.07, 0.01, 0.07], highlights: [0.02, -0.005, -0.015], greens: 0.8 },
 };
-const DEFAULT_LOOK = 'golden';
-const requested = new URLSearchParams(location.search).get('look');
-export const LOOK_NAME = LOOKS[requested] ? requested : DEFAULT_LOOK;
-const LOOK = LOOKS[LOOK_NAME];
 
 // Desktop and other big (landscape, wider than 760 px) screens show the model this much larger than the authored
 // camera positions: each desktop preset sits 1 / DESKTOP_ZOOM of its distance from its target. Phones and portrait
@@ -114,7 +91,7 @@ export const CONFIG = {
     amphitheater: closer({ target: [-36, 5, 7], position: [-22, 40, 52] }),
     'prayer-hall': closer({ target: [-58, 14, -74], position: [-44, 46, -30] }),
     parking: closer({ target: [-20, 4, -10], position: [22, 70, 62] }),
-    'gate-south': closer({ target: [40, -14, 76], position: [54, 12, 98] }),
+    'gate-south': closer({ target: [38, -16, 77], position: [17, 4.5, 104] }),
     'gate-west': closer({ target: [-38, -2, 43], position: [-18, 28, 80] }),
   },
   // Opening shot: the camera flies through `path` ([x, y, z] waypoints, low over the forest from the south-east)
@@ -125,24 +102,25 @@ export const CONFIG = {
     mobile: { path: [[290, 70, 420], [170, 96, 360], [70, 170, 330]], look: [60, 4, 60] },
   },
 
-  // Drifting cloud shadows (strength per look: `cloudShadow`). size = metres per cloud patch, wind = drift in m/s [x, z],
-  // cover = 0–1 share of the ground in shade, soft = edge softness.
-  clouds: { size: 210, wind: [5.5, 2.2], cover: 0.4, soft: 0.2 },
-
-  // Moving cars: they drive `inbound` (road centreline, [x, z]) from the south gate up the hairpin road, along the access
+  // Moving cars: they drive `inbound` (road centreline, [x, z]) from the forest through the south gate, up the hairpin road, along the access
   // road, round the turning head and up the parking drive to the ring road, go once round `loop`, and leave the way
   // they came on the other side of the road. lane = offset to the left of travel (m).
-  // Junction corners and the hairpin carry extra points so the driving line is a round arc, not a sharp corner.
+  // Junction corners and the hairpin carry extra points so the driving line is a round arc, not a sharp corner. Where the way back
+  // needs another line (a wider circle on the turning head) a point has two more numbers: [x, z, x on the way back, z on the way back].
+  // No bend is tighter than 3.5 m, about what a real car can do.
   traffic: {
     count: QUALITY.cars, speed: 7.5, cornerSpeed: 3, lane: 1.75,
-    inbound: [[37.5, 78.75], [39, 58.5], [45, 42], [55.5, 22.5], [67.5, 0], [78, -19.2], [87, -36],
+    inbound: [[-1.4, 120.7], [1.4, 115.4], [4.9, 110.4], [9.4, 106.3], [14.4, 103], [19.5, 99.8], [24.6, 96.6], [28.8, 94], [31.4, 92.4], // from under the trees
+      [33.8, 90.7], [35.6, 88.4], [36.8, 85.7], [37.2, 82.2], [37.5, 78.75], [39, 58.5], [45, 42], [55.5, 22.5], [67.5, 0], [78, -19.2], [87, -36],
       [88.5, -38.9], [89.3, -42], [88.5, -45.2], [86.2, -47.5], [83, -48.3], [79.9, -47.5], [77.5, -45.2], // hairpin
-      [67.5, -37.2], [52.5, -21.75], [36, -7.5],                                                             // hairpin junction
-      [30, -4.95], [24, -1.8], [15, 3.9], [6.45, 7.8], [-2.25, 11.33], [-11.4, 15], [-20.7, 18.6], [-27.75, 21.45], // access road
-      [-32.54, 24.8], [-36, 26.8], [-39.46, 24.8], [-39.46, 20.8], [-36, 18.8],                               // round the turning head
-      [-32.63, 17.39], [-29.16, 13.85], [-24.96, 9.56], [-20.76, 5.28], [-16.56, 0.99], [-13.95, -2.4]],      // up the parking drive
-    loop: [[-16.5, -5.9], [-20.9, -6.9], [-28.5, -5.25], [-42, -3], [-57, -4.2], [-65.7, -15], [-67.5, -28.5], [-61.2, -42.3], [-48, -52.8],
-      [-30, -57.9], [-13.5, -55.2], [0, -46.8], [7.8, -36], [9, -21.3], [0, -11.7], [-9.2, -9.6], [-12.6, -6.8]],
+      [67.5, -37.2], [52.5, -21.75], [36, -7.5], // hairpin junction
+      [30, -4.95], [24, -1.8], [15, 3.9], [6.45, 7.8], [-2.25, 11.33], [-11.4, 15], [-20.7, 18.6], // access road
+      [-28.1, 20.9, -28.6, 22.4], [-32.9, 24.2, -33.8, 26.6], [-36.1, 26.3, -38.4, 27.4], [-39.46, 24.8, -41.6, 23.6], [-39.46, 20.8, -40.7, 19], [-35.7, 19.3, -36.4, 16.9], [-32.2, 17.8, -31.8, 17], // round the turning head
+      [-28.9, 14.1], [-24.96, 9.56], [-20.8, 4.8, -20.76, 5.28], [-15.3, 2.1, -16.56, 0.99], [-14.1, -2.6, -13.95, -2.4]], // up the parking drive
+    loop: [[-16.5, -6.2], [-21.1, -6.9], [-28.9, -4.7], [-42, -3], [-56.5, -4.6], [-63.9, -14.6], [-64.5, -21.5], [-64.4, -28.6], [-62.6, -35.2],
+      [-58.8, -41], [-46.6, -50.2], [-38.2, -53.3], [-29.6, -56], [-13.5, -55.2], [0, -46.8], [7.8, -36], [9, -21.3], [0, -11.7], [-9.2, -9.6], [-12.6, -6.8]],
+    // start of each car in turn, as a share of a lap: the first 3, the first 5 and all 7 keep clear of each other where the lanes cross (hairpin, turning head, ring road)
+    start: [0, 0.729, 0.271, 0.542, 0.814, 0.754, 0.788],
     cars: [[1, 0], [0, 1], [2, 3], [0, 2], [1, 4], [2, 0], [0, 6]], // [body, paint] of each car in turn: see KINDS and PAINTS in cars.js
   },
   // Hills beyond the terrain: how far they reach past its border, the height of the valley floor between them, how high the
@@ -158,7 +136,7 @@ export const CONFIG = {
   unit: 1 / 8.861,
   // Ground: [west, south, east, north] edges in metres of the two baked pictures and the brightest value each can hold.
   // tops = model parts whose level surfaces take their light from the ground picture too (names start with ...).
-  ground: { site: [-96, -84, 128, 84], valley: [-700, -700, 700, 700], brightest: 6, brightestValley: 3, tops: ['Amphi_', 'MainBuilding_Plinth', 'PrayerHall_Plinth', 'SecurityCabin_Plinth', 'Pool_Coping'] },
+  ground: { site: [-96, -112, 128, 84], valley: [-700, -700, 700, 700], brightest: 6, brightestValley: 3, tops: ['Amphi_', 'MainBuilding_Plinth', 'PrayerHall_Plinth', 'SecurityCabin_Plinth', 'Pool_Coping'] },
   // Pool: depth of the water in metres; wall = the building's front beside it, for the mirror image ([normal x, normal z,
   // distance from the origin, height of its roof]); eye = where the mirrored panorama was taken [x, z].
   water: { depth: 1.55, ripple: 0.85, glitter: 0.5, wall: [-0.469, -0.883, 44.8, 15], eye: [-39.75, -36.75] },
@@ -191,7 +169,5 @@ export const CONFIG = {
   // softness = metres of blur per metre between the object and its shadow (the real sun is ~0.01; haze makes it look wider),
   // maxBlur = widest blur in metres. Samples per tier: QUALITY.softShadows [blocker search, filter]. Phones keep plain soft shadows.
   shadows: { softness: 0.045, maxBlur: 2.4 },
-  // sky / sun / haze / forest / exposure / grade come from the active look (see LOOKS above)
-  ...LOOK,
-
+  ...LIGHT, // sky, sun, haze, forest, exposure, grade (see above)
 };

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """
 Writes the download list of the 3D scene (names and sizes) into src/hero/prefetch.js, and checks it.
+Models that gzip makes clearly smaller also get a packed copy, <name>.gz: that is what visitors download.
 
     python tools/live3d/manifest.py            # after adding, removing or replacing a file in public/live3d
     python tools/live3d/manifest.py --check    # only compare; exit code 1 when the list is out of date
 
 Three lists: files for everyone, for desktops ("full", tiers ultra and high) and for phones ("small", tier low).
 """
+import gzip
 import json
 import re
 import sys
@@ -19,16 +21,41 @@ CODE = ROOT / 'src' / 'hero' / 'prefetch.js'
 FULL = re.compile(r'^(plants/(trees\.|bark)|ground-light\.webp|trees/128/)')
 SMALL = re.compile(r'^(ground-light-small\.webp|trees/64/)')
 LATER = re.compile(r'^people-near\.')  # fetched once the scene is on screen (people.js)
+MODEL = re.compile(r'\.(glb|bin)$')  # hosts compress .json themselves; pictures are compressed already
 
 
-def lists():
+def packed(write=False):
+    """{name: bytes} of the packed copies. With `write` they are brought up to date, otherwise a wrong one raises SystemExit."""
+    out = {}
+    for path in sorted(p for p in LIVE.rglob('*') if p.is_file() and MODEL.search(p.name)):
+        raw, copy, name = path.read_bytes(), path.with_name(path.name + '.gz'), path.relative_to(LIVE).as_posix()
+        small = gzip.compress(raw, 9, mtime=0)
+        if len(small) > min(0.9 * len(raw), len(raw) - 30 * 1024):  # not worth a second file
+            continue
+        if copy.exists() and gzip.decompress(copy.read_bytes()) == raw:
+            out[name] = copy.stat().st_size
+            continue
+        if not write:
+            raise SystemExit(f'OUT OF DATE: {name}.gz — run tools/live3d/manifest.py')
+        copy.write_bytes(small)
+        out[name] = len(small)
+        print(f'packed {name}: {len(raw) / 1024:.0f} -> {len(small) / 1024:.0f} KB')
+    for copy in LIVE.rglob('*.gz'):
+        if copy.relative_to(LIVE).as_posix()[:-3] not in out:
+            if not write:
+                raise SystemExit(f'OUT OF DATE: {copy.name} belongs to no file — run tools/live3d/manifest.py')
+            copy.unlink()
+    return out
+
+
+def lists(copies):
     out = {'all': {}, 'full': {}, 'small': {}}
     for path in sorted(LIVE.rglob('*')):
         name = path.relative_to(LIVE).as_posix()
-        if not path.is_file() or LATER.match(name):
+        if not path.is_file() or LATER.match(name) or path.suffix == '.gz':
             continue
         kind = 'full' if FULL.match(name) else 'small' if SMALL.match(name) else 'all'
-        out[kind][name] = max(1, round(path.stat().st_size / 1024))
+        out[kind][name] = max(1, round(copies.get(name, path.stat().st_size) / 1024))
     return out
 
 
@@ -44,8 +71,11 @@ def block(found):
 
 def main():
     code = CODE.read_text(encoding='utf-8')
-    found = lists()
+    copies = packed(write='--check' not in sys.argv)
+    found = lists(copies)
     new = re.sub(r'  // <files>.*?// </files>', lambda _: block(found), code, flags=re.S)
+    names = ''.join(f"  '{name}',\n" for name in copies)
+    new = re.sub(r'  // <packed>.*?  // </packed>', lambda _: f'  // <packed>\n{names}  // </packed>', new, flags=re.S)
     total = {k: sum(v.values()) for k, v in found.items()}
     print(f"desktop {(total['all'] + total['full']) / 1024:.1f} MB, phone {(total['all'] + total['small']) / 1024:.1f} MB "
           f"({len(found['all'])} files for everyone, {len(found['full'])} more on desktops, {len(found['small'])} on phones)")

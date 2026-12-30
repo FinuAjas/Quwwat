@@ -5,6 +5,7 @@ import { DESKTOP_ZOOM, isNarrowView } from './config.js';
 
 const FAR = { 1: 520, 2: 230 }; // label visible below this camera distance, by priority (authored camera distances)
 const FADE = 60;                // metres over which labels fade out
+const MENU = 84;                // pixels at the top that belong to the menu bar
 // Desktop presets sit DESKTOP_ZOOM times closer than authored (config.js): scale the distances the same way, so the
 // same labels show at each preset as on the authored framing.
 const isNarrow = () => innerWidth <= 760;
@@ -45,11 +46,12 @@ export function createPopups({ scene, camera, stage, hero, hotspots, onResize })
   card.tabIndex = -1;
   const cardObj = new CSS2DObject(card);
   cardObj.center.set(-0.07, 0.5); // card sits to the right of the anchor, vertically centred
+  cardObj.renderOrder = 1; // on top of every label, also of those nearer to the camera
   // The card object is only in the scene while a desktop card is open; on mobile the same
   // element is a bottom sheet outside the CSS2D layer (CSS2DRenderer would otherwise restyle it).
   ['pointerdown', 'wheel'].forEach((t) => card.addEventListener(t, (e) => e.stopPropagation()));
 
-  let openId = null, returnFocus = null;
+  let openId = null, returnFocus = null, cardSize = null;
   function open({ id, anchor }) {
     const c = HOTSPOT_CONTENT[id] ?? { label: id, text: '' };
     card.innerHTML = `
@@ -67,6 +69,7 @@ export function createPopups({ scene, camera, stage, hero, hotspots, onResize })
     card.setAttribute('aria-labelledby', 'card-title');
     card.querySelector('.card__close').addEventListener('click', () => hotspots.clear());
     openId = id;
+    cardSize = null;
     returnFocus = document.activeElement?.classList?.contains('pin') ? document.activeElement : null;
 
     card.classList.remove('is-open');
@@ -119,6 +122,17 @@ export function createPopups({ scene, camera, stage, hero, hotspots, onResize })
   function update() {
     const w = stage.clientWidth, h = stage.clientHeight;
     placed.length = 0;
+    if (cardObj.parent) { // the open card takes its place first: labels it would cover are hidden
+      cardSize ||= card.offsetHeight ? { w: card.offsetWidth, h: card.offsetHeight } : null;
+      tmp.copy(cardObj.position).project(camera);
+      if (cardSize) {
+        const y = (1 - tmp.y) / 2 * h, half = cardSize.h / 2; // height of the anchor on the screen
+        const shift = THREE.MathUtils.clamp(Math.max(MENU - (y - half), Math.min(0, h - 16 - (y + half))), -0.8 * half, 0.8 * half); // clear of the menu and the lower edge
+        cardObj.center.y = (half - shift) / cardSize.h;
+        card.style.setProperty('--tip', `${cardObj.center.y * 100}%`); // the tip still points at the place
+        placed.push({ x: (tmp.x + 1) / 2 * w + cardSize.w * 0.07, y: y - half + shift, ...cardSize });
+      }
+    }
     for (const l of labels) {
       const d = tmp.copy(l.obj.position).distanceTo(camera.position);
       const k = isNarrowView() ? 1 : 1 / DESKTOP_ZOOM;
@@ -128,9 +142,9 @@ export function createPopups({ scene, camera, stage, hero, hotspots, onResize })
       tmp.project(camera);
       const lw = (l.w ||= l.el.offsetWidth || 120), lh = (l.h ||= l.el.offsetHeight || 50);
       const x = (tmp.x + 1) / 2 * w - lw / 2, y = (1 - tmp.y) / 2 * h - lh;
-      const overlaps = placed.some((r) => x < r.x + r.w + 6 && x + lw + 6 > r.x && y < r.y + 34 && y + 34 > r.y);
+      const overlaps = placed.some((r) => x < r.x + r.w + 6 && x + lw + 6 > r.x && y < r.y + r.h && y + 34 > r.y);
       const hidden = o <= 0.01 || l.spot.id === openId || overlaps || tmp.z > 1;
-      if (!hidden) placed.push({ x, y, w: lw });
+      if (!hidden) placed.push({ x, y, w: lw, h: 34 });
       l.el.style.opacity = hidden ? 0 : o.toFixed(2);
       l.el.classList.toggle('is-hidden', hidden);
       l.el.tabIndex = hidden ? -1 : 0;

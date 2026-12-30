@@ -1,0 +1,92 @@
+// Builds public/live3d/site.glb: the project's model with the baked structures in place of the plain ones.
+// usage: node export_site.mjs <out.glb>
+import { LIVE, WEB, MODELS } from './live_paths.mjs';
+import { NodeIO, Document } from '@gltf-transform/core';
+import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
+import { prune, dedup, quantize, reorder, mergeDocuments, unpartition } from '@gltf-transform/functions';
+import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
+import fs from 'node:fs';
+const D = LIVE, LMAX = 3;
+await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready]);
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
+const doc = await io.read(MODELS + 'mountain-courtyard.glb');
+mergeDocuments(doc, await io.read(MODELS + 'mountain-courtyard-details.glb'));
+const root = doc.getRoot(), scenes = root.listScenes();
+for (const s of scenes.slice(1)) { for (const c of s.listChildren()) scenes[0].addChild(c); s.dispose(); }
+root.setDefaultScene(scenes[0]);
+const buffer = root.listBuffers()[0], J = JSON.parse(fs.readFileSync(D + 'raw/structures.json')), B = fs.readFileSync(D + 'raw/structures.bin'), AB = B.buffer.slice(B.byteOffset, B.byteOffset + B.length);
+const nodes = new Map(root.listNodes().map((n) => [n.getName(), n])), mats = new Map(root.listMaterials().map((m) => [m.getName(), m]));
+const material = (name) => { if (!mats.has(name)) mats.set(name, doc.createMaterial(name)); return mats.get(name); };
+const inv = (m) => { // inverse of an affine column-major matrix
+  const [a, b, c, , d, e, f, , g, h, i, , x, y, z] = m, A = e * i - f * h, Bq = f * g - d * i, C = d * h - e * g, t = 1 / (a * A + b * Bq + c * C);
+  const r = [A * t, (c * h - b * i) * t, (b * f - c * e) * t, Bq * t, (a * i - c * g) * t, (c * d - a * f) * t, C * t, (b * g - a * h) * t, (a * e - b * d) * t];
+  return { r, t: [-(r[0] * x + r[3] * y + r[6] * z), -(r[1] * x + r[4] * y + r[7] * z), -(r[2] * x + r[5] * y + r[8] * z)] };
+};
+/** Take the grain of the light computation out: average each vertex with neighbours of similar brightness. */
+function smooth(at, idx, n) {
+  for (let pass = 0; pass < 4; pass++) {
+    const sum = new Float32Array(n * 3), w = new Float32Array(n).fill(1); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) sum[i * 3 + k] = at[i * 8 + k];
+    for (let t = 0; t < idx.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0], [1, 0], [2, 1], [0, 2]]) {
+      const i = idx[t + a], j = idx[t + b]; let d = 0; for (let k = 0; k < 3; k++) d += (at[i * 8 + k] - at[j * 8 + k]) ** 2;
+      const q = Math.exp(-d / 0.0035) * 0.5; w[i] += q; for (let k = 0; k < 3; k++) sum[i * 3 + k] += at[j * 8 + k] * q;
+    }
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) at[i * 8 + k] = sum[i * 3 + k] / w[i];
+  }
+}
+let before = 0, after = 0;
+for (const [name, m] of Object.entries(J)) {
+  const node = nodes.get(name); if (!node) { console.warn('no node', name); continue; }
+  const F = (k, w, T = Float32Array) => new T(AB, m[k][0], m[k][1]);
+  const pos = F('pos'), nor = F('nor'), uv = F('uv'), rnd = F('rnd'), col = F('col'), light = F('light'), idx = F('idx', 1, Uint32Array), n = m.n;
+  const at = new Float32Array(n * 8); // light, normal, uv: how far a simplified surface may drift from them
+  for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { at[i * 8 + k] = Math.sqrt(Math.min(1, light[i * 3 + k] / LMAX)); at[i * 8 + 3 + k] = nor[i * 3 + k]; } at[i * 8 + 6] = uv[i * 2]; at[i * 8 + 7] = uv[i * 2 + 1]; }
+  smooth(at, idx, n);
+  const [out] = MeshoptSimplifier.simplifyWithAttributes(idx, pos, 3, at, 8, [0.10, 0.10, 0.10, 0.03, 0.03, 0.03, 1, 1], null, 0, 0.008, ['ErrorAbsolute']);
+  before += idx.length / 3; after += out.length / 3;
+  const [ix, count] = MeshoptSimplifier.compactMesh(out), pick = new Uint32Array(count); out.forEach((o, k) => { /* old index */ });
+  const map = ix; // old vertex -> new vertex
+  for (let i = 0; i < n; i++) if (map[i] !== 0xffffffff) pick[map[i]] = i;
+  const parent = node.getParentNode(), M = parent ? inv(parent.getWorldMatrix()) : { r: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] };
+  const P = new Float32Array(count * 3), N = new Float32Array(count * 3), U = new Float32Array(count * 2), L = new Uint8Array(count * 4), C = new Uint8Array(count * 4);
+  for (let j = 0; j < count; j++) {
+    const i = pick[j]; const [x, y, z] = pos.subarray(i * 3), [a, b, c] = nor.subarray(i * 3), { r, t } = M;
+    P.set([r[0] * x + r[3] * y + r[6] * z + t[0], r[1] * x + r[4] * y + r[7] * z + t[1], r[2] * x + r[5] * y + r[8] * z + t[2]], j * 3);
+    N.set([r[0] * a + r[3] * b + r[6] * c, r[1] * a + r[4] * b + r[7] * c, r[2] * a + r[5] * b + r[8] * c], j * 3);
+    U.set([Math.round(uv[i * 2] * 512) / 512, Math.round(uv[i * 2 + 1] * 512) / 512], j * 2);
+    for (let k = 0; k < 3; k++) { L[j * 4 + k] = Math.round(at[i * 8 + k] * 255); C[j * 4 + k] = Math.round(col[i * 3 + k] * 255); } L[j * 4 + 3] = Math.round(rnd[i] * 255); C[j * 4 + 3] = 255;
+  }
+  const acc = (arr, type, norm = false) => doc.createAccessor().setBuffer(buffer).setArray(arr).setType(type).setNormalized(norm);
+  const prim = doc.createPrimitive().setMaterial(material(name.endsWith('_Ridge') ? 'Roof_Ridge' : m.mat))
+    .setIndices(acc(count > 65535 ? new Uint32Array(out) : new Uint16Array(out), 'SCALAR')).setAttribute('POSITION', acc(P, 'VEC3')).setAttribute('NORMAL', acc(N, 'VEC3')).setAttribute('TEXCOORD_0', acc(U, 'VEC2')).setAttribute('_LIGHT', acc(L, 'VEC4', true));
+  if (m.mat === 'Site_Furniture') prim.setAttribute('COLOR_0', acc(C, 'VEC4', true));
+  node.setMesh(doc.createMesh(name).addPrimitive(prim)).setTranslation([0, 0, 0]).setRotation([0, 0, 0, 1]).setScale([1, 1, 1]);
+  node.setExtension('EXT_mesh_gpu_instancing', null); const ex = { ...node.getExtras() }; delete ex.recomputeNormals; node.setExtras(ex);
+}
+console.log('structures: triangles', before, '->', after);
+{ // the road outside the south gate and the land shaped to it
+  const J2 = JSON.parse(fs.readFileSync(D + 'raw/gate_road.json')), B2 = fs.readFileSync(D + 'raw/gate_road.bin'), A2 = B2.buffer.slice(B2.byteOffset, B2.byteOffset + B2.length);
+  const F2 = (k, f, T = Float32Array) => new T(A2, J2[k][f][0], J2[k][f][1]), acc = (arr, type, norm = false) => doc.createAccessor().setBuffer(buffer).setArray(arr).setType(type).setNormalized(norm);
+  const index = (k) => { const i = F2(k, 'idx', Uint32Array); return acc(J2[k].pos[1] / 3 > 65535 ? new Uint32Array(i) : new Uint16Array(i), 'SCALAR'); };
+  const t = nodes.get('Terrain'), W = t.getWorldMatrix(), P = new Float32Array(F2('t', 'pos')), { r, t: o } = inv(W);
+  for (let i = 0; i < P.length; i += 3) { const [x, y, z] = P.subarray(i, i + 3); P.set([r[0] * x + r[3] * y + r[6] * z + o[0], r[1] * x + r[4] * y + r[7] * z + o[1], r[2] * x + r[5] * y + r[8] * z + o[2]], i); }
+  const prim = t.getMesh().listPrimitives()[0]; prim.setIndices(index('t')).setAttribute('POSITION', acc(P, 'VEC3')).setAttribute('COLOR_0', acc(new Uint8Array(F2('t', 'col')), 'VEC3', true)); if (prim.getAttribute('NORMAL')) prim.setAttribute('NORMAL', acc(new Float32Array(F2('t', 'nor')), 'VEC3'));
+  const group = doc.createNode('Roads_Outside'); t.getParentNode().addChild(group);
+  for (const [k, name, mat] of [['r', 'Road_Outside', 'Paving_Road'], ['s', 'Road_Outside_Shoulders', 'Ground_Shoulder'], ['m', 'Road_Outside_Markings', 'Road_Marking'], ['w', 'Road_Wedge', 'Paving_Road']]) {
+    const p2 = doc.createPrimitive().setMaterial(material(mat)).setIndices(index(k)).setAttribute('POSITION', acc(new Float32Array(F2(k, 'pos')), 'VEC3')).setAttribute('NORMAL', acc(new Float32Array(F2(k, 'nor')), 'VEC3'));
+    if (k === 's') p2.setAttribute('COLOR_0', acc(new Uint8Array(F2(k, 'col')), 'VEC3', true));
+    group.addChild(doc.createNode(name).setMesh(doc.createMesh(name).addPrimitive(p2)).setExtras({ receiveShadow: true }));
+  }
+  for (const [name, [at, n]] of Object.entries(J2.heights)) { // the roads inside, level with each other where they meet
+    const h = new Float32Array(A2, at, n), node = nodes.get(name), M = node.getWorldMatrix(), { r: q, t: c } = inv(M), part = node.getMesh().listPrimitives()[0], from = part.getAttribute('POSITION'), V = new Float32Array(n * 3), e = [];
+    if (from.getCount() !== n) throw new Error(`${name}: ${from.getCount()} points, expected ${n}`);
+    for (let i = 0; i < n; i++) {
+      from.getElement(i, e); const x = M[0] * e[0] + M[4] * e[1] + M[8] * e[2] + M[12], z = M[2] * e[0] + M[6] * e[1] + M[10] * e[2] + M[14], y = h[i];
+      V.set([q[0] * x + q[3] * y + q[6] * z + c[0], q[1] * x + q[4] * y + q[7] * z + c[1], q[2] * x + q[5] * y + q[8] * z + c[2]], i * 3);
+    }
+    part.setAttribute('POSITION', acc(V, 'VEC3'));
+  }
+}
+for (const n of root.listNodes()) if (/^(Rocks_|People_|Cars_)/.test(n.getName()) && n.getMesh()) n.dispose(); // delivered separately
+await doc.transform(prune({ keepLeaves: true, keepAttributes: true }), dedup(), unpartition(), reorder({ encoder: MeshoptEncoder, target: 'size' }), quantize({ quantizePosition: 16, quantizeNormal: 10, quantizeTexcoord: 16, pattern: /^(POSITION|NORMAL)$/ }));
+doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER });
+await io.write(process.argv[2], doc); console.log('written', process.argv[2], (fs.statSync(process.argv[2]).size / 1024).toFixed(0), 'KB', 'nodes', root.listNodes().length);

@@ -12,8 +12,8 @@ const DRAG_PX = 6, CLICK_MS = 500;
  * Meshes in a file that arrives later can belong to a hotspot too: `userData.hotspotZone = <its id>` (the people at
  * the play area and the amphitheatre). `addParts(root)` registers them; hovering or clicking one acts on that hotspot.
  */
-export function createHotspots({ camera, dom, hero, site, rig, heightAt }) {
-  const raycaster = new THREE.Raycaster();
+export function createHotspots({ camera, dom, hero, site, rig, heightAt, treeTopAt }) {
+  const raycaster = new THREE.Raycaster(), sight = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   const anchors = new Map(site.anchors.map((a) => [a.userData.hotspotId, a]));
 
@@ -127,6 +127,41 @@ export function createHotspots({ camera, dom, hero, site, rig, heightAt }) {
   });
   dom.addEventListener('keydown', (e) => { if (e.key === 'Escape') clear(); });
 
+  /** Direction to look at a place from: the one from now, or as much higher up as buildings, the hill and trees require. */
+  function clearView(spot, focus, distance) {
+    const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(rig.controls.target)), now = s.phi;
+    const inTheWay = [...pickables.filter((o) => o !== spot.object), ...occluders], step = THREE.MathUtils.degToRad(6), highest = THREE.MathUtils.degToRad(30);
+    const from = (phi) => new THREE.Vector3().setFromSphericalCoords(1, phi, s.theta);
+    // the middle of the place and eight points around it
+    const middle = spot.box.getCenter(new THREE.Vector3()), half = spot.box.getSize(new THREE.Vector3()).multiplyScalar(0.3), p = new THREE.Vector3(), q = new THREE.Vector3();
+    const points = Array.from({ length: 9 }, (_, i) => {
+      const a = (i * Math.PI) / 4, k = i < 8 ? 1 : 0, x = middle.x + Math.cos(a) * half.x * k, z = middle.z + Math.sin(a) * half.z * k;
+      return new THREE.Vector3(x, Math.max(middle.y, heightAt(x, z) + 1), z);
+    });
+    const amongTrees = (phi) => { // how many of these points trees hide (one right at the camera dissolves, see forest.js)
+      q.copy(focus).addScaledVector(from(phi), distance);
+      return points.filter((a) => {
+        const far = a.distanceTo(q) - 14;
+        for (let d = 3; d < far; d += 2) if (p.copy(q).sub(a).setLength(d).add(a).y < treeTopAt(p.x, p.z)) return true;
+        return false;
+      }).length;
+    };
+    const behindWalls = (phi) => { // looks from the place towards the camera, so that a camera inside a building counts as well
+      const dir = from(phi);
+      sight.set(focus.clone().addScaledVector(dir, 4), dir);
+      sight.far = distance - 4;
+      return sight.intersectObjects(inTheWay, true).length > 0;
+    };
+    let best = now, fewest = Infinity;
+    for (let phi = now; phi > highest - step; phi -= step) {
+      const at = phi === now ? now : Math.max(highest, phi), n = amongTrees(at);
+      if (n >= fewest || behindWalls(at)) continue;
+      best = at; fewest = n;
+      if (n < 4) break; // most of it is in sight
+    }
+    return from(best === now ? now : Math.max(highest, best - step)); // a little more, so that it does not just peep over a roof
+  }
+
   // ---------- API ----------
   function select(id, { fly = true } = {}) {
     const spot = byId.get(id);
@@ -136,7 +171,8 @@ export function createHotspots({ camera, dom, hero, site, rig, heightAt }) {
     if (fly) {
       const focus = spot.sphere.center.clone();
       focus.y = heightAt(focus.x, focus.z) + Math.min(6, spot.box.max.y - spot.box.min.y) * 0.4;
-      rig.focus(focus, THREE.MathUtils.clamp(spot.sphere.radius * 3.4, 45, 150));
+      const distance = THREE.MathUtils.clamp(spot.sphere.radius * 3.4, 45, 150);
+      rig.focus(focus, distance, clearView(spot, focus, distance));
     }
     hero.dispatchEvent(new CustomEvent('hotspot:select', { detail: { id: spot.id, title: spot.title, anchor: spot.anchor, object: spot.object } }));
   }

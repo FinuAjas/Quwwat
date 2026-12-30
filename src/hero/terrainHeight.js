@@ -6,25 +6,28 @@ import * as THREE from 'three';
  * (highest surface wins); queries are then a bilinear lookup — cheap enough to run every
  * frame for camera collision, unlike raycasting 100k+ triangles.
  *
- * @param {THREE.Mesh} terrainMesh
+ * @param {THREE.Mesh | THREE.Mesh[]} surface one mesh, or several that belong together (the pieces of a road)
  * @param {{cell?: number, maxCells?: number}} [opts] cell size in metres (auto-enlarged for huge terrains)
  */
-export function createHeightSampler(terrainMesh, { cell = 2.5, maxCells = 640 } = {}) {
-  terrainMesh.updateWorldMatrix(true, false);
-  const geo = terrainMesh.geometry;
-  const pos = geo.attributes.position, index = geo.index;
-  const m = terrainMesh.matrixWorld;
-
-  // world-space vertices
-  const n = pos.count, vx = new Float32Array(n), vy = new Float32Array(n), vz = new Float32Array(n);
+export function createHeightSampler(surface, { cell = 2.5, maxCells = 640 } = {}) {
+  // world-space vertices, and the corners of all triangles
+  const meshes = [surface].flat(), n = meshes.reduce((sum, mesh) => sum + mesh.geometry.attributes.position.count, 0);
+  const vx = new Float32Array(n), vy = new Float32Array(n), vz = new Float32Array(n), corners = [];
   const v = new THREE.Vector3();
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, minY = Infinity;
-  for (let i = 0; i < n; i++) {
-    v.fromBufferAttribute(pos, i).applyMatrix4(m);
-    vx[i] = v.x; vy[i] = v.y; vz[i] = v.z;
-    if (v.x < minX) minX = v.x; if (v.x > maxX) maxX = v.x;
-    if (v.z < minZ) minZ = v.z; if (v.z > maxZ) maxZ = v.z;
-    if (v.y < minY) minY = v.y;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, minY = Infinity, first = 0;
+  for (const mesh of meshes) {
+    mesh.updateWorldMatrix(true, false);
+    const pos = mesh.geometry.attributes.position, index = mesh.geometry.index;
+    for (let k = 0; k < pos.count; k++) {
+      const i = first + k;
+      v.fromBufferAttribute(pos, k).applyMatrix4(mesh.matrixWorld);
+      vx[i] = v.x; vy[i] = v.y; vz[i] = v.z;
+      if (v.x < minX) minX = v.x; if (v.x > maxX) maxX = v.x;
+      if (v.z < minZ) minZ = v.z; if (v.z > maxZ) maxZ = v.z;
+      if (v.y < minY) minY = v.y;
+    }
+    for (let k = 0; k < (index ? index.count : pos.count); k++) corners.push(first + (index ? index.getX(k) : k));
+    first += pos.count;
   }
   cell = Math.max(cell, (maxX - minX) / maxCells, (maxZ - minZ) / maxCells);
   const nx = Math.max(2, Math.ceil((maxX - minX) / cell) + 1), nz = Math.max(2, Math.ceil((maxZ - minZ) / cell) + 1);
@@ -32,9 +35,8 @@ export function createHeightSampler(terrainMesh, { cell = 2.5, maxCells = 640 } 
   const put = (i, j, y) => { const k = j * nx + i; if (!(grid[k] >= y)) grid[k] = y; };
 
   // rasterise triangles (sample points = grid nodes)
-  const triCount = index ? index.count / 3 : n / 3;
-  for (let t = 0; t < triCount; t++) {
-    const a = index ? index.getX(t * 3) : t * 3, b = index ? index.getX(t * 3 + 1) : t * 3 + 1, c = index ? index.getX(t * 3 + 2) : t * 3 + 2;
+  for (let t = 0; t + 2 < corners.length; t += 3) {
+    const a = corners[t], b = corners[t + 1], c = corners[t + 2];
     const ax = vx[a], az = vz[a], bx = vx[b], bz = vz[b], cx = vx[c], cz = vz[c];
     const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
     if (Math.abs(den) < 1e-9) continue; // vertical or degenerate

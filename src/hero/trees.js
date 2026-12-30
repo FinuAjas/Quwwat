@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { QUALITY } from './config.js';
-import { OCT_GLSL, SITE_LIGHT_GLSL, createCopier } from './forest.js';
+import { OCT_GLSL, SITE_LIGHT_GLSL, TOO_CLOSE, createCopier } from './forest.js';
 import { bitmap, bytes, json } from './prefetch.js';
 
 /**
@@ -103,7 +103,8 @@ const VERT = /* glsl */`
     vec3 n = normalize(aFace.xyz), t = normalize(aSide.xyz + vec3(1e-4)), b = cross(n, t);
     vN = toWorld(mirrorTree(n, uSide, aKind.y)); vT = toWorld(mirrorTree(t, uSide, aKind.y)); vB = toWorld(mirrorTree(b, uSide, aKind.y));
     vec3 mid = aPos.xyz + toWorld(mirrorTree(uShape[type].xyz, uSide, aKind.y)) * s; vCrown = vec4(mid, uCrown[type] * s);
-    vFade = smoothstep(uFade.x, uFade.y, distance(cameraPosition, mid));
+    float away = distance(cameraPosition, mid); vFade = smoothstep(uFade.x, uFade.y, away);
+    vFade += smoothstep(${TOO_CLOSE.map((v) => v.toFixed(2))}, away / (uShape[type].w * s)) - 1.0; // below zero: too close, dissolves
     vMatchSun = uMatchSun[type]; vMatchSky = uMatchSky[type];
     vUv2 = uv; vLight = aLight; vVary = aKind.zw; vTint = aTint.rgb * (255.0 / 64.0);
     vec4 mvPosition = viewMatrix * vec4(vWorld, 1.0); gl_Position = projectionMatrix * mvPosition;
@@ -141,9 +142,6 @@ const FRAG = /* glsl */`
     // shade and sky around the tree, as in forest.js
     vec3 rel = vWorld - vCrown.xyz; float along = dot(rel, uSunDir), half2 = max(along * along - dot(rel, rel) + vCrown.w * vCrown.w, 0.0); vec3 E = vWorld + uSunDir * max(sqrt(half2) - along, 0.0);
     vec4 site = siteLight(E.xz); float open = smoothstep(-2.2, 2.2, E.y - site.x);
-    #ifdef USE_FOG
-      open *= cloudShade();
-    #endif
     float above = mix(1.0, uTune.x, smoothstep(-3.0, 7.0, site.y - vWorld.y) * site.z);
     // the baked share of sunlight arrives as flecks, drawn out along the sun's rays
     vec3 sx = normalize(vec3(uSunDir.z, 0.0, -uSunDir.x)), sy = cross(uSunDir, sx); vec2 f = vec2(dot(vWorld, sx), dot(vWorld, sy)) * 0.62; float soft = clamp(length(fwidth(f)) * 14.0, 0.10, 1.0);
@@ -158,7 +156,7 @@ const FRAG = /* glsl */`
       vec3 h = normalize(uSunDir + toCam); float nh = max(dot(n, h), 0.0), a2 = 0.05, d = nh * nh * (a2 - 1.0) + 1.0, fr = 0.04 + 0.96 * pow(1.0 - max(dot(toCam, h), 0.0), 5.0);
       c += (a2 / (d * d) * 0.25 * fr * max(nl, 0.0) * fleck * sun + (0.03 + 0.25 * pow(1.0 - max(dot(n, toCam), 0.0), 5.0)) * smoothstep(-0.2, 0.9, reflect(-toCam, n).y) * front * sky) * gloss * (1.0 - thin); // the leaves' gloss
     } else c = colour * (fleck * sun + light.y * sky + light.w * uBounce * uBounceTint * sun);
-    gl_FragColor = vec4(c / PI, alpha);
+    gl_FragColor = vec4(c / PI, alpha * (1.0 + min(vFade, 0.0)));
     #include <fog_fragment>
   }`;
 
@@ -203,7 +201,7 @@ export async function createNearTrees({ renderer, forest }) {
     for (const s of sets) if (s) for (const m of s) m.geometry.instanceCount = 0;
     const r = Math.ceil((range + 9) / CELL), ci = Math.floor(c.x / CELL), cj = Math.floor(c.z / CELL);
     for (let i = ci - r; i <= ci + r; i++) for (let j = cj - r; j <= cj + r; j++) for (const t of grid.get(key(i, j)) ?? []) {
-      const s = sets[t.type]; if (!s) continue; const v = types[t.type], y = t.y + v.c[2] * t.s, d = Math.hypot(t.x - c.x, y - c.y, t.z - c.z); if (d > range + 1) continue;
+      const s = sets[t.type]; if (!s) continue; const v = types[t.type], y = t.y + v.c[2] * t.s, d = Math.hypot(t.x - c.x, y - c.y, t.z - c.z); if (d > range + 1 || d < v.R * t.s * TOO_CLOSE[0]) continue;
       ball.center.set(t.x, y, t.z); ball.radius = v.R * t.s * 1.05; if (!frustum.intersectsSphere(ball)) continue;
       const m = s[d < split ? 0 : 1], g = m.geometry, k = g.instanceCount; if (k >= MAX) continue;
       g.attributes.aPos.array.set([t.x, t.y, t.z, t.s], k * 4); g.attributes.aKind.array.set([t.type, t.mirror, t.light, t.hue], k * 4); g.instanceCount++;

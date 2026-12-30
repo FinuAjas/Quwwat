@@ -8,26 +8,26 @@ import { getTier } from './tier.js';
 
 export const LIVE = './public/live3d/';
 
-// What is needed for the first picture, with sizes in KB for the progress bar (a wrong size only makes the bar uneven).
-// tools/live3d/manifest.py rewrites this list. full = desktops only (tiers ultra and high), small = phones only (tier low).
+// What is needed for the first picture, with the KB to download for the progress bar (a wrong size only makes the bar uneven).
+// tools/live3d/manifest.py rewrites these lists. full = desktops only (tiers ultra and high), small = phones only (tier low).
 const FILES = {
   // <files>
   all: {
     'birds.bin': 44,
-    'cars.glb': 287,
+    'cars.glb': 221,
     'cars.json': 25,
-    'ground-kind.png': 16,
-    'ground-valley.webp': 348,
-    'people.bin': 1323,
+    'ground-kind.png': 17,
+    'ground-valley.webp': 347,
+    'people.bin': 1135,
     'people.json': 38,
     'places.bin': 65,
     'places.json': 1,
     'plants/low.bin': 46,
     'plants/low.json': 3,
     'plants/low.webp': 251,
-    'rocks.bin': 255,
+    'rocks.bin': 202,
     'rocks.json': 2,
-    'site.glb': 1596,
+    'site.glb': 1087,
     'sky/around.webp': 18,
     'sky/pool.webp': 26,
     'sky/sky-dome.webp': 21,
@@ -44,12 +44,12 @@ const FILES = {
     'surface/stone.webp': 75,
     'surface/water.webp': 7,
     'surface/wood.webp': 13,
-    'trees/trees.bin': 186,
+    'trees/trees.bin': 185,
   },
   full: {
-    'ground-light.webp': 561,
+    'ground-light.webp': 602,
     'plants/bark.webp': 13,
-    'plants/trees.bin': 678,
+    'plants/trees.bin': 533,
     'plants/trees.json': 5,
     'plants/trees.webp': 244,
     'trees/128/arecaA.webp': 95,
@@ -70,7 +70,7 @@ const FILES = {
     'trees/128/trees.json': 2,
   },
   small: {
-    'ground-light-small.webp': 203,
+    'ground-light-small.webp': 216,
     'trees/64/arecaA.webp': 37,
     'trees/64/arecaB.webp': 33,
     'trees/64/ashoka.webp': 54,
@@ -90,6 +90,17 @@ const FILES = {
   },
   // </files>
 };
+// Models are also stored gzipped, as <name>.gz, because many web hosts send .glb and .bin files uncompressed.
+const PACKED = new Set([
+  // <packed>
+  'cars.glb',
+  'people-near.bin',
+  'people.bin',
+  'plants/trees.bin',
+  'rocks.bin',
+  'site.glb',
+  // </packed>
+]);
 
 // Modules app.js needs from the CDN. Preloaded in parallel instead of being discovered one import level at a time.
 // Must match the import map in index.html and mountain-courtyard.html; a stale entry only costs a wasted request.
@@ -115,6 +126,16 @@ const THREE_MODULES = [
 const pending = new Map(); // absolute URL -> Promise<ArrayBuffer>
 let started = false, total = 0, loaded = 0, report = () => {};
 const absolute = (path) => new URL(path, document.baseURI).href;
+const LIVE_URL = absolute(LIVE);
+/** Where to download a file: its packed copy, if there is one and the browser can unpack it. */
+const source = (url) => ('DecompressionStream' in globalThis && url.startsWith(LIVE_URL) && PACKED.has(url.slice(LIVE_URL.length)) ? `${url}.gz` : url);
+
+/** Undo the gzip of a packed copy. Some hosts do that on the way already: then the file does not start with 1f 8b any more. */
+async function unpack(buffer) {
+  const [a, b] = new Uint8Array(buffer, 0, Math.min(2, buffer.byteLength));
+  if (a !== 0x1f || b !== 0x8b) return buffer;
+  return new Response(new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+}
 
 /** Start the downloads and preload three.js. Safe to call more than once. */
 export function prefetchHero() {
@@ -139,11 +160,12 @@ export function prefetchHero() {
 export function onDownload(fn) { report = fn; fn(total ? loaded / total : 0); }
 
 async function download(url, size) {
-  const res = await fetch(url);
+  const from = source(url), finish = from === url ? (buffer) => buffer : unpack;
+  const res = await fetch(from);
   if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
   let counted = 0;
   const count = (n) => { const step = Math.min(size, counted + n) - counted; counted += step; loaded += step; report(loaded / total); };
-  if (!res.body) { const all = await res.arrayBuffer(); count(size); return all; }
+  if (!res.body) { const all = await res.arrayBuffer(); count(size); return finish(all); }
   const reader = res.body.getReader(), chunks = []; let length = 0;
   for (;;) {
     const { done, value } = await reader.read();
@@ -153,16 +175,24 @@ async function download(url, size) {
   count(size);
   const out = new Uint8Array(length); let at = 0;
   for (const c of chunks) { out.set(c, at); at += c.byteLength; }
-  return out.buffer;
+  return finish(out.buffer);
+}
+
+async function get(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
+  return res.arrayBuffer();
 }
 
 /** A file's bytes. An early download is handed out once (its memory then belongs to the caller). */
 export async function bytes(path) {
-  const url = absolute(path), early = pending.get(url);
-  if (early) { pending.delete(url); try { return await early; } catch { /* ask again below */ } }
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
-  return res.arrayBuffer();
+  const url = absolute(path), early = pending.get(url), from = source(url);
+  pending.delete(url);
+  try {
+    if (early) return await early;
+    if (from !== url) return await unpack(await get(from));
+  } catch { /* ask again, for the file as it is */ }
+  return get(url);
 }
 export const json = async (path) => JSON.parse(new TextDecoder().decode(await bytes(path)));
 /** A picture, decoded off the main thread, with its stored values untouched (no colour management, no alpha multiplication). */
