@@ -14,7 +14,9 @@ MOCK = os.path.join(HERE, '..', 'mockups')
 sys.path[:0] = [HERE, os.path.join(MOCK, 'good-hope'), os.path.join(MOCK, 'lib'), MOCK]
 import numpy as np
 
-WORK = os.path.join(os.environ['MOCKUP_WORK'], 'live')
+from paths import S as LIBRARY  # folder of the mockup tools: $MOCKUP_WORK or .cache/mockups
+
+WORK = os.path.join(LIBRARY, 'live')
 PUBLIC = os.path.join(HERE, '..', '..', 'public', 'goodhope3d')
 os.makedirs(WORK, exist_ok=True)
 _t = time.time()

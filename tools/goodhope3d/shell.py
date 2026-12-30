@@ -20,7 +20,7 @@ def stage(name='outside'):
     sh['dir'] = os.path.join(WORK, 'stage_' + name)
     os.makedirs(sh['dir'], exist_ok=True)
     for f in ('sky.exr', 'sky.npz'):
-        shutil.copy(os.path.join(os.environ['MOCKUP_WORK'], 'out', 'gh_' + name, f), sh['dir'])
+        shutil.copy(os.path.join(LIBRARY, 'out', 'gh_' + name, f), sh['dir'])
     return house.GoodHope(sh)
 
 

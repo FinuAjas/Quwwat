@@ -22,7 +22,7 @@ import { createRig } from './rig.js';
 import { createTour } from './tour.js';
 import { createUi } from './ui.js';
 import { createWindows } from './windows.js';
-import { OUTSIDE } from './views.js';
+import { OUTSIDE, outsideView } from './views.js';
 
 /** Ground heights for the light between the trees: flat, except that the building shades what stands behind it. */
 function siteHeight() {
@@ -58,7 +58,7 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
   const map = await loadMap('walk'), people = await createPeople({ light, lights, map, traffic: vehicles.traffic });
   scene.add(plants.group, grass.group, vehicles.group, people.group);
   const rig = createRig({ camera, dom: renderer.domElement, size: () => ({ w: stage.clientWidth || innerWidth, h: stage.clientHeight || innerHeight }) });
-  rig.go(OUTSIDE.front, { mode: 'orbit', seconds: 0 });
+  rig.go(outsideView('front'), { mode: 'orbit', seconds: 0 });
 
   let blur = CONFIG.shadows; // sunlight that falls into a room has crisper edges than shadows out in the haze
   const soften = (sh = CONFIG.shadows) => { blur = sh; setSoftness(lights.sun, blur); };

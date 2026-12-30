@@ -45,7 +45,8 @@ clouds are in `shots.py`; people, flowers and lights are placed in `lib/stage.py
 ## Good Hope Flats
 
 `docs/previews/good-hope-mockup-*.jpg` show how a 3D model of Good Hope Flats could look: from outside, on foot around
-the building, and inside. They are still pictures too. **Nothing on the site uses them.**
+the building, and inside. They are still pictures too. **Nothing on the site uses them.** The live 3D model on the Good
+Hope page is made from the same scene: see [`../goodhope3d/README.md`](../goodhope3d/README.md).
 
 | Picture | Shot name |
 |---|---|

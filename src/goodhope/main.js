@@ -14,20 +14,19 @@ let app = null;
 bindNav(document);
 
 // ---------- the picture book ----------
-const DIR = './public/assets/images/good-hope/3d/', upright = matchMedia('(orientation: portrait)');
-const FIRST = { outside: 'front', inside: 'opened' }, book = { mode: 'outside', view: 'front', room: null, flat: 0 }; let wanted = 'front';
+const DIR = './public/assets/images/good-hope/3d/'; // made by tools/goodhope3d/stills.py
+const book = { mode: 'outside', view: 'front', room: null, flat: 0 }; let wanted = 'front';
 async function turnTo(name) {
   wanted = name; let page = loader.querySelector(`[data-view="${name}"]`);
-  if (!page) { page = document.createElement('picture'); page.className = 'loader__poster'; page.dataset.view = name; page.innerHTML = `<img src="${DIR}${name}.webp" width="1920" height="1080" decoding="async" alt="" />`; loader.prepend(page); }
-  const img = page.querySelector('img'); if (name === 'front' && !upright.matches) img.sizes = '100vw';
-  try { await img.decode(); } catch { /* show it anyway: the browser may still finish it */ }
+  if (!page) { page = document.createElement('picture'); page.className = 'loader__poster'; page.dataset.view = name; page.innerHTML = `<source media="(orientation: portrait)" srcset="${DIR}${name}-mobile.webp" /><img src="${DIR}${name}.webp" width="1920" height="1080" decoding="async" alt="" />`; loader.prepend(page); }
+  try { await page.querySelector('img').decode(); } catch { /* show it anyway: the browser may still finish it */ }
   if (wanted === name) loader.querySelectorAll('.loader__poster').forEach((p) => p.classList.toggle('is-active', p === page));
 }
 const dock = createDock(hero, {
-  onMode(mode) { if (app) return mode === 'outside' ? app.tour.outside() : mode === 'walk' ? app.tour.walk() : app.tour.open(app.tour.state.level); Object.assign(book, mode === 'outside' ? { mode, view: 'front', room: null } : { mode: 'room', room: 'living' }); show(); },
+  onMode(mode) { if (app) return mode === 'outside' ? app.tour.outside() : mode === 'walk' ? app.tour.walk() : app.tour.open(app.tour.state.level); Object.assign(book, mode === 'outside' ? { mode, view: 'front', room: null } : { mode: 'room', room: 'opened' }); show(); },
   onPlace(name) { if (app) return app.tour.state.mode === 'outside' ? app.tour.outside(name) : app.tour.room(name === 'lobby' ? 4 : app.tour.state.flat === 4 ? 0 : app.tour.state.flat, name); if (book.mode === 'outside') book.view = name; else book.room = name; show(); },
 });
-function show() { hero.dataset.mode = book.mode; dock.set(book); turnTo(book.room ?? book.view ?? FIRST[book.mode]); }
+function show() { hero.dataset.mode = book.mode; dock.set(book); turnTo(book.room ?? book.view); }
 
 /** Keep the pictures. `action` adds a button that starts the live model. */
 function stayStill(message, action, run = start) {

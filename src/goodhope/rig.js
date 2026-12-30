@@ -68,7 +68,11 @@ export function createRig({ camera, dom, size, walkable }) {
   // ---- walking ----
   const free = (x, z) => !walkable || !walkable.at || walkable.at(x, z) !== null;
   function step(dx, dz) { // slides along walls
-    const a = eye.at; let moved = false; const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.08));
+    const a = eye.at; let moved = false;
+    if (!free(a.x, a.z) && walkable.snap) { // some rooms are shown from closer to a wall than one can stand: to the nearest free spot first
+      const q = walkable.snap(a.x, a.z), d = q ? Math.hypot(q.x - a.x, q.z - a.z) : 0, k = d ? Math.min(1, Math.hypot(dx, dz) / d) : 0; if (q) { a.x += (q.x - a.x) * k; a.z += (q.z - a.z) * k; return true; }
+    }
+    const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.08));
     for (let i = 0; i < n; i++) { const x = a.x + dx / n, z = a.z + dz / n; if (free(x, z)) { a.x = x; a.z = z; moved = true; } else if (free(x, a.z)) { a.x = x; moved = true; } else if (free(a.x, z)) { a.z = z; moved = true; } }
     return moved;
   }

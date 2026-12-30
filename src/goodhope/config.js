@@ -61,5 +61,5 @@ export const CONFIG = {
 
   // light on the trees; turn = angle in degrees by which the tree pictures (lit from 238 degrees) are turned towards this sun (214)
   forest: { list: './public/goodhope3d/trees.bin', sun: 0.80, sky: [0.80, 0.83, 0.49], deepSky: 0.35, deepSun: 0.2, bark: [0.57, 0.50, 0.54], fronds: [0.24, 0.55], hotspot: 0.85, sunMap: true, turn: 24, solid: SOLID },
-  birds: { count: 7, centre: [12, -12], radius: [84, 60], height: 31, speed: 9, size: 1.35 },
+  birds: { count: 11, flocks: [7, 4], centre: [20, -18], radius: [44, 30], wander: 12, height: 28, speed: 8.5, size: 1.45, spread: 0.55, gap: 1.7 }, // two flocks of egrets on opposite sides of a circle around the building
 };

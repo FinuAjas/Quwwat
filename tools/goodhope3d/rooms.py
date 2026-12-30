@@ -19,7 +19,7 @@ from bl import obj
 from world import lib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LIB = os.environ['MOCKUP_WORK']
+LIB = LIBRARY
 CUT = 1.85  # height above the floor at which the opened building is cut
 
 # most triangles of a piece, and how far a reduced surface may lie from the original (share of its size)

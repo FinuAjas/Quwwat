@@ -17,7 +17,7 @@ export function createRings({ scene, renderer }) {
         gl_FragColor = vec4(mix(vec3(0.91, 0.79, 0.65), vec3(1.0), max(line, dot_)) * bright * (0.75 + 0.45 * max(0.0, s - 1.0)), a);
       }`,
   });
-  const mesh = new THREE.InstancedMesh(geometry, material, MOST); mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.count = 0; scene.add(mesh);
+  const mesh = new THREE.InstancedMesh(geometry, material, MOST); mesh.name = 'Rings'; mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.count = 0; scene.add(mesh);
   let spots = []; const m = new THREE.Matrix4(), p = new THREE.Vector3(), hover = { x: 0, y: 0, z: 0, size: 0.4, on: false }; let over = null;
 
   /** list of { x, y, z, size, ... } in three.js axes; size = radius in metres */
