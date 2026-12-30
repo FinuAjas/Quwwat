@@ -1,3 +1,5 @@
+import { bindShots } from './shots.js';
+
 /** Wires the overlay controls (map buttons, compass, camera-preset thumbnails) to the camera rig. */
 export function bindUI(rig, { hero }) {
   const $ = (s) => hero.querySelector(s);
@@ -28,23 +30,7 @@ export function bindUI(rig, { hero }) {
   });
 
   // ----- preset thumbnails -----
-  const shots = $$('.shot');
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function setActiveShot(name) {
-    shots.forEach((s) => s.classList.toggle('is-active', s.dataset.preset === name));
-    // keep the chosen thumbnail inside the strip (scrolls the strip only, never the page)
-    const on = shots.find((s) => s.dataset.preset === name), track = on?.parentElement;
-    if (!track) return;
-    const left = on.offsetLeft - track.offsetLeft;
-    if (left < track.scrollLeft || left + on.offsetWidth > track.scrollLeft + track.clientWidth)
-      track.scrollTo({ left: left - (track.clientWidth - on.offsetWidth) / 2, behavior: reduced ? 'auto' : 'smooth' });
-  }
-  shots.forEach((s) => s.addEventListener('click', () => { setActiveShot(s.dataset.preset); rig.goTo(s.dataset.preset); }));
-  $$('.shots__arrow').forEach((a) => a.addEventListener('click', () => {
-    const i = shots.findIndex((s) => s.classList.contains('is-active'));
-    const next = shots[(i + Number(a.dataset.dir) + shots.length) % shots.length];
-    next.click();
-  }));
+  const setActiveShot = bindShots(hero, (name) => rig.goTo(name));
   // free navigation clears the "current preset" highlight
   rig.on('userstart', () => setActiveShot(null));
   hero.addEventListener('hotspot:select', () => setActiveShot(null));
