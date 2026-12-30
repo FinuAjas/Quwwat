@@ -4,7 +4,7 @@ import { texture } from './assets.js';
 import { LIVE } from './prefetch.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const SKY = `${LIVE}sky/`;
+const SKY = CONFIG.sky.path ?? `${LIVE}sky/`;
 
 /**
  * Outdoor lighting for the active look:
@@ -40,7 +40,7 @@ export function setupLighting(scene, renderer) {
 
   const sky = createSky(sunDir);
   scene.add(sky.dome);
-  // The atmosphere shader ignores the fog colour and distances, so `near` / `far` carry the cloud-shadow drift instead:
+  // The atmosphere shader has no use for the fog distances, so `near` / `far` carry the cloud-shadow drift instead:
   // they are the only values three.js already sends to every fogged material each frame.
   scene.fog = new THREE.Fog(0xffffff, 0, 0);
 
@@ -102,13 +102,14 @@ export const colour = (c) => (Array.isArray(c) ? new THREE.Color().setRGB(...c) 
 
 /**
  * The sky. Two pictures, both the full circle of compass bearings wide (left edge = north): `sky-dome` covers horizon to
- * zenith at low resolution, `sky-horizon` is a sharp strip from 1 degree below the horizon to 24 above. Brightness is
+ * zenith at low resolution, `sky-horizon` is a sharp strip from 1 degree below the horizon to 24 above (or CONFIG.sky.strip). Brightness is
  * stored as a cube root (1 = 36), so the dark blue and the bright cloud edges both keep fine steps.
  * What cars, windows and water mirror is a third picture, `around`: the full panorama seen from the middle of the site,
  * with the buildings and trees in it.
  * Until they arrive, and for looks without `image`, it is a plain gradient with a glow around the sun.
  */
 function createSky(sunDir) {
+  const [low, high] = (CONFIG.sky.strip ?? [-1, 24]).map((v) => v.toFixed(1)); // elevations between which `sky-horizon` lies
   const k = CONFIG.sky, sun = colour(CONFIG.sun.color).multiplyScalar(CONFIG.sun.intensity);
   const uniforms = {
     top: { value: colour(k.top) }, horizon: { value: colour(k.horizon) }, ground: { value: colour(k.ground) },
@@ -133,8 +134,8 @@ function createSky(sunDir) {
           float u = atan(d.x, -d.z) / 6.2831853;
           vec3 c = decode(textureLod(tDome, vec2(u, clamp(1.0 - el / 90.0, 0.002, 0.998)), 0.0));
           #ifndef ENVIRONMENT
-            vec3 low = decode(textureLod(tHorizon, vec2(u, clamp((24.0 - el) / 25.0, 0.004, 0.99)), 0.0));
-            c = mix(low, c, smoothstep(18.0, 23.0, el));
+            vec3 low = decode(textureLod(tHorizon, vec2(u, clamp((${high} - el) / (${high} - (${low})), 0.004, 0.99)), 0.0));
+            c = mix(low, c, smoothstep(${high} - 6.0, ${high} - 1.0, el));
           #endif
           c *= tint;
         #else
@@ -204,7 +205,7 @@ function installSoftShadows() {
 			vec2 o = softDisk( i, ${blockers}.0, turn ) * maxR * 0.6;
 			float d = unpackRGBAToDepth( textureLod( map, coord.xy + o, 0.0 ) ); // explicit LOD: no screen-space gradients inside a loop
 			float ref = coord.z + clamp( dot( slope, o ), -0.004, 0.004 );
-			if ( d < ref - 0.0004 ) { sum += d; hits += 1.0; }
+			if ( d < ref - ${(CONFIG.shadows.gap ?? 0.0004).toFixed(6)} ) { sum += d; hits += 1.0; }
 		}
 		float lit = 1.0;
 		if ( hits > 0.5 ) {
@@ -235,7 +236,7 @@ function installSoftShadows() {
  * whole part = widest blur (UV × 16384), fraction = blur in UV per unit of shadow depth. Both depend on the
  * shadow camera's size, so call again whenever that changes.
  */
-function setSoftness(sun) {
+export function setSoftness(sun) {
   if (!QUALITY.softShadows) return;
   const cam = sun.shadow.camera, sh = CONFIG.shadows;
   const width = ((cam.right - cam.left) + (cam.top - cam.bottom)) / 2;
@@ -311,6 +312,6 @@ function installAtmosphere() {
   }
   THREE.ShaderChunk.fog_fragment = /* glsl */`
     #ifdef USE_FOG
-      gl_FragColor.rgb = haze(gl_FragColor.rgb, vFogWorld);
+      gl_FragColor.rgb = haze(gl_FragColor.rgb, vFogWorld) * fogColor; // white, unless the outside is to look darker (Good Hope, seen from a room)
     #endif`;
 }

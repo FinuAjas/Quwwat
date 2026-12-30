@@ -16,10 +16,14 @@ import { LIVE, bitmap, bytes, json } from './prefetch.js';
  */
 const PATH = `${LIVE}trees/`;
 
+/** The photographs are lit from one direction; where the sun stands elsewhere, all trees are turned by CONFIG.forest.turn degrees. */
+const TURN = THREE.MathUtils.degToRad(-(CONFIG.forest.turn ?? 0)), [COS, SIN] = [Math.cos(TURN), Math.sin(TURN)].map((v) => v.toFixed(7));
+
 /** Vector helpers shared by the shaders: the photographs were taken in a frame with x east, y north, z up. */
 export const OCT_GLSL = /* glsl */`
-  vec3 toTree(vec3 v) { return vec3(v.x, -v.z, v.y); }
-  vec3 toWorld(vec3 v) { return vec3(v.x, v.z, -v.y); }
+  ${TURN ? `vec3 toTree(vec3 v) { return vec3(v.x * ${COS} + v.z * ${SIN}, v.x * ${SIN} - v.z * ${COS}, v.y); }
+  vec3 toWorld(vec3 v) { return vec3(v.x * ${COS} + v.y * ${SIN}, v.z, v.x * ${SIN} - v.y * ${COS}); }` : `vec3 toTree(vec3 v) { return vec3(v.x, -v.z, v.y); }
+  vec3 toWorld(vec3 v) { return vec3(v.x, v.z, -v.y); }`}
   // half of the trees are mirror images; mirrored in the upright plane through the sun, so the baked light stays right
   vec3 mirrorTree(vec3 v, vec2 side, float on) { v.xy -= side * (2.0 * dot(v.xy, side) * on); return v; }
   vec3 octDir(vec2 e) { e = e * 2.0 - 1.0; vec2 p = vec2(e.x + e.y, e.x - e.y) * 0.5; return normalize(vec3(p, max(1.0 - abs(p.x) - abs(p.y), 0.0))); }
@@ -204,7 +208,7 @@ const SHADOW_FRAG = /* glsl */`
 
 export async function createForest({ renderer, scene, lights, heightAt }) {
   const base = PATH, meta = await json(`${base}${QUALITY.treePx ?? 128}/trees.json`), T = meta.trees, N = T[0].N, px = meta.px, W = N * px;
-  const [buffer, shadowBitmap] = await Promise.all([bytes(`${base}trees.bin`), bitmap(`${base}${px}/shadow.webp`)]);
+  const [buffer, shadowBitmap] = await Promise.all([bytes(CONFIG.forest.list ?? `${base}trees.bin`), bitmap(`${base}${px}/shadow.webp`)]);
   const trees = readTrees(buffer), { sunDir } = lights;
   const info = T.map((t) => ({ crown: t.crown, height: t.H, dense: t.dense ?? 0.9 }));
   const site = createSiteLight({ trees, info, heightAt, sunDir });
@@ -223,7 +227,7 @@ export async function createForest({ renderer, scene, lights, heightAt }) {
   const shadowTex = new THREE.Texture(shadowBitmap); Object.assign(shadowTex, { flipY: false, colorSpace: THREE.NoColorSpace, needsUpdate: true });
 
   // ---- one material for every tree ----
-  const st = new THREE.Vector3(sunDir.x, -sunDir.z, sunDir.y), side = new THREE.Vector2(-st.y, st.x).normalize(), f = CONFIG.forest;
+  const st = new THREE.Vector3(sunDir.x * Math.cos(TURN) + sunDir.z * Math.sin(TURN), sunDir.x * Math.sin(TURN) - sunDir.z * Math.cos(TURN), sunDir.y), side = new THREE.Vector2(-st.y, st.x).normalize(), f = CONFIG.forest;
   const defines = { TYPES: T.length, FRAMES: `${N}.0`, FRAME_PX: `${px}.0` };
   const uniforms = {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...site.uniforms,

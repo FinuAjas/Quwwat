@@ -1,0 +1,160 @@
+"""Step 3: building and ground with their light -> public/goodhope3d/shell.bin, shell.json and the light pictures."""
+import sys
+
+import numpy as np
+from PIL import Image
+import charts
+from common import *
+from webfile import WebFile, oct8, to_three
+
+LMAX = 3.  # brightest light that is stored (as a square root)
+WIDTH = 2048
+MATS = ['white', 'ochre', 'slate', 'greywall', 'soffit', 'tan', 'concrete', 'coping', 'kerb', 'bwall', 'house', 'brick', 'floor', 'path', 'nameplate',  # flat, painted or tiled
+        'slat', 'batten', 'black', 'frame', 'plastic', 'darkglass', 'steel', 'alloy', 'gold', 'chrome', 'letters', 'fabric', 'pot', 'terra', 'rubber', 'lamp',  # small parts
+        'glass', 'smoke', 'blueglass',  # one sees through or a mirror
+        'asphalt', 'drive', 'paving', 'soil', 'verge', 'line']  # level ground
+GLASS = ('glass', 'smoke', 'blueglass')
+
+
+def short(names):
+    return [n.replace('gh_', '').split('.')[0] for n in names]
+
+
+def picture(path, light, quality=86):
+    y = np.sqrt(np.clip(light / LMAX, 0, 1))
+    Image.fromarray((y * 255 + .5).astype('u1')).save(path, quality=quality, method=6)
+    log(os.path.basename(path), light.shape[1], 'x', light.shape[0], os.path.getsize(path) // 1024, 'KB')
+
+
+def load_part(part):
+    d, names = load('shell_' + part), short(undump('shell_' + part))
+    a = load('light_' + part)
+    L = {k[2:]: v for k, v in a.items() if k.startswith('L_')}
+    L['height'] = int(L['height'])
+    b, c = load(f'baked_{part}.flat'), load(f'baked_{part}.corner')
+    E, ok = np.zeros((len(L['used']), 3), 'f4'), L['used'].copy()
+    E[L['used']] = b['light']
+    ok[L['used']] &= ~b['hid']
+    light = charts.finish(L, E, ok)
+    # corners inside a wall take the light of the open corners of the same part, or of the triangle's others
+    e, hid = c['light'].astype('f8'), c['hid']
+    inv = a['inv'].reshape(-1, 3)
+    mat = np.array([MATS.index(n) for n in names])[d['mat']]
+    return dict(P=d['P'].astype('f8'), N=d['N'], mat=mat, r=d['r'], js=d['js'], part=d['part'], flat=a['flat'], rest=a['rest'], level=a['level'], L=L, light=light, e=e, hid=hid, inv=inv)
+
+
+def corner_light(p):
+    e, hid, inv = p['e'].copy(), p['hid'].copy(), p['inv']
+    for _ in range(6):  # spread from open corners to hidden ones along the triangles
+        if not hid[inv].any():
+            break
+        s, k = np.zeros_like(e), np.zeros(len(e))
+        good = ~hid[inv]
+        n = good.sum(1)
+        m = np.einsum('tcx,tc->tx', e[inv], good) / np.maximum(n, 1)[:, None]
+        for c in range(3):
+            q = hid[inv[:, c]] & (n > 0)
+            np.add.at(s, inv[q, c], m[q])
+            np.add.at(k, inv[q, c], 1)
+        new = hid & (k > 0)
+        e[new] = s[new] / k[new][:, None]
+        hid &= ~new
+    if hid.any():  # whole triangles whose corners are all inside something: the nearest open places that face the same way
+        from scipy.spatial import cKDTree
+        q = p['rest']
+        P, N = np.zeros((len(e), 3)), np.zeros((len(e), 3))
+        P[inv], N[inv] = p['P'][q], p['N'][q]
+        used = np.zeros(len(e), bool)
+        used[inv] = True
+        good, need = used & ~hid, used & hid
+        L, ok = p['L'], p['L']['used']
+        pts = np.concatenate([np.c_[P[good], N[good] * .5], np.c_[L['pos'], L['nor'] * .5][ok][::3]])
+        val = np.concatenate([e[good], p['light'].reshape(-1, 3)[ok][::3]])
+        d, i = cKDTree(pts).query(np.c_[P[need], N[need] * .5], k=4, workers=-1)
+        w = 1 / (d + .02) ** 2
+        e[need] = (val[i] * w[..., None]).sum(1) / w.sum(1)[:, None]
+        log('corners inside other parts', int(need.sum()), 'lit from', np.median(d[:, 0]).round(3), 'm away')
+    return e[inv]
+
+
+def ground_pictures():
+    """level ground: light without the sun (rgb), and beside it the share of the sun that gets there (grey)"""
+    rects = undump('ground_rects')
+    out = {}
+    for name in ('near', 'far'):
+        b = load(f'baked_ground.{name}')
+        H, W = b['shape']
+        L = dict(size=np.array([[W, H]]), off=np.array([0, W * H]))
+        inside = b['hid'] | (b['light'].mean(1) < .04)  # under the footpath's slab
+        light = charts.finish(L, b['light'].astype('f8'), ~inside, rad=3 if name == 'near' else 2, tight=.3).reshape(H, W, 3)
+        try:
+            s = load(f'ground_sun_{name}')['sun'].reshape(H, W)
+            from scipy.ndimage import distance_transform_edt
+            i, j = distance_transform_edt(inside.reshape(H, W), return_distances=False, return_indices=True)
+            s = s[i, j]
+        except FileNotFoundError:
+            s = np.ones((H, W))
+        im = np.concatenate([np.sqrt(np.clip(light / LMAX, 0, 1)), np.repeat(s[..., None], 3, 2)], 1)
+        path = os.path.join(PUBLIC, f'ground-{name}.webp')
+        Image.fromarray((im * 255 + .5).astype('u1')).save(path, quality=84, method=6)
+        log(name, W, H, os.path.getsize(path) // 1024, 'KB')
+        out[name] = rects[name]['rect']
+    return out
+
+
+def main():
+    os.makedirs(PUBLIC, exist_ok=True)
+    b, g = load_part('building'), load_part('ground')
+    # one light picture: the building on top, the ground's upright faces below
+    im = np.concatenate([charts.picture(b['L'], b['light'], WIDTH), charts.picture(g['L'], g['light'], WIDTH)])
+    H = im.shape[0]
+    picture(os.path.join(PUBLIC, 'shell-light.webp'), im)
+    small = np.asarray(Image.fromarray((np.sqrt(np.clip(im / LMAX, 0, 1)) * 255 + .5).astype('u1')).resize((WIDTH // 2, H // 2), Image.BOX))
+    Image.fromarray(small).save(os.path.join(PUBLIC, 'shell-light-small.webp'), quality=82, method=6)
+    out = WebFile('shell')
+    out.meta = dict(materials=MATS, lightMax=LMAX, picture=[WIDTH, H], ground=ground_pictures())
+    top = {'building': 0, 'ground': b['L']['height']}
+    for name, p in (('building', b), ('ground', g)):
+        uv = np.zeros((len(p['P']), 3, 2))
+        uv[p['flat']] = (p['L']['corner'] + [0, top[name]]) / [WIDTH, H]
+        e = np.zeros((len(p['P']), 3, 3))
+        e[p['rest']] = corner_light(p)
+        c = p['P'].mean(1)
+        near = (np.abs(p['P'][..., 0] - 11.5) < 27).all(1) & (np.abs(p['P'][..., 1] - 8) < 30).all(1)
+        glass = np.isin(p['mat'], [MATS.index(m) for m in GLASS])
+
+        def put(key, q, scale, kind):
+            if not q.any():
+                return
+            P, N = to_three(p['P'][q].reshape(-1, 3)), to_three(p['N'][q].reshape(-1, 3).astype('f8'))
+            mid = np.round((P.min(0) + P.max(0)) / 2, 2)
+            up = min(scale, .001) if kind == 'level' else scale  # layers of the ground lie millimetres apart
+            mid[1] = 0 if kind == 'level' else mid[1]
+            step = np.array([scale, up, scale])
+            ids = np.stack([np.repeat(p['mat'][q], 3), np.round(np.repeat(p['r'][q], 3) * 127)], -1)
+            s = dict(position=(np.round((P - mid) / step), 'i2'), info=(np.c_[oct8(N), ids], 'i1'))
+            assert np.abs(P - mid).max() / scale < 32767, (key, np.abs(P - mid).max())
+            if kind == 'flat':
+                s['lightUv'] = (np.round(uv[q].reshape(-1, 2) * 65535), 'u2', True)
+            elif kind == 'corner':
+                s['light'] = (np.c_[np.round(np.sqrt(np.clip(e[q].reshape(-1, 3) / LMAX, 0, 1)) * 255), np.zeros(q.sum() * 3)], 'u1', True)
+            if kind != 'level' and (kind == 'glass' or np.isin(p['mat'][q], [MATS.index('slat'), MATS.index('batten')]).any()):
+                s['js'] = (np.round(np.clip(p['js'][q].reshape(-1, 2), -60, 60) * 512), 'i2')
+            out.mesh(key, s, scale=step.tolist(), middle=mid.tolist(), kind=kind)
+
+        put(name + '.flat', p['flat'] & near, .001, 'flat')
+        put(name + '.corner', p['rest'] & near, .001, 'corner')
+        put(name + '.level', p['level'] & near, .001, 'level')
+        put(name + '.glass', glass, .001 if name == 'building' else .01, 'glass')
+        put(name + '.far.flat', p['flat'] & ~near, .012, 'flat')
+        put(name + '.far.corner', p['rest'] & ~near, .012, 'corner')
+        put(name + '.far.level', p['level'] & ~near, .025, 'level')
+        for i, m in enumerate(MATS):
+            k = p['mat'] == i
+            if k.any():
+                log(f'{name:9s}{m:10s} flat {int((k & p["flat"]).sum()):6d} corner {int((k & p["rest"]).sum()):6d} level {int((k & p["level"]).sum()):6d} glass {int((k & glass).sum()):5d}')
+    out.write()
+
+
+if __name__ == '__main__':
+    main()
