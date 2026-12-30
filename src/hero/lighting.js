@@ -146,6 +146,7 @@ function createSky(sunDir) {
           c = mix(ground, c, smoothstep(-0.06, 0.02, d.y)); // light from below: the sunlit land
         #else
           c += sun * 14.0 * smoothstep(0.99992, 0.99998, s); // the sun itself
+          ${CONFIG.sky.halo ? 'c += sun * (0.9 * pow(max(s, 0.0), 2600.0) + 0.16 * pow(max(s, 0.0), 260.0)); // its glow, where there is no bloom' : ''}
         #endif
         gl_FragColor = vec4(c, 1.0);
       }`,

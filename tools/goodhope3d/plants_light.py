@@ -25,14 +25,31 @@ def sun_light(direction, strength):
     return o
 
 
-def own():
-    from plants_pack import KINDS
+def blades(foot, mid, tip, side, fold):
+    """a leaflet folded into a V: points near the middle and near the edge of both blades; normals to the inside of the V"""
+    way = 4 * (mid - foot) - (tip - foot)  # direction and length of the leaf at its foot
+    up = np.cross(side, way)
+    up *= (np.linalg.norm(way, axis=1) * fold / np.maximum(np.linalg.norm(up, axis=1), 1e-12))[:, None]
+    P, N = [], []
+    for h in (.22, .75):
+        for s in (1, -1):
+            n = np.cross(side * s + up, way) * s
+            P.append(mid + (side * s + up) * h)
+            N.append(n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12))
+    return P, N
+
+
+def own(names=()):
+    from plants_pack import FOLD, KINDS
     from shell import stage
     w = stage()
     w.shot.update(camclear=0, clear=[], far=1e9)
     w.plants(only={'pot1', 'pot2', 'pot3'})
-    lib = {k: w.F[k] for k in KINDS}
+    lib = {k: w.F[k] for k in names or KINDS}
     s, d, out = bpy.context.scene, load('plants'), {}
+    if names:
+        old = load('plants_own')
+        out = {k: old[k] for k in old}
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o)
     world = bpy.data.worlds.new('even')
@@ -45,10 +62,13 @@ def own():
         P, N = [], []
         if f'{name}.foot' in d:
             foot, mid, tip, side = (d[f'{name}.{k}'].astype('f8') for k in ('foot', 'middle', 'tip', 'side'))
-            n = np.cross(side, tip - foot)
-            n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
-            P += [mid + n * .003, mid - n * .003]
-            N += [n, -n]
+            if name in FOLD:
+                at, n = blades(foot, mid, tip, side, FOLD[name])
+            else:
+                n = np.cross(side, tip - foot)
+                at, n = [mid], [n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)]
+            P += [a + b * .0025 for a, b in zip(at, n)] + [a - b * .0025 for a, b in zip(at, n)]
+            N += n + [-b for b in n]
         solid = f'{name}.sP' in d
         if solid:
             P.append(d[f'{name}.sP'] + d[f'{name}.sN'] * .004)
@@ -66,7 +86,11 @@ def own():
             bpy.data.objects.remove(sun)
         even, scatter = np.split(even, cut), np.split(scatter, cut)
         if f'{name}.foot' in d:
-            out[f'{name}.leaf'] = np.concatenate([even[0], even[1], (scatter[0] + scatter[1]) / 2], 1).astype('f4')  # front rgb, back rgb, passed on rgb
+            k = len(at)
+            front, back = np.mean(even[:k], 0), np.mean(even[k:2 * k], 0)
+            out[f'{name}.leaf'] = np.concatenate([front, back, np.mean(scatter[:2 * k], 0)], 1).astype('f4')  # front rgb, back rgb, passed on rgb
+            if k > 1:  # near the middle and near the edge, compared with the whole leaflet: inside of the V, outside of the V
+                out[f'{name}.rim'] = np.array([np.mean(even[i:i + 2]) / f.mean() for i, f in ((0, front), (2, front), (4, back), (6, back))], 'f4')
         if solid:
             out[f'{name}.solid'] = np.concatenate([even[-1], scatter[-1]], 1).astype('f4')
         log(name, {k[len(name) + 1:]: v.mean(0).round(2).tolist() for k, v in out.items() if k.startswith(name + '.')})
@@ -112,7 +136,8 @@ def place(spp):
 
 def main():
     import sys
+    from plants_pack import KINDS
     if 'place' not in sys.argv:
-        own()
+        own([a for a in sys.argv if a in KINDS])
     if 'own' not in sys.argv:
         place(384)

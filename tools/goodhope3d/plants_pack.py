@@ -41,6 +41,8 @@ KINDS = dict(
     royal=(dict(royalleaf=(2074, 4)), 1500), royalB=(dict(royalleaf=(2192, 4)), 1500), shrubA=(dict(shrub=(3200, 3)), 300), bananaA=(dict(), 6000),
     pot1=(dict(), 2000), pot2=(dict(), 2000), pot3=(dict(), 2000),
 )
+# long narrow leaflets are folded into a deep V: how far their edges rise above the middle, as a share of the leaf's length (lib/flora.py: half the fold)
+FOLD = dict(arecabig=.175, arecapot=.175, dracaena=.15, lily=.15, royal=.25, royalB=.25)
 
 
 def ramp(stops, r):

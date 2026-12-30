@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { QUALITY } from './config.js';
-import { OCT_GLSL, SITE_LIGHT_GLSL, createCopier } from './forest.js';
+import { CONFIG, QUALITY } from './config.js';
+import { OCT_GLSL, SITE_LIGHT_GLSL, SOLID, createCopier } from './forest.js';
 import { bitmap, bytes, json } from './prefetch.js';
 
 /**
@@ -118,15 +118,29 @@ export const COVER_GLSL = /* glsl */`
     a *= 1.0 + level * 0.30; return clamp((a - 0.45) / max(fwidth(a), 0.02) + 0.5, 0.0, 1.0);
   }`;
 
+const BARK = CONFIG.forest?.bark ? ` * vec3(${CONFIG.forest.bark.map((v) => v.toFixed(3))})` : ''; // optional: colour of the sky light on trunks, compared with the one on leaves
+// optional (CONFIG.forest.hotspot): leaves that face the visitor are mostly in the sun when the sun stands behind the visitor
+const HOTSPOT = CONFIG.forest?.hotspot ? `    if (vKind >= 8) light.x = pow(light.x, 1.0 - ${CONFIG.forest.hotspot.toFixed(2)} * pow(max(dot(toCam, uSunDir), 0.0), 4.0));\n` : '';
+// optional (createNearTrees({ sun })): the shade of neighbours is looked up in the sun's shadow map, as far as that reaches; otherwise the grid says how high the shade is
+const GRID_OPEN = 'smoothstep(-2.2, 2.2, E.y - site.x)', SUN_OPEN = CONFIG.forest?.sunMap ? `sunOpen(E, ${GRID_OPEN})` : GRID_OPEN;
+const SUN_MAP = CONFIG.forest?.sunMap ? /* glsl */`
+  #include <packing>
+  uniform sampler2D tSunMap; uniform mat4 uSunMap; uniform vec3 uSunSoft; // blur across and up, distance kept from the tree's own card
+  float sunOpen(vec3 e, float grid) {
+    vec3 c = (uSunMap * vec4(e, 1.0)).xyz; vec2 b = min(c.xy, 1.0 - c.xy); float k = smoothstep(0.0, 0.03, min(b.x, b.y)), a = ign(gl_FragCoord.xy) * 6.2831853, s = 0.0; if (k <= 0.0) return grid;
+    for (int i = 0; i < 6; i++) { float r = sqrt((float(i) + 0.5) / 6.0), t = a + float(i) * 2.39996; s += step(c.z - uSunSoft.z, unpackRGBAToDepth(textureLod(tSunMap, c.xy + r * vec2(cos(t), sin(t)) * uSunSoft.xy, 0.0))); }
+    return mix(grid, s / 6.0, k);
+  }` : '';
+const FRONDS = CONFIG.forest?.fronds ? `    if (vKind == 8) fleck = clamp((light.x - texture2D(tFlecks, f * ${CONFIG.forest.fronds[0].toFixed(3)}).r) / ${CONFIG.forest.fronds[1].toFixed(2)} + 0.5, 0.0, 1.0);\n` : ''; // optional: larger, softer flecks on palm leaves (size, softness), for views from very close
 const FRAG = /* glsl */`
   precision highp sampler2DArray;
   #include <common>
   #include <fog_pars_fragment>
   uniform sampler2D tLeaf, tFacing, tFlecks; uniform sampler2DArray tBark; uniform vec2 uSheet, uTune; uniform float uColour, uBounce; uniform vec3 uSunColor, uSkyColor, uBounceTint;
   flat varying vec3 vMatchSun, vMatchSky; varying vec3 vWorld, vN, vT, vB, vTint; varying vec4 vLight; varying vec2 vUv2, vVary; varying float vFade; flat varying vec4 vCrown; flat varying int vKind;
-  ${SITE_LIGHT_GLSL}
+  ${SITE_LIGHT_GLSL}${SOLID}
   ${COVER_GLSL}
-  float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+  float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }${SUN_MAP}
   void main() {
     if (vFade > 0.0 && ign(gl_FragCoord.xy) <= vFade) discard; // the forest's photograph of this tree fills these pixels
     float alpha = 1.0, thin = 0.0, gloss = 0.0; vec3 colour = vec3(0.0), N = normalize(vN), n = N, toCam = normalize(cameraPosition - vWorld);
@@ -138,9 +152,9 @@ const FRAG = /* glsl */`
     else { colour = vTint * vTint * uColour / 15.88; gloss = 0.5; } // plain parts: the byte holds the square root of the colour
     colour *= vec3(1.0 + 0.045 * vVary.y, 1.0, 1.0 - 0.06 * vVary.y) * exp2(vVary.x * 0.16);
     vec4 light = vLight * vLight;
-    // shade and sky around the tree, as in forest.js
+${HOTSPOT}    // shade and sky around the tree, as in forest.js
     vec3 rel = vWorld - vCrown.xyz; float along = dot(rel, uSunDir), half2 = max(along * along - dot(rel, rel) + vCrown.w * vCrown.w, 0.0); vec3 E = vWorld + uSunDir * max(sqrt(half2) - along, 0.0);
-    vec4 site = siteLight(E.xz); float open = smoothstep(-2.2, 2.2, E.y - site.x);
+    vec4 site = siteLight(E.xz); float open = ${SUN_OPEN};
     #ifdef USE_FOG
       open *= cloudShade();
     #endif
@@ -149,7 +163,7 @@ const FRAG = /* glsl */`
     vec3 sx = normalize(vec3(uSunDir.z, 0.0, -uSunDir.x)), sy = cross(uSunDir, sx); vec2 f = vec2(dot(vWorld, sx), dot(vWorld, sy)) * 0.62; float soft = clamp(length(fwidth(f)) * 14.0, 0.10, 1.0);
     float grain = texture2D(tFlecks, f).r, fleck = mix(clamp((light.x - grain) / soft + 0.5, 0.0, 1.0), light.x, smoothstep(0.55, 1.0, soft));
     if (vKind < 8) fleck = mix(fleck, light.x, 0.72); // on bark the flecks lie over each other and blur
-    vec3 sun = uSunColor * mix(uTune.y, 1.0, open) * vMatchSun, sky = uSkyColor * above * vMatchSky; float nl = dot(n, uSunDir), face = 0.5 + 0.5 * dot(n, N);
+${FRONDS}    vec3 sun = uSunColor * mix(uTune.y, 1.0, open) * vMatchSun, sky = uSkyColor * above * vMatchSky;${SOLID && ' vec2 solid = solidShade(vWorld); sun *= solid.x; sky *= solid.y;'} float nl = dot(n, uSunDir), face = 0.5 + 0.5 * dot(n, N);
     vec3 through = min(colour * vec3(2.25, 2.05, 1.3), 0.6);
     vec3 c;
     if (vKind >= 8) {
@@ -157,12 +171,12 @@ const FRAG = /* glsl */`
       c = (colour * (1.0 - thin) * max(nl, 0.0) + through * thin * max(-nl, 0.0)) * fleck * sun + colour * (1.0 - thin) * (front * sky + light.w * uBounce * uBounceTint * sun) + through * thin * (back * sky + light.w * uBounce * uBounceTint * sun);
       vec3 h = normalize(uSunDir + toCam); float nh = max(dot(n, h), 0.0), a2 = 0.05, d = nh * nh * (a2 - 1.0) + 1.0, fr = 0.04 + 0.96 * pow(1.0 - max(dot(toCam, h), 0.0), 5.0);
       c += (a2 / (d * d) * 0.25 * fr * max(nl, 0.0) * fleck * sun + (0.03 + 0.25 * pow(1.0 - max(dot(n, toCam), 0.0), 5.0)) * smoothstep(-0.2, 0.9, reflect(-toCam, n).y) * front * sky) * gloss * (1.0 - thin); // the leaves' gloss
-    } else c = colour * (fleck * sun + light.y * sky + light.w * uBounce * uBounceTint * sun);
+    } else c = colour * (fleck * sun + light.y * sky${BARK} + light.w * uBounce * uBounceTint * sun);
     gl_FragColor = vec4(c / PI, alpha);
     #include <fog_fragment>
   }`;
 
-export async function createNearTrees({ renderer, forest }) {
+export async function createNearTrees({ renderer, forest, sun = null }) {
   const range = QUALITY.nearTrees; if (!range) return { group: new THREE.Group(), update() {} };
   const [meta, buffer, image, bark] = await Promise.all([json(`${PLANT_PATH}trees.json`), bytes(`${PLANT_PATH}trees.bin`), bitmap(`${PLANT_PATH}trees.webp`), bitmap(`${PLANT_PATH}bark.webp`)]);
   const { colour, facing } = createSheet(renderer, image, meta.size), F = forest.uniforms, types = forest.meta.trees;
@@ -177,7 +191,7 @@ export async function createNearTrees({ renderer, forest }) {
   const fade = new THREE.Vector2(range * 0.78, range), wind = { value: new THREE.Vector2(0, reducedMotion ? 0 : 1) };
   const uniforms = {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), tSite: F.tSite, uSiteRect: F.uSiteRect, uSunDir: F.uSunDir, uShape: F.uShape, uCrown: F.uCrown, uSide: F.uSide, uSunColor: F.uSunColor, uSkyColor: F.uSkyColor, uTune: F.uTune,
-    tLeaf: { value: colour }, tFacing: { value: facing }, tBark: { value: barks.texture }, tFlecks: { value: createFlecks() }, uSheet: { value: new THREE.Vector2(...meta.size) }, uColour: { value: meta.colour }, uBounce: { value: meta.bounce }, uBounceTint: { value: new THREE.Color(0.62, 1, 0.2) }, uFade: { value: fade }, uWind: wind,
+    tLeaf: { value: colour }, tFacing: { value: facing }, tBark: { value: barks.texture }, tFlecks: { value: createFlecks() }, uSheet: { value: new THREE.Vector2(...meta.size) }, uColour: { value: meta.colour }, uBounce: { value: meta.bounce }, uBounceTint: { value: new THREE.Color(0.62, 1, 0.2) }, uFade: { value: fade }, uWind: wind, ...(sun && { tSunMap: { value: null }, uSunMap: { value: sun.shadow.matrix }, uSunSoft: { value: new THREE.Vector3() } }),
     // small corrections per type, measured so that the average colour equals that of the photographs in forest.js
     ...Object.fromEntries([['uMatchSun', 0], ['uMatchSky', 3]].map(([k, o]) => [k, { value: types.map((t) => new THREE.Vector3(...(meta.types[t.name]?.match ?? [1, 1, 1, 1, 1, 1]).slice(o, o + 3))) }])),
   };
@@ -199,6 +213,7 @@ export async function createNearTrees({ renderer, forest }) {
   forest.trees.forEach((t) => { const k = key(Math.floor(t.x / CELL), Math.floor(t.z / CELL)); (grid.get(k) ?? grid.set(k, []).get(k)).push(t); });
   const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere(), last = new THREE.Matrix4(), c = new THREE.Vector3();
   function update(time, camera) {
+    if (sun?.shadow.map) { const c = sun.shadow.camera; uniforms.tSunMap.value = sun.shadow.map.texture; uniforms.uSunSoft.value.set(0.45 / (c.right - c.left), 0.45 / (c.top - c.bottom), 0.7 / (c.far - c.near)); }
     wind.value.x = time; camera.updateMatrixWorld(); m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); if (m4.equals(last)) return; last.copy(m4); frustum.setFromProjectionMatrix(m4); c.setFromMatrixPosition(camera.matrixWorld);
     for (const s of sets) if (s) for (const m of s) m.geometry.instanceCount = 0;
     const r = Math.ceil((range + 9) / CELL), ci = Math.floor(c.x / CELL), cj = Math.floor(c.z / CELL);

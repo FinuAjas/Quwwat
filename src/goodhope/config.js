@@ -10,7 +10,7 @@ export const TIER = getTier();
 export const QUALITY = {
   ultra: { pixelRatio: 2, antialias: true, msaa: 4, bloom: true, shadows: true, softShadows: [14, 22], shadowMapSize: 6144, nearTrees: 118, fullPictures: true, plants: 1, grass: 90000, tufts: 1, moving: 2048, reach: 330 },
   high: { pixelRatio: 2, antialias: true, msaa: 4, bloom: true, shadows: true, softShadows: [10, 14], shadowMapSize: 4096, nearTrees: 96, fullPictures: true, plants: 0.7, grass: 50000, tufts: 1, moving: 1536, reach: 330 },
-  low: { pixelRatio: 1.5, antialias: true, msaa: 2, bloom: false, shadows: true, shadowMapSize: 2048, nearTrees: 0, treePx: 64, fullPictures: false, plants: 0.36, grass: 12000, tufts: 0.4, moving: 768, reach: 240 },
+  low: { pixelRatio: 1.5, antialias: true, msaa: 2, bloom: false, shadows: true, shadowMapSize: 2048, nearTrees: 36, treePx: 64, fullPictures: false, plants: 0.36, grass: 12000, tufts: 0.4, moving: 768, reach: 240 },
 }[TIER];
 
 export const LOOKS = {}, LOOK_NAME = 'day', DESKTOP_ZOOM = 1;
@@ -20,6 +20,15 @@ export const isNarrowView = () => innerHeight >= innerWidth; // = (orientation: 
 export const floorHeight = (n) => 0.6 + 3.05 * n;
 /** Vertical angle of view (degrees) of a lens in mm on a 36 mm wide picture of 16 : 9. */
 export const lens = (mm) => (2 * Math.atan((18 * 9) / 16 / mm) * 180) / Math.PI;
+
+/** What the building leaves of sun and sky to the trees behind it: two boxes, the wide part and the staircase. */
+const SOLID = /* glsl */`
+  float throughBox(vec3 p, vec3 lo, vec3 hi) { vec3 a = (lo - p) / uSunDir, b = (hi - p) / uSunDir, s = min(a, b), e = max(a, b); return min(min(e.x, e.y), e.z) - max(max(max(s.x, s.y), s.z), 0.0); }
+  vec2 solidShade(vec3 p) {
+    float inside = max(throughBox(p, vec3(0.0, 0.0, -15.9), vec3(29.0, 16.9, 0.0)), throughBox(p, vec3(10.2, 0.0, -15.9), vec3(18.3, 19.7, 0.0)));
+    vec2 q = clamp(p.xz, vec2(0.0, -15.9), vec2(29.0, 0.0)) - p.xz; float d = max(length(q), 0.5), h = max(17.0 - p.y, 0.0);
+    return vec2(1.0 - smoothstep(0.0, 1.2, inside), 1.0 - 0.62 * h * h / (h * h + d * d) * smoothstep(0.0, 0.6, dot(q / d, normalize(uSunDir.xz))));
+  }`;
 
 const UNIT = 1 / 8.861; // the offline renderer's brightness -> this scene's
 
@@ -31,7 +40,7 @@ export const CONFIG = {
 
   // sun, sky and haze are the ones of the design pictures (tools/mockups/good-hope/shots_gh.py)
   sun: { color: [1, 0.824, 0.604], intensity: 2.918, position: [-127.7, 101.7, 189.3], shadowExtent: 60, shadowFar: 500 },
-  sky: { image: true, around: true, path: `./public/goodhope3d/sky/${QUALITY.fullPictures ? '' : 'small/'}`, strip: [-1, 48], gain: UNIT, ground: [0.05, 0.05, 0.03], top: [0.03, 0.055, 0.1], horizon: [0.22, 0.2, 0.17] },
+  sky: { image: true, around: true, halo: !QUALITY.bloom, path: `./public/goodhope3d/sky/${QUALITY.fullPictures ? '' : 'small/'}`, strip: [-1, 48], gain: UNIT, ground: [0.05, 0.05, 0.03], top: [0.03, 0.055, 0.1], horizon: [0.22, 0.2, 0.17] },
   haze: { density: 0.00022, height: 60, tint: [0.86, 1, 1.22], sun: [0.817, 0.673, 0.494], sky: [0.0282, 0.0507, 0.0926] },
   ground: { brightest: 5 }, // only read by the shared ground module when it loads
   clouds: { size: 210, wind: [5.5, 2.2], cover: 0.4, soft: 0.2 }, cloudShadow: 0,
@@ -51,6 +60,6 @@ export const CONFIG = {
   shadows: { softness: 0.014, maxBlur: 0.8, gap: 0.00022, steady: true }, roomShadows: { softness: 0.01, maxBlur: 0.35 },
 
   // light on the trees; turn = angle in degrees by which the tree pictures (lit from 238 degrees) are turned towards this sun (214)
-  forest: { list: './public/goodhope3d/trees.bin', sun: 0.80, sky: [0.80, 0.83, 0.49], deepSky: 0.35, deepSun: 0.2, turn: 24 },
+  forest: { list: './public/goodhope3d/trees.bin', sun: 0.80, sky: [0.80, 0.83, 0.49], deepSky: 0.35, deepSun: 0.2, bark: [0.57, 0.50, 0.54], fronds: [0.24, 0.55], hotspot: 0.85, sunMap: true, turn: 24, solid: SOLID },
   birds: { count: 7, centre: [12, -12], radius: [84, 60], height: 31, speed: 9, size: 1.35 },
 };

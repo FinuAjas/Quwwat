@@ -14,6 +14,8 @@ from common import *
 
 HILL_LOW, HILL_HIGH, WIDTH = -1., 9., 6144
 SITE_LOW, SITE_HIGH, SITE_WIDTH = -40., 50., 3072
+# the half towards the road as the front glass sees it, the other half as the glass at the back sees it: place, from bearing, to bearing (0 = south)
+SITE = dict(site_front=((14.5, -1.0, 8), -96, 96), site_back_a=((14.5, 17.3, 8), -180, -84), site_back_b=((14.5, 17.3, 8), 84, 180))
 FOG, FOG_HEIGHT = .00022, 60.
 
 
@@ -79,10 +81,9 @@ def site():
     import outside
     w = outside.build()
     log('scene')
-    # the half towards the road as the front glass sees it, the other half from the middle of the road
-    pano(os.path.join(WORK, 'site_front.exr'), (14.5, -1.0, 8), SITE_WIDTH, SITE_LOW, SITE_HIGH, 48, (-96, 96))
-    pano(os.path.join(WORK, 'site_back_a.exr'), (14.5, -14, 5), SITE_WIDTH, SITE_LOW, SITE_HIGH, 48, (-180, -84))
-    pano(os.path.join(WORK, 'site_back_b.exr'), (14.5, -14, 5), SITE_WIDTH, SITE_LOW, SITE_HIGH, 48, (84, 180))
+    for name in [a for a in sys.argv if a in SITE] or SITE:
+        at, a0, a1 = SITE[name]
+        pano(os.path.join(WORK, name + '.exr'), at, SITE_WIDTH, SITE_LOW, SITE_HIGH, 48, (a0, a1))
 
 
 def layers(path):
@@ -159,7 +160,7 @@ def write():
     whole[e:] = np.array([.05, .065, .035]) * 6
     row = round((90 - SITE_HIGH) / 180 * H)
     out, weight = np.zeros_like(whole), np.zeros((H, W, 1), 'f4')
-    for name, a0, a1, height in (('site_front', -96, 96, 8.), ('site_back_a', -180, -84, 5.), ('site_back_b', 84, 180, 5.)):
+    for name, ((*_, height), a0, a1) in SITE.items():
         rgb, a, z = layers(os.path.join(WORK, name + '.exr'))
         h, w = rgb.shape[:2]
         az = 180 + a0 + (np.arange(w) + .5) / w * (a1 - a0)  # bearing: 180 = south

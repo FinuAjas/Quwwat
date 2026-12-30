@@ -18,8 +18,8 @@ LATER = re.compile(r'^(rooms|people-near\.|plants-more\.)')
 FULL = re.compile(r'^((shell-light|windows|curtains)\.webp|sky/[^/]+$)')
 SMALL = re.compile(r'^((shell-light|windows|curtains)-small\.webp|sky/small/)')
 # files of the Mountain Courtyard model that this one uses too
-TOO = {'all': ['birds.bin', 'cars.glb', 'surface/noise.webp', 'surface/ground-detail.webp', 'surface/wood.webp'],
-       'full': ['plants/bark.webp', 'plants/trees.bin', 'plants/trees.json', 'plants/trees.webp', 'trees/128/*'], 'small': ['trees/64/*']}
+TOO = {'all': ['birds.bin', 'cars.glb', 'surface/noise.webp', 'surface/ground-detail.webp', 'surface/wood.webp', 'plants/bark.webp', 'plants/trees.bin', 'plants/trees.json', 'plants/trees.webp'],
+       'full': ['trees/128/*'], 'small': ['trees/64/*']}
 
 
 def lists():

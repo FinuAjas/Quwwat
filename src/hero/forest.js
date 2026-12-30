@@ -35,6 +35,9 @@ export const SITE_LIGHT_GLSL = /* glsl */`
   uniform sampler2D tSite; uniform vec4 uSiteRect; uniform vec3 uSunDir;
   vec4 siteLight(vec2 xz) { return textureLod(tSite, (xz - uSiteRect.xy) * uSiteRect.zw, 0.0); } // x: height the shade reaches, y: canopy height, z: canopy cover`;
 
+/** Optional (CONFIG.forest.solid): GLSL for `vec2 solidShade(vec3 p)`, the shares of sun and sky that a building leaves to the trees behind it. */
+export const SOLID = CONFIG.forest?.solid ?? '';
+
 /** A renderer-side copy machine: draws `fragment` over one layer of a texture array. */
 export function createCopier(renderer) {
   const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -152,7 +155,7 @@ const FRAG = /* glsl */`
   uniform vec3 uSunColor, uSkyColor; uniform vec2 uTune;
   varying vec4 vA, vB, vC; varying vec3 vWeight, vWorld; varying vec2 vTint; varying float vFade, vSize;
   flat varying vec4 vCell0, vCrown; flat varying vec3 vCell1; flat varying vec3 vToCam; flat varying vec2 vHill;
-  ${SITE_LIGHT_GLSL}
+  ${SITE_LIGHT_GLSL}${SOLID}
   void photo(vec4 v, vec2 cell, float w, inout vec4 sun, inout vec2 rest) {
     if (w < 0.004) return;
     vec2 dx = dFdx(v.xy) * (0.7 / FRAMES), dy = dFdy(v.xy) * (0.7 / FRAMES); // half a mip level sharper than the default
@@ -192,7 +195,7 @@ const FRAG = /* glsl */`
     float sky = mix(1.0, uTune.x, smoothstep(-3.0, 7.0, site.y - P.y) * site.z);
     #endif
     vec3 tint = vec3(1.0 + 0.045 * vTint.y, 1.0, 1.0 - 0.06 * vTint.y) * exp2(vTint.x * 0.16);
-    vec3 c = tint * (lit * L.w * uSunColor * mix(uTune.y, 1.0, open) + rest.x * L.rgb * uSkyColor * sky);
+    vec3 c = tint * (lit * L.w * uSunColor * mix(uTune.y, 1.0, open)${SOLID && ' * solidShade(P).x'} + rest.x * L.rgb * uSkyColor * sky${SOLID && ' * solidShade(P).y'});
     gl_FragColor = vec4(c, alpha);
     #include <fog_fragment>
   }`;

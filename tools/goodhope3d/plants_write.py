@@ -1,7 +1,7 @@
 """The last part of step 5: public/goodhope3d/plants (first third of every leaf list, stems, places) and plants-more (the rest)."""
 import numpy as np
 from common import *
-from plants_pack import KINDS, LEAF, SOLID
+from plants_pack import FOLD, KINDS, LEAF, SOLID
 from webfile import WebFile, oct8, to_three
 
 FIRST, MAX = .36, 3.  # share of the leaves in the first file; brightest light that can be stored (square root)
@@ -35,6 +35,8 @@ def main():
             for f, s in ((a, slice(None, k)), (b, slice(k, None))):
                 f.raw('leaf.' + name, {q: (v[s], kind[q]) for q, v in rows.items()})
             info['leaves'] = len(foot)
+            if name in FOLD:
+                info.update(fold=FOLD[name], rim=[round(float(v), 3) for v in own[f'{name}.rim']])
         if f'{name}.sP' in d:
             P, N, M, L = to_three(d[f'{name}.sP']), to_three(d[f'{name}.sN']), d[f'{name}.sM'], own[f'{name}.solid']
             for i in range(3):

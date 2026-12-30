@@ -134,14 +134,14 @@ export async function createShell({ file, balconies, light, lights }) {
           varying vec3 vPos, vNor; varying float vRnd; flat varying int vId; ${kind === 'flat' ? 'varying vec2 vLightUv; uniform sampler2D tLight;' : kind === 'corner' ? 'varying vec3 vCorner;' : ''} ${js ? 'varying vec2 vJs;' : 'const vec2 vJs = vec2(0.0);'}
           uniform sampler2D tDetail, tWood, tRoad; uniform vec3 uSun, uLawn; uniform float uLamps, uCutLight; uniform vec2 uStorey;
           ${NOISE_GLSL}${MOVING_GLSL}${level ? '' : PLAN_GLSL}${level ? GROUND_LIGHT_GLSL + FINE_GLSL : ''}${JOINTS_GLSL}
-          float rough = 0.7, metal = 0.0, spec = 1.0, bump = 0.0, sunlit = 1.0; vec3 glow = vec3(0.0), still = vec3(0.0);`)
+          float rough = 0.7, metal = 0.0, spec = 1.0, bump = 0.0, sunlit = 1.0; vec2 beyond = vec2(1.0); vec3 glow = vec3(0.0), still = vec3(0.0);`)
         .replace('void main() {', `${level ? IN_MAP_GLSL : ''}\nvoid main() {`)
         .replace('#include <color_fragment>', `${level ? '' : `if (vPos.y > uStorey.x && vPos.y < uStorey.y) { vec4 f_ = inFlat(vPos); vec2 e_ = vec2(${LIVING('b', 1.622)}, ${LIVING('c', -2.972)}); if (f_.z < 3.5 && f_.x > e_.x && f_.x < e_.y && f_.y > 2.872 && f_.y < 7.878) discard; } // the outer wall of the red tower would show in two living rooms
             if (uCutLight > 0.0 && !gl_FrontFacing) { gl_FragColor = vec4(vec3(0.045, 0.060, 0.052) * uCutLight, 1.0); return; } // the inside of a cut wall`}
           {
             vec3 p = vPos, gn = normalize(vNor), c = vec3(0.5); int id = vId; float rnd = vRnd;
             ${level ? LEVEL : WALLS}
-            ${kind === 'flat' ? `still = textureLod(tLight, vLightUv, 0.0).rgb; still *= still * ${f(LIGHT_MAX)};` : kind === 'corner' ? 'still = vCorner;' : 'vec4 g = groundLight(p.xz); still = g.rgb; sunlit = mix(g.a, 1.0, inShadowMap());'}
+            ${kind === 'flat' ? `still = textureLod(tLight, vLightUv, 0.0).rgb; still *= still * ${f(LIGHT_MAX)};` : kind === 'corner' ? 'still = vCorner;' : 'vec4 g = groundLight(p.xz); still = g.rgb; beyond = vec2(g.a, inShadowMap());'}
             diffuseColor.rgb = c;
           }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rough, 0.03, 1.0);')
@@ -154,7 +154,7 @@ export async function createShell({ file, balconies, light, lights }) {
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = glow;')
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= mix(spec, 1.0, metal); material.specularF90 *= mix(min(spec, 1.0), 1.0, metal);')
         .replace('#include <fog_fragment>', level ? '#include <fog_fragment>' : `{ bool room = vPos.y > uStorey.x && vPos.y < uStorey.y && roomAt(inFlat(vPos)) < 8; gl_FragColor.rgb = haze(gl_FragColor.rgb, vFogWorld) * (room ? vec3(1.0) : fogColor); } // the room's side of windows and doors is not dimmed with the outside`)
-        .replace('#include <lights_fragment_begin>', sunChunk())
+        .replace('#include <lights_fragment_begin>', sunChunk({ stored: level }))
         .replace('#include <lights_fragment_maps>', `
           irradiance += still * ${UNIT_PI};
           radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * clamp(dot(still, vec3(0.3, 0.5, 0.2)) * 1.1, 0.0, 1.0);`);

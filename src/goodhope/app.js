@@ -52,9 +52,9 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
   scene.add(shell.group, glass.group, windows.mesh);
   const heightAt = siteHeight();
   const forest = await createForest({ renderer, scene, lights, heightAt });
-  const trees = await createNearTrees({ renderer, forest });
+  const trees = await createNearTrees({ renderer, forest, sun: lights.sun });
   scene.add(forest.group, trees.group);
-  const [plants, grass, vehicles, birds] = await Promise.all([createPlants({ lights }), createGrass({ light, lights }), createVehicles({ renderer, lights, forest }), createBirds(scene, lights.sunDir)]);
+  const [plants, grass, vehicles, birds] = await Promise.all([createPlants({ lights, trees }), createGrass({ light, lights }), createVehicles({ renderer, lights, forest }), createBirds(scene, lights.sunDir)]);
   const map = await loadMap('walk'), people = await createPeople({ light, lights, map, traffic: vehicles.traffic });
   scene.add(plants.group, grass.group, vehicles.group, people.group);
   const rig = createRig({ camera, dom: renderer.domElement, size: () => ({ w: stage.clientWidth || innerWidth, h: stage.clientHeight || innerHeight }) });

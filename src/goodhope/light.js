@@ -69,15 +69,19 @@ export function createLight({ renderer, lights, ground }) {
   return { uniforms, drawMoving, ready: Promise.all([near, far, uniforms.tNoise.value, uniforms.tDetail.value, uniforms.tWood.value].map((t) => t.ready)) };
 }
 
-/** GLSL for a standard material's `lights_fragment_begin`: the sun counts `sunlit` times, and moving things shade it too. */
-export function sunChunk(extra = '') {
-  return THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= sunlit * movingShade(vPos);${extra}`);
+/**
+ * GLSL for a standard material's `lights_fragment_begin`: the sun counts `sunlit` times, and moving things shade it too.
+ * `stored`: the material has a vec2 `beyond` = share of the sun stored for this spot, and how far to trust the shadow map (0 to 1).
+ */
+export function sunChunk({ stored = false } = {}) {
+  const chunk = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= sunlit * movingShade(vPos);');
+  return stored ? chunk.replace(/directLight\.color \*= (\( directLight\.visible && receiveShadow \) \? getShadow\( directionalShadowMap\[ i \][^;]*);/, 'directLight.color *= mix(beyond.x, $1, beyond.y);') : chunk;
 }
 /** Is this spot inside the sun's shadow map? 1 = yes; 0 = use the stored share of the sun. */
 export const IN_MAP_GLSL = /* glsl */`
   float inShadowMap() {
     #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
-      vec3 c = vDirectionalShadowCoord[0].xyz / vDirectionalShadowCoord[0].w; vec2 e = min(c.xy, 1.0 - c.xy); return smoothstep(0.0, 0.03, min(e.x, e.y));
+      vec3 c = vDirectionalShadowCoord[0].xyz / vDirectionalShadowCoord[0].w; vec2 e = min(c.xy, 1.0 - c.xy); return smoothstep(0.0, 0.07, min(e.x, e.y));
     #else
       return 0.0;
     #endif
