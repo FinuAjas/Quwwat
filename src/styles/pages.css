@@ -1,5 +1,5 @@
-/* Content below the 3D hero and the About / Contact pages. Loaded after hero.css, which supplies the
-   hero, the header (.nav) and the base buttons (.btn).
+/* Content below the 3D hero, the project pages and the About / Contact pages. Loaded after hero.css, which supplies
+   the hero, the header (.nav) and the base buttons (.btn).
    Look: minimal and light. Ivory paper, dark ink, hairline rules, one muted gold accent,
    generous space. Header, hero, dark band and footer stay deep forest green so the white logos read. */
 :root {
@@ -42,7 +42,7 @@ main .section:not(.section--dark) .btn--sand:hover { background: #333a31; }
 .nav--page.is-scrolled { background: rgba(23, 34, 26, .94); backdrop-filter: blur(12px); padding-top: 12px; padding-bottom: 12px; box-shadow: 0 1px 0 rgba(255, 255, 255, .08); }
 .nav--page .nav__logo--project { transition: height .3s; }
 .nav--page.is-scrolled .nav__logo--project { height: 44px; }
-.nav__links a { font-size: 14px; letter-spacing: .04em; }
+.nav__links a, .nav__trigger { font-size: 14px; letter-spacing: .04em; }
 
 /* ---------- page banner ---------- */
 .banner { position: relative; min-height: min(56vh, 480px); display: flex; align-items: flex-end; overflow: hidden; isolation: isolate; background: var(--forest); }
@@ -55,6 +55,18 @@ main .section:not(.section--dark) .btn--sand:hover { background: #333a31; }
 .crumbs a { text-decoration: none; opacity: .8; } .crumbs a:hover { opacity: 1; }
 .crumbs span { margin: 0 10px; opacity: .5; }
 
+/* ---------- picture hero: a project page without a 3D model (Good Hope Flats) ---------- */
+.hero__still img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
+.hero--still .hero__vignette { background:
+  linear-gradient(90deg, rgba(8, 14, 9, .6) 0%, rgba(8, 14, 9, .3) 32%, transparent 58%),
+  linear-gradient(180deg, rgba(8, 14, 9, .55) 0%, transparent 22%, transparent 55%, rgba(8, 14, 9, .6) 100%); }
+.hero--still .hero__logo { height: clamp(150px, 24vh, 220px); }
+@media (max-width: 760px), (orientation: portrait) {
+  .hero--still { min-height: 0; height: min(100svh, 125vw); } /* the shape of the phone picture */
+  .hero--still .hero__logo { height: clamp(116px, 34vw, 220px); }
+  .hero--still .hero__vignette { background: linear-gradient(180deg, rgba(8, 14, 9, .55) 0%, transparent 20%, transparent 34%, rgba(8, 14, 9, .78) 70%, rgba(8, 14, 9, .9) 100%); }
+}
+
 /* ---------- sections ---------- */
 .section { position: relative; padding: clamp(72px, 10vw, 136px) var(--gutter); }
 .section + .section:not(.section--alt):not(.section--dark) { border-top: 1px solid var(--rule); }
@@ -62,6 +74,7 @@ main .section:not(.section--dark) .btn--sand:hover { background: #333a31; }
 .section--dark { background: var(--forest); }
 .wrap { max-width: var(--max); margin: 0 auto; }
 .section__head { max-width: 640px; margin: 0 0 clamp(36px, 5vw, 64px); }
+.section__head p { margin: 0; font-size: 17px; color: var(--text-soft); }
 .section h2 { margin: 0 0 20px; font: 400 clamp(32px, 4vw, 52px)/1.08 var(--font-display); letter-spacing: -.015em; text-wrap: balance; }
 .section p { text-wrap: pretty; }
 .section .eyebrow { max-width: none; margin: 0 0 20px; font-size: 11.5px; font-weight: 500; letter-spacing: .32em; color: var(--accent); }
@@ -76,6 +89,26 @@ main .section:not(.section--dark) .btn--sand:hover { background: #333a31; }
 .split__media { margin: 0; }
 .split__media img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 2px; background: var(--paper-2); }
 .split__media figcaption { margin-top: 12px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-soft); }
+
+/* picture cards: the places on a site */
+.places { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(36px, 4vw, 56px) clamp(20px, 2.6vw, 32px); }
+.place img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 2px; background: var(--rule); }
+.place h3 { margin: 20px 0 8px; font: 400 24px/1.2 var(--font-display); }
+.place p { margin: 0; font-size: 15px; color: var(--text-soft); }
+
+/* the Good Hope plot: shown whole, at its own shape */
+.plot { margin: 0; }
+.plot img { display: block; width: 100%; height: auto; border-radius: 2px; }
+
+/* wide drawings: site plan, floor plan, location map */
+.drawing { margin: 0; background: var(--paper); }
+.drawing a { display: block; }
+.drawing img { display: block; width: 100%; height: auto; }
+.drawing figcaption, .plot figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px; margin-top: 16px; font-size: 13px; color: var(--text-soft); }
+.drawing--blend img { mix-blend-mode: multiply; filter: brightness(1.02); } /* the white around the site plan takes the page colour */
+.drawing--card { padding: clamp(10px, 2vw, 28px); border: 1px solid var(--rule); border-radius: 2px; }
+.drawing--map { margin: clamp(48px, 7vw, 88px) 0 clamp(28px, 4vw, 48px); }
+.subhead { margin: clamp(40px, 5vw, 64px) 0 24px; font: 400 24px/1.2 var(--font-display); }
 
 /* brand card: the Quwwat Group logo on the About page */
 .brand-card { margin: 0; aspect-ratio: 4 / 3; display: grid; place-items: center; align-content: center; gap: 28px; padding: clamp(32px, 6vw, 72px);
@@ -97,6 +130,18 @@ main .section:not(.section--dark) .btn--sand:hover { background: #333a31; }
 .facts dt { font-size: 11.5px; font-weight: 500; letter-spacing: .2em; text-transform: uppercase; color: var(--text-soft); padding-top: 3px; }
 .facts dd { margin: 0; font-size: 15px; }
 .facts a { text-decoration: none; border-bottom: 1px solid var(--rule); } .facts a:hover { border-color: currentColor; }
+
+.split > .facts { margin: 0; }
+.facts--2 { grid-template-columns: 1fr 1fr; column-gap: clamp(32px, 6vw, 96px); }
+.facts--2 div { grid-template-columns: 1.1fr 1fr; }
+@media (min-width: 1001px) { .facts--2 div:nth-last-child(2) { border-bottom: 1px solid var(--rule); } } /* two rows end the list */
+
+/* large numbers: driving times */
+.times { display: flex; flex-wrap: wrap; gap: 20px clamp(32px, 5vw, 64px); margin: 32px 0; }
+.times div { display: flex; flex-direction: column-reverse; }
+.times dt { font-size: 14px; color: var(--text-soft); }
+.times dd { margin: 0; font: 400 clamp(40px, 4.4vw, 56px)/1.1 var(--font-display); letter-spacing: -.015em; }
+.times small { margin-left: 6px; font: 400 16px/1 var(--font-ui); letter-spacing: 0; color: var(--text-soft); }
 
 /* location: text + map */
 .location { display: grid; grid-template-columns: 1fr 1.2fr; gap: clamp(36px, 6vw, 96px); align-items: center; }
@@ -167,13 +212,13 @@ main .section:not(.section--dark) .btn--sand:hover { background: #333a31; }
 .banner__inner > :nth-child(2) { animation-delay: .1s; } .banner__inner > :nth-child(3) { animation-delay: .2s; }
 
 @media (max-width: 1000px) {
-  .contact, .split, .location { grid-template-columns: 1fr; }
+  .contact, .split, .location, .facts--2 { grid-template-columns: 1fr; }
   .split--flip > :first-child { order: 0; }
-  .points { grid-template-columns: 1fr 1fr; }
+  .points, .places { grid-template-columns: 1fr 1fr; }
   .footer__top { grid-template-columns: 1fr 1fr; } .footer__brand { grid-column: 1 / -1; }
 }
 @media (max-width: 640px) {
-  .points, .form__row, .form__row--3 { grid-template-columns: 1fr; }
+  .points, .places, .form__row, .form__row--3 { grid-template-columns: 1fr; }
   .facts div { grid-template-columns: 1fr; gap: 4px; }
   .banner__inner { padding-top: 120px; padding-bottom: 44px; }
   .footer__top { grid-template-columns: 1fr; }
