@@ -1,75 +1,60 @@
 import * as THREE from 'three';
-import { TIER } from './config.js';
+import { CONFIG, QUALITY } from './config.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
- * Fountain spray as moving droplets. Looks for a node named `Fountain_Spray` in the model (the static
- * spray cone, or just an Empty in an artist model), hides it and plays a particle fountain from its base:
- * a tall central jet and a ring of arcing side jets. Every droplet is a pure function of time in the
- * vertex shader (launch velocity + gravity), so there is no per-frame work on the CPU.
- * With "reduce motion" on, the static spray is left as it is.
+ * The fountain: drops of water on ballistic arcs, a tall jet in the middle and two rings of eighteen jets around it.
+ * Each drop is drawn as a streak along its way, as a camera would see it. Every one is a pure function of time in the
+ * vertex shader (launch speed + gravity), so the processor has nothing to do. With "reduce motion" on, the drops hang still.
+ * The model marks the place with a node named `Fountain_Spray`, whose own simple shape is hidden.
  */
-export function createFountain(scene, site) {
+export function createFountain(scene, site, sunDir) {
   const marker = site.root.getObjectByName('Fountain_Spray');
-  if (!marker || reducedMotion) return { update() {} };
-  const box = new THREE.Box3().setFromObject(marker);
-  const origin = box.isEmpty()
-    ? marker.getWorldPosition(new THREE.Vector3())
-    : new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2);
+  if (!marker) return { update() {} };
+  const box = new THREE.Box3().setFromObject(marker), origin = box.isEmpty() ? marker.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3((box.min.x + box.max.x) / 2, 9.95, (box.min.z + box.max.z) / 2);
   marker.visible = false;
 
-  const count = TIER === 'low' ? 220 : 520;
-  const seed = new Float32Array(count * 4), pos = new Float32Array(count * 3);
-  for (let i = 0; i < count; i++) seed.set([Math.random(), Math.random(), Math.random(), i < count * 0.42 ? 0 : 1], i * 4);
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4));
-  geo.boundingSphere = new THREE.Sphere(origin.clone().add(new THREE.Vector3(0, 1.5, 0)), 5);
+  const count = QUALITY.bloom ? 5200 : 1100, seed = new Float32Array(count * 4), more = new Float32Array(count * 2);
+  let s = 11; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647), wide = () => (rnd() + rnd() + rnd() - 1.5) / 0.5; // about normally distributed, spread 1
+  for (let i = 0; i < count; i++) { seed.set([rnd(), i % 3, wide(), wide()], i * 4); more.set([rnd(), Math.exp(wide() * 0.35)], i * 2); }
+  const geo = new THREE.InstancedBufferGeometry(); geo.setIndex([0, 1, 2, 0, 2, 3]); geo.instanceCount = count;
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+  geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 4)); geo.setAttribute('aMore', new THREE.InstancedBufferAttribute(more, 2));
+  geo.boundingSphere = new THREE.Sphere(origin.clone(), 4);
 
-  const uniforms = { uTime: { value: 0 }, uOrigin: { value: origin }, uSize: { value: 1 } };
+  const uniforms = { uTime: { value: 20 }, uOrigin: { value: origin }, uPixel: { value: 0.001 }, uSun: { value: sunDir }, uLight: { value: new THREE.Color(...CONFIG.sun.color).multiplyScalar(CONFIG.sun.intensity / Math.PI) } };
   const mat = new THREE.ShaderMaterial({
-    name: 'Fountain_Droplets', transparent: true, depthWrite: false, uniforms,
+    name: 'Fountain_Drops', transparent: true, depthWrite: false, uniforms,
     vertexShader: /* glsl */`
-      uniform float uTime; uniform vec3 uOrigin; uniform float uSize;
-      attribute vec4 aSeed;
-      varying float vFade;
+      uniform float uTime, uPixel; uniform vec3 uOrigin; attribute vec4 aSeed; attribute vec2 aMore; varying vec2 vQ; varying float vA; varying vec3 vWay;
       void main() {
-        float central = 1.0 - aSeed.w;
-        float ang = aSeed.y * 6.2832;
-        // launch velocity: tall, tight central jet — or a ring of jets arcing outwards
-        vec3 v0 = central > 0.5
-          ? vec3(cos(ang) * 0.3 * aSeed.z, 5.6 + aSeed.z * 0.7, sin(ang) * 0.3 * aSeed.z)
-          : vec3(cos(ang) * (1.3 + aSeed.z * 0.25), 3.5 + aSeed.z * 0.5, sin(ang) * (1.3 + aSeed.z * 0.25));
-        float life = 2.0 * v0.y / 9.8;                                 // time to fall back to the nozzle height
-        float t = fract(uTime / life + aSeed.x) * life;
-        vec3 p = uOrigin + v0 * t + vec3(0.0, -4.9 * t * t, 0.0);
-        vFade = smoothstep(0.0, 0.08, t / life) * (1.0 - smoothstep(0.75, 1.0, t / life));
-        vec4 mv = viewMatrix * vec4(p, 1.0);
-        gl_Position = projectionMatrix * mv;
-        gl_PointSize = clamp(uSize * (0.07 + 0.05 * aSeed.z) / -mv.z, 1.0, 14.0);
+        float ring = aSeed.y, v = (ring < 0.5 ? 4.4 : ring < 1.5 ? 3.6 : 2.4) * (1.0 + 0.035 * aSeed.z), el = radians((ring < 0.5 ? 86.0 : ring < 1.5 ? 72.0 : 58.0) + 2.2 * aSeed.w);
+        float a = aSeed.x * 6.2831853; if (ring > 0.5) a = floor(a / 0.34907 + 0.5) * 0.34907 + 0.035 * aSeed.w;
+        float life = 2.0 * v * sin(el) / 9.8 + 0.25, t = fract(uTime / life + aMore.x) * life;
+        vec3 v0 = vec3(cos(a) * cos(el), sin(el), sin(a) * cos(el)) * v, p = uOrigin + v0 * t - vec3(0.0, 4.9 * t * t, 0.0), way = v0 - vec3(0.0, 9.8 * t, 0.0);
+        vec4 m = viewMatrix * vec4(p, 1.0); vec2 d = (viewMatrix * vec4(way, 0.0)).xy; float speed = length(d);
+        d = speed > 1e-3 ? d / speed : vec2(0.0, 1.0); float w = 0.0036 * aMore.y, thin = max(w, uPixel * -m.z * 0.5); // at least about a pixel wide, then fainter instead
+        m.xy += d * position.y * (speed / 160.0 + thin) + vec2(d.y, -d.x) * position.x * thin;
+        vQ = position.xy; vA = 0.62 * min(1.0, w / thin * 2.0) * smoothstep(0.0, 0.03, t) * step(7.72, p.y); vWay = p - cameraPosition;
+        gl_Position = projectionMatrix * m;
       }`,
     fragmentShader: /* glsl */`
-      varying float vFade;
+      uniform vec3 uSun, uLight; varying vec2 vQ; varying float vA; varying vec3 vWay;
       void main() {
-        float d = length(gl_PointCoord - 0.5);
-        float a = (1.0 - smoothstep(0.2, 0.5, d)) * vFade * 0.75;
-        if (a < 0.01) discard;
-        gl_FragColor = vec4(vec3(1.25, 1.3, 1.35), a);                 // slightly over white: droplets catch the sun
+        float a = vA * (1.0 - smoothstep(0.35, 1.0, dot(vQ, vQ) * 0.8)); if (a < 0.01) discard;
+        float towards = max(dot(normalize(vWay), uSun), 0.0); // drops shine when the sun is behind them
+        gl_FragColor = vec4(uLight * (0.15 + 0.7 * pow(towards, 6.0)) + vec3(0.045, 0.052, 0.062), a);
       }`,
   });
-  const points = new THREE.Points(geo, mat);
-  points.name = 'Fountain_Particles';
-  points.layers.set(1); // overlay layer: skipped by the ambient-occlusion pass
-  points.renderOrder = 6;
-  scene.add(points);
-
+  const drops = new THREE.Mesh(geo, mat); drops.name = 'Fountain_Drops'; drops.renderOrder = 6; drops.layers.set(1);
+  scene.add(drops);
   return {
-    points,
-    /** viewportHeight in device pixels and the camera, so droplets keep their size in metres on screen. */
-    update(t, camera, viewportHeight) {
-      uniforms.uTime.value = t;
-      uniforms.uSize.value = viewportHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+    drops,
+    /** The camera and the height of the picture in pixels, to keep the finest drops visible. */
+    update(t, camera, height) {
+      if (!reducedMotion) uniforms.uTime.value = t + 20;
+      uniforms.uPixel.value = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / height;
     },
   };
 }

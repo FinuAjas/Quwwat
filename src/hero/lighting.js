@@ -1,30 +1,27 @@
 import * as THREE from 'three';
 import { CONFIG, QUALITY } from './config.js';
+import { texture } from './assets.js';
+import { LIVE } from './prefetch.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SKY = `${LIVE}sky/`;
 
 /**
  * Outdoor lighting for the active look:
- *  - warm directional sun with soft shadows (fitted to the site once the model is loaded)
- *  - hemisphere fill
- *  - a procedural sky (gradient + sun glow + ground bounce colour) used both as the visible
- *    background and, pre-filtered, as the image-based lighting / reflection environment —
- *    so glass, water and car paint reflect a sky whose sun matches the real light direction
- *  - distance fog matched to the horizon
+ *  - the sun: a directional light with soft shadows (fitted to the site once the model is loaded)
+ *  - the sky: ray-marched clouds, computed offline (tools/live3d), used as the visible background and, pre-filtered, as
+ *    the light and reflections on everything, so glass, water and car paint mirror the same clouds the visitor sees
+ *  - haze that thins with height and glows towards the sun
  *  - slow cloud shadows drifting over the land (sunlight only; see installAtmosphere)
+ * `ready` resolves once the sky pictures have arrived and the light from them has been worked out.
  */
 export function setupLighting(scene, renderer) {
   installAtmosphere(); // must run before any material is compiled
   if (QUALITY.shadows && QUALITY.softShadows) installSoftShadows();
   const center = new THREE.Vector3().fromArray(CONFIG.siteCenter);
 
-  const h = CONFIG.hemi;
-  const hemi = new THREE.HemisphereLight(h.sky, h.ground, h.intensity);
-  hemi.name = 'SkyFill';
-  scene.add(hemi);
-
   const s = CONFIG.sun;
-  const sun = new THREE.DirectionalLight(s.color, s.intensity);
+  const sun = new THREE.DirectionalLight(colour(s.color), s.intensity);
   sun.name = 'Sun';
   sun.position.copy(center).add(new THREE.Vector3().fromArray(s.position));
   sun.target.position.copy(center);
@@ -41,22 +38,24 @@ export function setupLighting(scene, renderer) {
   scene.add(sun, sun.target);
   const sunDir = new THREE.Vector3().fromArray(s.position).normalize();
 
-  // Visible sky
-  const dome = createSkyDome(sunDir, 1);
-  scene.add(dome);
-
-  // Environment (IBL + reflections) rendered from the same sky, slightly brighter, with a ground colour
-  const envScene = new THREE.Scene();
-  envScene.add(createSkyDome(sunDir, CONFIG.env.skyBoost));
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(envScene, 0.02, 1, 6000).texture;
-  scene.environmentIntensity = CONFIG.env.intensity;
-  pmrem.dispose();
-
-  // The atmosphere shader ignores the fog distances, so `near` / `far` carry the cloud-shadow drift instead:
+  const sky = createSky(sunDir);
+  scene.add(sky.dome);
+  // The atmosphere shader ignores the fog colour and distances, so `near` / `far` carry the cloud-shadow drift instead:
   // they are the only values three.js already sends to every fogged material each frame.
-  scene.fog = new THREE.Fog(CONFIG.fog.color, 0, 0);
-  scene.background = new THREE.Color(CONFIG.fog.color);
+  scene.fog = new THREE.Fog(0xffffff, 0, 0);
+
+  /** Light and reflections from the sky, pre-filtered for every roughness. */
+  function bakeEnvironment() {
+    const envScene = new THREE.Scene();
+    envScene.add(sky.environment);
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const old = scene.environment;
+    scene.environment = pmrem.fromScene(envScene, 0, 0.1, 10).texture;
+    old?.dispose();
+    pmrem.dispose();
+  }
+  bakeEnvironment();
+  const ready = sky.load().then((loaded) => { if (loaded) bakeEnvironment(); });
 
   /**
    * Tighten the shadow camera around the given objects (in light space) so the whole shadow map
@@ -95,55 +94,80 @@ export function setupLighting(scene, renderer) {
     scene.fog.far = (t * cl.wind[1]) / cl.size;
   }
 
-  return { sun, hemi, dome, fitShadows, update };
+  return { sun, sunDir, sky, ready, fitShadows, update };
 }
 
-function createSkyDome(sunDir, boost) {
-  const { top, horizon, bottom } = CONFIG.sky;
-  const mat = new THREE.ShaderMaterial({
-    name: 'SkyGradient',
-    side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: {
-      top: { value: new THREE.Color(top) }, horizon: { value: new THREE.Color(horizon) }, bottom: { value: new THREE.Color(bottom) },
-      ground: { value: new THREE.Color(CONFIG.env.ground) },
-      sunDir: { value: sunDir.clone() }, sunColor: { value: new THREE.Color(CONFIG.sun.color) },
-      glow: { value: CONFIG.env.sunGlow }, boost: { value: boost },
-    },
-    vertexShader: /* glsl */`
-      varying vec3 vDir;
-      void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: /* glsl */`
-      uniform vec3 top, horizon, bottom, ground, sunDir, sunColor; uniform float glow, boost; varying vec3 vDir;
-      void main() {
-        vec3 d = normalize(vDir);
-        vec3 sky = mix(horizon, top, pow(smoothstep(0.0, 0.6, d.y), 0.8));
-        // below the horizon: haze band, then (for reflections / bounce light) the ground colour
-        vec3 low = mix(bottom, ground, smoothstep(-0.03, -0.25, d.y) * step(1.001, boost));
-        vec3 c = d.y > 0.0 ? sky : mix(horizon, low, smoothstep(0.0, -0.06, d.y));
-        // sun: tight core + wide atmospheric glow, only above the horizon
-        float s = max(dot(d, sunDir), 0.0);
-        c += sunColor * glow * (pow(s, 900.0) * 14.0 + pow(s, 48.0) * 0.9 + pow(s, 6.0) * 0.22) * smoothstep(-0.05, 0.05, d.y);
-        gl_FragColor = vec4(c * boost, 1.0);
-        #include <colorspace_fragment>
-      }`,
-  });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(2500, 48, 24), mat);
-  dome.name = 'SkyDome';
-  dome.renderOrder = -1;
-  dome.frustumCulled = false;
-  return dome;
-}
+/** A colour given as 0xrrggbb, or as linear [r, g, b] (which may go above 1). */
+export const colour = (c) => (Array.isArray(c) ? new THREE.Color().setRGB(...c) : new THREE.Color(c));
 
 /**
- * Replaces three.js' flat distance fog with an atmosphere model, for every material at once
- * (standard, instanced foliage, water, sprites) by patching the shared fog shader chunks:
- *  - exponential distance haze that thins with altitude (aerial perspective)
- *  - near haze is cool blue-grey, far haze takes the horizon colour, haze towards the sun turns warm
- *  - ground-hugging mist pooled in the low valleys, so it sits between the trees rather than on top
- * It also adds cloud shadows: two layers of soft noise, projected along the sun's rays, dim the direct
- * sunlight (never the sky light, so shaded ground keeps its colour). The pattern drifts with `scene.fog.near/far`.
- * Constants are baked from the active look; `scene.fog` supplies the horizon colour, the drift, and enables fog.
+ * The sky. Two pictures, both the full circle of compass bearings wide (left edge = north): `sky-dome` covers horizon to
+ * zenith at low resolution, `sky-horizon` is a sharp strip from 1 degree below the horizon to 24 above. Brightness is
+ * stored as a cube root (1 = 36), so the dark blue and the bright cloud edges both keep fine steps.
+ * What cars, windows and water mirror is a third picture, `around`: the full panorama seen from the middle of the site,
+ * with the buildings and trees in it.
+ * Until they arrive, and for looks without `image`, it is a plain gradient with a glow around the sun.
  */
+function createSky(sunDir) {
+  const k = CONFIG.sky, sun = colour(CONFIG.sun.color).multiplyScalar(CONFIG.sun.intensity);
+  const uniforms = {
+    top: { value: colour(k.top) }, horizon: { value: colour(k.horizon) }, ground: { value: colour(k.ground) },
+    tint: { value: colour(k.tint ?? [1, 1, 1]) }, gain: { value: k.gain }, sunDir: { value: sunDir.clone() }, sun: { value: sun },
+    tDome: { value: null }, tHorizon: { value: null }, tAround: { value: null }, unit: { value: CONFIG.unit },
+  };
+  const material = (environment) => new THREE.ShaderMaterial({
+    name: environment ? 'SkyLight' : 'Sky', side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false, uniforms,
+    defines: environment ? { ENVIRONMENT: '' } : {},
+    vertexShader: /* glsl */`
+      varying vec3 vDir;
+      void main() { vDir = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position.z = gl_Position.w * 0.999999; }`,
+    fragmentShader: /* glsl */`
+      uniform vec3 top, horizon, ground, tint, sunDir, sun; uniform float gain, unit; uniform sampler2D tDome, tHorizon, tAround; varying vec3 vDir;
+      vec3 decode(vec4 c) { return c.rgb * c.rgb * c.rgb * 36.0; }
+      void main() {
+        vec3 d = normalize(vDir); float el = degrees(asin(clamp(d.y, -1.0, 1.0))), s = max(dot(d, sunDir), 0.0);
+        #if defined( ENVIRONMENT ) && defined( AROUND )
+          gl_FragColor = vec4(decode(textureLod(tAround, vec2(atan(d.x, -d.z) / 6.2831853, clamp(0.5 - el / 180.0, 0.002, 0.998)), 0.0)) * unit, 1.0); return;
+        #endif
+        #ifdef PICTURE
+          float u = atan(d.x, -d.z) / 6.2831853;
+          vec3 c = decode(textureLod(tDome, vec2(u, clamp(1.0 - el / 90.0, 0.002, 0.998)), 0.0));
+          #ifndef ENVIRONMENT
+            vec3 low = decode(textureLod(tHorizon, vec2(u, clamp((24.0 - el) / 25.0, 0.004, 0.99)), 0.0));
+            c = mix(low, c, smoothstep(18.0, 23.0, el));
+          #endif
+          c *= tint;
+        #else
+          vec3 c = mix(horizon, top, pow(smoothstep(0.0, 0.6, d.y), 0.8)) + sun * (pow(s, 48.0) * 0.2 + pow(s, 6.0) * 0.05);
+        #endif
+        c *= gain;
+        #ifdef ENVIRONMENT
+          c = mix(ground, c, smoothstep(-0.06, 0.02, d.y)); // light from below: the sunlit land
+        #else
+          c += sun * 14.0 * smoothstep(0.99992, 0.99998, s); // the sun itself
+        #endif
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  });
+  const sphere = new THREE.SphereGeometry(1, 48, 24);
+  const dome = new THREE.Mesh(sphere, material(false)), environment = new THREE.Mesh(sphere, material(true));
+  dome.name = 'Sky';
+  dome.renderOrder = 1000; // last of the solid things: only the pixels nothing else covers are computed
+  dome.frustumCulled = environment.frustumCulled = false;
+
+  async function load() {
+    if (!k.image) return false;
+    try {
+      const [a, b, around] = await Promise.all(['sky-dome.webp', 'sky-horizon.webp', 'around.webp'].map((f) => texture(SKY + f, { generateMipmaps: false, minFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping }).ready));
+      uniforms.tDome.value = a; uniforms.tHorizon.value = b; uniforms.tAround.value = around;
+      if (k.around) environment.material.defines.AROUND = '';
+      for (const m of [dome.material, environment.material]) { m.defines.PICTURE = ''; m.needsUpdate = true; }
+      return true;
+    } catch (err) { console.warn('The sky pictures could not be loaded; using a plain gradient', err); return false; }
+  }
+  return { dome, environment, uniforms, load };
+}
+
 /**
  * Distance-based soft shadows (PCSS): for each lit point, find the average depth of whatever blocks the sun
  * nearby, then blur the shadow edge in proportion to the gap between blocker and receiver — crisp under a
@@ -182,14 +206,20 @@ function installSoftShadows() {
 			float ref = coord.z + clamp( dot( slope, o ), -0.004, 0.004 );
 			if ( d < ref - 0.0004 ) { sum += d; hits += 1.0; }
 		}
-		if ( hits < 0.5 ) return 1.0;
-		float radius = clamp( ( coord.z - sum / hits ) * spread, texel * 1.25, maxR );
-		float lit = 0.0;
-		for ( int i = 0; i < ${taps}; i ++ ) {
-			vec2 o = softDisk( i, ${taps}.0, turn + 1.7 ) * radius;
-			lit += step( coord.z + clamp( dot( slope, o ), -0.004, 0.004 ), unpackRGBAToDepth( textureLod( map, coord.xy + o, 0.0 ) ) );
+		float lit = 1.0;
+		if ( hits > 0.5 ) {
+			float radius = clamp( ( coord.z - sum / hits ) * spread, texel * 1.25, maxR );
+			lit = 0.0;
+			for ( int i = 0; i < ${taps}; i ++ ) {
+				vec2 o = softDisk( i, ${taps}.0, turn + 1.7 ) * radius;
+				lit += step( coord.z + clamp( dot( slope, o ), -0.004, 0.004 ), unpackRGBAToDepth( textureLod( map, coord.xy + o, 0.0 ) ) );
+			}
+			lit /= ${taps}.0;
 		}
-		return lit / ${taps}.0;
+		// share the result with the three pixels next to this one: four times the samples, a quarter of the grain
+		vec2 even = mod( floor( gl_FragCoord.xy ), 2.0 ) * 2.0 - 1.0;
+		lit -= dFdx( lit ) * even.x * 0.5; lit -= dFdy( lit ) * even.y * 0.5;
+		return clamp( lit, 0.0, 1.0 );
 	}
 
 `;
@@ -214,13 +244,22 @@ function setSoftness(sun) {
 }
 
 let atmosphereInstalled = false;
+/**
+ * Replaces three.js' flat distance fog with an atmosphere model, for every material at once
+ * (standard, instanced foliage, water, sprites) by patching the shared fog shader chunks: haze that thins with height,
+ * takes a little more blue than red out of what lies behind it, and adds the light it scatters towards the viewer
+ * (strongest when looking towards the sun).
+ * It also adds cloud shadows: two layers of soft noise, projected along the sun's rays, dim the direct
+ * sunlight (never the sky light, so shaded ground keeps its colour). The pattern drifts with `scene.fog.near/far`.
+ * Constants are baked from the active look; `scene.fog` supplies the drift, and enables fog.
+ */
 function installAtmosphere() {
   if (atmosphereInstalled) return;
   atmosphereInstalled = true;
-  const hz = CONFIG.haze, at = CONFIG.atmosphere, cl = CONFIG.clouds;
+  const hz = CONFIG.haze, cl = CONFIG.clouds;
   const edge = 0.5 + (0.5 - cl.cover) * 0.55 - cl.soft / 2; // noise level where shade starts (noise is centred on 0.5)
   const f = (n) => Number(n).toFixed(6);
-  const v3 = (c) => { const k = new THREE.Color(c); return `vec3(${f(k.r)}, ${f(k.g)}, ${f(k.b)})`; };
+  const v3 = (c) => { const k = colour(c); return `vec3(${f(k.r)}, ${f(k.g)}, ${f(k.b)})`; };
   const sun = new THREE.Vector3().fromArray(CONFIG.sun.position).normalize();
 
   THREE.ShaderChunk.fog_pars_vertex = /* glsl */`
@@ -252,6 +291,14 @@ function installAtmosphere() {
         float n = hzNoise(p) * 0.65 + hzNoise(p * 2.7 + 31.0) * 0.35;
         return 1.0 - ${f(CONFIG.cloudShadow ?? 0)} * smoothstep(${f(edge)}, ${f(edge + cl.soft)}, n);
       }
+      vec3 haze(vec3 c, vec3 world) {
+        vec3 ray = world - cameraPosition; float dist = length(ray); ray /= max(dist, 1e-3);
+        float t = ray.y * dist / ${f(hz.height)}; // rise along the ray, in heights over which the haze thins
+        float k = abs(t) > 1e-3 ? (1.0 - exp(-clamp(t, -20.0, 20.0))) / t : 1.0;
+        vec3 keep = exp(-min(${f(hz.density)} * exp(-cameraPosition.y / ${f(hz.height)}) * k * dist, 6.0) * ${v3(hz.tint)});
+        float g = 1.5184 - 1.44 * dot(ray, ${`vec3(${f(sun.x)}, ${f(sun.y)}, ${f(sun.z)})`}); // forward scattering
+        return c * keep + (${v3(hz.sun)} * (0.02683 / (g * sqrt(g)) + 0.02387) + ${v3(hz.sky)}) * (1.0 - keep);
+      }
     #endif`;
   if (CONFIG.cloudShadow > 0) {
     const hook = 'getDirectionalLightInfo( directionalLight, directLight );';
@@ -264,16 +311,6 @@ function installAtmosphere() {
   }
   THREE.ShaderChunk.fog_fragment = /* glsl */`
     #ifdef USE_FOG
-      float hzD = vFogDepth * ${f(hz.density)};
-      float hzDist = 1.0 - exp(-hzD * hzD);
-      float hzAlt = exp(-max(vFogWorld.y, 0.0) / ${f(at.heightFalloff)});
-      float hzValley = exp(-max(vFogWorld.y - (${f(at.valley.top)}), 0.0) / ${f(at.valley.falloff)})
-                     * (1.0 - exp(-vFogDepth / ${f(at.valley.reach)})) * ${f(hz.valleyAmount)};
-      float hzAmount = clamp(hzDist * mix(0.55, 1.0, hzAlt) + hzValley * (1.0 - hzDist), 0.0, 1.0);
-      vec3 hzView = normalize(vFogWorld - cameraPosition);
-      float hzSun = pow(max(dot(hzView, ${`vec3(${f(sun.x)}, ${f(sun.y)}, ${f(sun.z)})`}), 0.0), 5.0);
-      vec3 hzColor = mix(${v3(hz.aerial)}, fogColor, smoothstep(0.05, 0.7, hzDist));
-      hzColor = mix(hzColor, ${v3(hz.sunTint)}, hzSun * 0.55);
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, hzColor, hzAmount);
+      gl_FragColor.rgb = haze(gl_FragColor.rgb, vFogWorld);
     #endif`;
 }

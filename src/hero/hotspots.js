@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 const HOVER = new THREE.Color(0xffd9a8);
+const GLOW = { selected: 0.034, hovered: 0.020 }; // in the scene's brightness units (full sunlight = 3.6)
 const DRAG_PX = 6, CLICK_MS = 500;
 
 /**
@@ -21,11 +22,13 @@ export function createHotspots({ camera, dom, hero, site, rig, heightAt }) {
     const id = object.userData.hotspotId;
     const meshes = [];
     const own = new Map(); // shared material -> private clone, so highlighting one zone doesn't light up others
+    const extra = []; // materials that light up although they belong to meshes elsewhere (the parked cars)
     object.traverse((o) => {
       if (!o.isMesh) return;
+      if (o.userData.highlight) { extra.push(...o.userData.highlight); o.userData.hotspotRoot = object; meshes.push(o); return; }
       if (!own.has(o.material)) {
         let m = o.material;
-        if (!m.name?.startsWith('Water') && m.emissive) {
+        if (m.emissive) {
           m = o.material.clone();
           // clone() drops shader patches (weathering, foliage wind): carry them over
           m.onBeforeCompile = o.material.onBeforeCompile;
@@ -42,7 +45,7 @@ export function createHotspots({ camera, dom, hero, site, rig, heightAt }) {
     const anchor = anchors.get(id);
     return {
       id, title: object.userData.title ?? id, object, meshes, box, sphere,
-      materials: [...new Set(own.values())].filter((m) => m.emissive && !m.name?.startsWith('Water')),
+      materials: [...new Set([...own.values(), ...extra])].filter((m) => m.emissive || m.zone),
       anchor: anchor ? anchor.getWorldPosition(new THREE.Vector3()) : sphere.center.clone(),
     };
   });
@@ -53,7 +56,7 @@ export function createHotspots({ camera, dom, hero, site, rig, heightAt }) {
   const parts = []; // { mesh, spot, box }: see addParts()
 
   // ---------- ground ring marker ----------
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffe2b8, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffe2b8).multiplyScalar(0.16), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, fog: false });
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 96).rotateX(-Math.PI / 2), ringMat);
   ring.name = 'HotspotRing';
   ring.renderOrder = 5;
@@ -73,10 +76,10 @@ export function createHotspots({ camera, dom, hero, site, rig, heightAt }) {
   let hovered = null, selected = null, pointerDirty = false, pointerInside = false;
   function setHighlight(spot, amount) {
     if (!spot) return;
-    for (const m of spot.materials) { m.emissive.copy(HOVER); m.emissiveIntensity = amount; }
+    for (const m of spot.materials) { if (m.setHighlight) m.setHighlight(amount / GLOW.selected); else { m.emissive.copy(HOVER); m.emissiveIntensity = amount; } }
   }
   function refreshHighlights() {
-    for (const s of spots) setHighlight(s, s === selected ? 0.22 : s === hovered ? 0.14 : 0);
+    for (const s of spots) setHighlight(s, s === selected ? GLOW.selected : s === hovered ? GLOW.hovered : 0);
     placeRing(selected ?? hovered);
   }
 
