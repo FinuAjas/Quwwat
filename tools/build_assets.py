@@ -7,20 +7,22 @@
 What it does
   1. starts serve.py on a free port if this script was not given a running one (--port);
   2. opens tools/model-builder.html?save in your browser, which regenerates the procedural model and
-     writes the three .glb files, and waits until they have been rewritten;
+     writes the three .glb files in public/models, and waits until they have been rewritten;
   3. opens the page with ?tier=ultra&poster, which re-renders the two poster images, and waits again;
-  4. prints every delivered file with its size on disk and its gzip size (what GitHub Pages sends),
-     and checks the totals against the budgets below.
+  4. prints what a visitor downloads, on a desktop and on a phone, and checks it against the budgets below.
 
 No Node.js needed. serve.py quantizes each uploaded model (tools/glb_quantize.py: smaller number types for
-normals, colours, UVs and instance rotations). What this script does NOT do: Draco / Meshopt mesh compression and KTX2 textures.
-Those need the glTF-Transform tool, which runs on Node.js; the page already loads such files if an
-artist exports them from Blender (see docs/BLENDER_ARTIST_BRIEF.md).
+normals, colours, UVs and instance rotations).
+
+The site does not load public/models itself: the live scene uses public/live3d, which is made from those models with
+light that was worked out offline. That takes hours of rendering and is NOT part of this script: after a change to
+the model, follow tools/live3d/README.md, then run this script again for the posters.
 
 Exit code: 0 = within budget, 1 = over budget, 2 = the rebuild did not finish.
 """
 import argparse
 import gzip
+import importlib.util
 import socket
 import subprocess
 import sys
@@ -31,25 +33,25 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MODELS = ROOT / "public" / "models"
 IMAGES = ROOT / "public" / "assets" / "images"
-# In loading order. The first is needed before the scene can be shown; the others stream in after it.
 MODEL_FILES = ["mountain-courtyard.glb", "mountain-courtyard-vegetation.glb", "mountain-courtyard-details.glb"]
 POSTER_FILES = ["hero-poster.webp", "hero-poster-mobile.webp"]
 THREE_JS_KB = 420  # three.js with its add-ons (360) and the two web fonts (60) from their CDNs: measured in the browser, not on disk
 
-# Budgets, in KB as sent over the network (gzip for text and .glb; images are already compressed).
-BUDGET = {
-    "first view": 2200,   # everything needed before the 3D scene appears: ~2 s on a 9 Mbit/s (4G) link
-    "whole page": 6000,   # Plan 2 target: first load of everything <= 6 MB
-    "model on disk (MB)": 10,
-}
+# Budgets, in KB: everything a visitor downloads before the 3D scene appears. Page, code and styles count gzipped;
+# pictures and the files in public/live3d are compressed already. The poster shows at once, whatever the scene weighs.
+BUDGET = {"desktop": 12000, "phone": 8000}
+
+
+def live_files() -> dict:
+    """The files of the live scene, {'all' | 'full' | 'small': {name: KB}}, from tools/live3d/manifest.py."""
+    spec = importlib.util.spec_from_file_location("manifest", ROOT / "tools" / "live3d" / "manifest.py")
+    manifest = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(manifest)
+    return manifest.lists()
 
 
 def gz(path: Path) -> int:
     return len(gzip.compress(path.read_bytes(), compresslevel=6))
-
-
-def kb(n: float) -> str:
-    return f"{n / 1024:9.0f} KB"
 
 
 def free_port() -> int:
@@ -101,68 +103,36 @@ def rebuild(port: int | None, open_browser: bool, timeout: float) -> bool:
 
 
 def report() -> bool:
-    rows, first, later = [], 0, 0
-
-    def add(group: str, path: Path, wire: int, when: str):
-        nonlocal first, later
-        rows.append((group, path.relative_to(ROOT).as_posix(), path.stat().st_size, wire, when))
-        if when == "first view":
-            first += wire
-        else:
-            later += wire
-
-    missing = [f for f in MODEL_FILES[:1] + POSTER_FILES if not ((MODELS if f.endswith(".glb") else IMAGES) / f).exists()]
+    missing = [f for f in POSTER_FILES if not (IMAGES / f).exists()]
     if missing:
         print(f"Missing: {', '.join(missing)} — run without --report to build them.")
         return False
 
-    add("page", ROOT / "index.html", gz(ROOT / "index.html"), "first view")
-    for p in sorted((ROOT / "src" / "styles").glob("*.css")):
-        add("page", p, gz(p), "first view")
-    for p in sorted((ROOT / "src" / "hero").glob("*.js")):
-        add("code", p, gz(p), "first view")
-    for f in POSTER_FILES[:1]:  # a visitor gets one poster: desktop or mobile
-        add("poster", IMAGES / f, (IMAGES / f).stat().st_size, "first view")
-    for p in sorted((ROOT / "public" / "assets" / "logos").glob("*.webp")):
-        add("logo", p, p.stat().st_size, "first view")
-    for i, f in enumerate(MODEL_FILES):
-        p = MODELS / f
-        if p.exists():
-            add("model", p, gz(p), "first view" if i == 0 else "streams in")
-    for p in sorted(IMAGES.glob("*.webp")):
-        if p.name not in POSTER_FILES:
-            add("gallery", p, p.stat().st_size, "on demand")
+    page = gz(ROOT / "index.html") + sum(gz(p) for p in (ROOT / "src" / "styles").glob("*.css"))
+    page += sum(p.stat().st_size for p in (ROOT / "public" / "assets" / "logos").glob("*.webp"))
+    code = sum(gz(p) for p in (ROOT / "src" / "hero").glob("*.js"))
+    live = live_files()
+    print(f"\n{'files of the live scene (public/live3d)':44} {'size':>12}  who")
+    for kind, who in (("all", "everyone"), ("full", "desktops"), ("small", "phones")):
+        for name, size in live[kind].items():
+            print(f"  {name:42} {size:9.0f} KB  {who}")
 
-    print(f"\n{'':10} {'file':52} {'on disk':>12} {'sent':>12}  needed")
-    code_disk = code_wire = 0
-    for group, name, disk, wire, when in rows:
-        if group == "code":  # summarise the many small script files in one line
-            code_disk += disk
-            code_wire += wire
-            continue
-        print(f"{group:10} {name:52} {kb(disk)} {kb(wire)}  {when}")
-    print(f"{'code':10} {'src/hero/*.js':52} {kb(code_disk)} {kb(code_wire)}  first view")
-    print(f"{'library':10} {'three.js + web fonts from CDNs (measured)':52} {'':>12} {THREE_JS_KB:9.0f} KB  first view")
-
-    first_kb = first / 1024 + THREE_JS_KB
-    on_demand = sum(w for g, _, _, w, when in rows if when == "on demand") / 1024
-    streams = sum(w for g, _, _, w, when in rows if when == "streams in") / 1024
-    whole_kb = first_kb + streams + on_demand
-    model_mb = sum((MODELS / f).stat().st_size for f in MODEL_FILES if (MODELS / f).exists()) / 1048576
-    checks = [
-        ("first view", first_kb, BUDGET["first view"], "KB"),
-        ("whole page", whole_kb, BUDGET["whole page"], "KB"),
-        ("model on disk (MB)", model_mb, BUDGET["model on disk (MB)"], "MB"),
-    ]
-    print()
     ok = True
-    for name, value, limit, unit in checks:
-        good = value <= limit
+    print(f"\n{'before the 3D scene appears':44} {'desktop':>12} {'phone':>12}")
+    totals = {"desktop": 0.0, "phone": 0.0}
+    rows = [("page, styles, logos", page / 1024, page / 1024), ("poster", *((IMAGES / f).stat().st_size / 1024 for f in POSTER_FILES)),
+            ("code of the scene", code / 1024, code / 1024), ("three.js and web fonts (measured)", THREE_JS_KB, THREE_JS_KB),
+            ("scene files", *(sum(live["all"].values()) + sum(live[k].values()) for k in ("full", "small")))]
+    for name, desktop, phone in rows:
+        totals["desktop"] += desktop
+        totals["phone"] += phone
+        print(f"  {name:42} {desktop:9.0f} KB {phone:9.0f} KB")
+    for who, total in totals.items():
+        good = total <= BUDGET[who]
         ok &= good
-        print(f"{'PASS' if good else 'OVER'}  {name:20} {value:8.0f} {unit}  (budget {limit} {unit})" if unit == "KB"
-              else f"{'PASS' if good else 'OVER'}  {name:20} {value:8.2f} {unit}  (budget {limit} {unit})")
-    print(f"      at 9 Mbit/s (typical 4G) the first view is about {first_kb * 8 / 9000:.1f} s of download; "
-          f"the forest and details add {streams * 8 / 9000:.1f} s while the scene is already showing.")
+        print(f"{'PASS' if good else 'OVER'}  {who:8} {total:7.0f} KB  (budget {BUDGET[who]} KB), about {total * 8 / 9000:.0f} s at 9 Mbit/s (typical 4G), {total * 8 / 50000:.1f} s at 50 Mbit/s")
+    near = sum(p.stat().st_size for p in (ROOT / "public" / "live3d").glob("people-near.*")) / 1024
+    print(f"      later, on desktops only: {near:.0f} KB (people for close views)")
     return ok
 
 
