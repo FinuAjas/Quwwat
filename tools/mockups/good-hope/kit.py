@@ -70,32 +70,42 @@ def rot_x(deg):
     return m
 
 
-def apart(P, face=None, gap=.0015):
+def crossing(A, B, eps=1e-4):
+    """for pairs of flat triangles: do they overlap by more than eps? (some edge separates them if not)"""
+    apart_ = np.zeros(len(A), bool)
+    for T in (A, B):
+        for e in range(3):
+            d = T[:, (e + 1) % 3] - T[:, e]
+            axis = np.stack([-d[:, 1], d[:, 0]], 1) / np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-12)[:, None]
+            p, q = np.einsum('nij,nj->ni', A, axis), np.einsum('nij,nj->ni', B, axis)
+            apart_ |= (p.max(1) <= q.min(1) + eps) | (q.max(1) <= p.min(1) + eps)
+    return ~apart_
+
+
+def apart(P, face=None, gap=.0003):
     """Faces that lie in one plane, look the same way and overlap turn black in a render. For triangles P (and the number
     of the face each belongs to) this returns how far to pull them back to avoid that; the last one added stays in front."""
     face = np.arange(len(P)) if face is None else face
     g = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]).astype(float)
     size = np.linalg.norm(g, axis=1)
     n = g / np.maximum(size, 1e-12)[:, None]
-    key = np.concatenate([np.round(n * 500), np.round(np.einsum('ij,ij->i', P[:, 0], n) * 2000)[:, None]], 1).astype(np.int64)
-    order = np.flatnonzero(size > 4e-5)
-    order = order[np.lexsort(key[order].T)]
-    spots = np.array([[1 / 3, 1 / 3, 1 / 3], [.8, .1, .1], [.1, .8, .1], [.1, .1, .8], [.48, .48, .04], [.48, .04, .48], [.04, .48, .48]])
+    way, dist = np.round(n * 500).astype(int), np.einsum('ij,ij->i', P[:, 0], n)
+    order = np.flatnonzero(size > 4e-6)
+    order = order[np.lexsort((dist[order], *way[order].T))]
+    new = (np.diff(way[order], axis=0) != 0).any(1) | (np.diff(dist[order]) > 3e-5)
     over = {}
-    for tri in np.split(order, np.flatnonzero((np.diff(key[order], axis=0) != 0).any(1)) + 1):  # one plane at a time
+    for tri in np.split(order, np.flatnonzero(new) + 1):  # one plane at a time
         if len(tri) < 2:
             continue
         flat = [a for a in range(3) if a != np.argmax(np.abs(n[tri[0]]))]
         Q = P[tri][:, :, flat].astype(float)
-        a, b = Q[:, 1] - Q[:, 0], Q[:, 2] - Q[:, 0]
-        det = a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]
-        for c in range(0, len(tri), 200):
-            r = np.einsum('sc,tcx->tsx', spots, Q[c:c + 200])[:, :, None] - Q[None, None, :, 0]
-            u, v = (r[..., 0] * b[:, 1] - r[..., 1] * b[:, 0]) / det, (a[:, 0] * r[..., 1] - a[:, 1] * r[..., 0]) / det
-            for i, j in np.argwhere(((u > 1e-4) & (v > 1e-4) & (u + v < 1 - 1e-4)).any(1)):
-                i, j = sorted((face[tri[c + i]], face[tri[j]]))
-                if i != j:
-                    over.setdefault(i, set()).add(j)
+        lo, hi = Q.min(1) + 1e-4, Q.max(1)
+        for c in range(0, len(tri), 500):
+            near = (lo[c:c + 500, None] < hi[None]).all(2) & (lo[None] < hi[c:c + 500, None]).all(2) & (face[tri[c:c + 500], None] < face[tri][None])
+            i, j = np.nonzero(near)
+            hit = crossing(Q[c + i], Q[j])
+            for a, b in zip(face[tri[c + i[hit]]].tolist(), face[tri[j[hit]]].tolist()):
+                over.setdefault(a, set()).add(b)
     layer = np.zeros(face.max() + 1)
     for i in sorted(over, reverse=True):
         layer[i] = 1 + max(layer[j] for j in over[i])

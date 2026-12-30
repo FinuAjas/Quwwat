@@ -35,13 +35,13 @@ SHOTS = dict(
     gate=dict(scene='outside', pos=(6.5, -20.5, 1.7), target=(13.6, 0, 1.7), lens=21, shift=(0, .15), **DAY),
     right=dict(scene='outside', pos=(50, -33, 8.5), target=(20.5, -1, 7.6), lens=31, **DAY),
     left=dict(scene='outside', pos=(-26, -21, 9), target=(3, 4.4, 7.6), lens=31, **DAY),
-    back=dict(scene='outside', pos=(40, 31, 9.5), target=(15.8, 13.5, 7.4), lens=26, **{**DAY, 'ev': -.2}),
+    back=dict(scene='outside', pos=(41, 32, 9.5), target=(16.6, 13.4, 8.2), lens=21, **{**DAY, 'ev': .5}),
     above=dict(scene='outside', pos=(-13, -38, 47), target=(13.5, 2.5, 3), lens=34, **DAY),
 )
 # upright pictures for phones
 SHOTS.update({
     'phone-outside': dict(scene='outside', pos=(-15, -44, 8.5), target=(12.6, -2, 8.5), lens=45, shift=(0, -.20), **DAY),
-    'phone-walk': dict(scene='walk', pos=(6.6, -8.1, 1.62), target=(14.6, -.6, 1.62), lens=30, shift=(0, .34), **{k: v for k, v in SHOTS['walk'].items() if k not in ('pos', 'target', 'lens', 'shift')}),
+    'phone-walk': dict(scene='walk', pos=(6.6, -8.1, 1.62), target=(14.6, -.6, 1.62), lens=30, shift=(0, .34), birds=(15, 50), **{k: v for k, v in SHOTS['walk'].items() if k not in ('pos', 'target', 'lens', 'shift')}),
     'phone-living': {**SHOTS['living'], 'pos': (8.95, 7.6, FLOOR2 + 1.38), 'target': (6.55, 3.6, FLOOR2 + 1.38), 'lens': 26, 'shift': (0, -.10)},
 })
 

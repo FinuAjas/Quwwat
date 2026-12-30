@@ -44,7 +44,7 @@ def walk(sh):
     w = surroundings(sh)
     rooms_behind_windows(w)
     w.life([c for c in TRAFFIC if abs(c[1] - w.cam[0]) > 6] + [('SUV', 25.4, -3.3, 180, 'Grey')], [('m_shirt', (9.3, -4.6), 28, 0), ('boy', (9.9, -5.1), 30, 0), ('f_saree1', (12.75, .25), (9, -6), 0), ('f_kurta', (17.8, -4.4), 188, 0),
-           ('m_mundu', (12.35, -7.3), (9, -5), 0), ('f_kurta_h', (8.9, 1.25), -100, 3.7), ('m_old', (20.6, 1.2), -95, 6.75)], flock(w, 6, 46, 3, 20))
+           ('m_mundu', (12.35, -7.3), (9, -5), 0), ('f_kurta_h', (8.9, 1.25), -100, 3.7), ('m_old', (20.6, 1.2), -95, 6.75)], flock(w, 6, 46, *sh.get('birds', (26, 19))))
     return w
 
 
