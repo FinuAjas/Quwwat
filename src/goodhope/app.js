@@ -91,8 +91,9 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
   /** The furnished floor is fetched when somebody wants to look inside. */
   let rooms = null, ui = null;
   async function loadRooms() { const { createRooms } = await import('./rooms.js'); rooms = await createRooms({ renderer, scene, camera, lights, light, garden: [plants.group, grass.group, vehicles.group, people.group] }); scene.add(rooms.group); return rooms; }
-  const tour = createTour({ renderer, scene, camera, lights, post, light, shell, glass, windows, plants, people, rig, map, loadRooms, fitSun, soften, drawShadows, onStatus: (text) => ui?.status(text) });
+  const tour = createTour({ renderer, scene, camera, lights, post, light, shell, glass, windows, plants, people, traffic: vehicles.traffic, rig, map, loadRooms, fitSun, soften, drawShadows, onStatus: (text) => ui?.status(text) });
 
+  vehicles.traffic.guest = people.guest = () => (tour.state.mode === 'walk' ? rig.eye.at : null); // cars and people heed a visitor on foot
   const clock = new THREE.Clock(); let now = 0;
   function draw(t = now, dt = 0) {
     renderer.info.reset(); rig.update(dt); tour.update(dt); lights.update(t); trees.update(t, camera); plants.update(t, camera); grass.update(t); vehicles.traffic.update(dt); vehicles.update(camera); people.update(dt, camera); birds.update(t, camera); ui?.update(dt);

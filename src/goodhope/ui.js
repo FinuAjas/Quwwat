@@ -91,10 +91,10 @@ export function createUi({ hero, stage, app, dock }) {
   function ground(p) {
     const s = tour.state, inside = s.mode === 'room', walk = inside ? tour.roomMap : map; ray.setFromCamera(p, camera); plane.constant = -rig.eye.ground; if (!walk || !ray.ray.intersectPlane(plane, hit)) return null; let q = hit.clone(), y = walk.at(q.x, q.z);
     if (!inside && y !== null && Math.abs(y - rig.eye.ground) > 0.02) { plane.constant = -y; if (!ray.ray.intersectPlane(plane, hit)) return null; q = hit.clone(); y = walk.at(q.x, q.z); }
-    const far = Math.hypot(q.x - rig.eye.at.x, q.z - rig.eye.at.z); if (y === null || far < 0.5 || far > (inside ? 9 : 24)) return null; if (inside) y = rig.eye.ground; else if (!clearView(v.set(q.x, y + 0.05, q.z))(camera.position)) return null; return { x: q.x, y, z: q.z, far };
+    const far = Math.hypot(q.x - rig.eye.at.x, q.z - rig.eye.at.z); if (y === null || far < 0.5 || far > (inside ? 9 : 24)) return null; if (inside) y = rig.eye.ground; else if (tour.blocked(q.x, q.z) || !clearView(v.set(q.x, y + 0.05, q.z))(camera.position)) return null; return { x: q.x, y, z: q.z, far };
   }
   function goTo(spot) {
-    const inside = tour.state.mode === 'room', way = (inside ? tour.roomMap : map).path(rig.eye.at, spot); if (!way) return false; let length = 0; way.reduce((a, b) => { length += Math.hypot(b.x - a.x, b.z - a.z); return b; }, rig.eye.at);
+    const inside = tour.state.mode === 'room', at = rig.eye.at, way = inside ? tour.roomMap.path(at, spot) : map.path(at, spot, tour.blocked) ?? map.path(at, spot); if (!way) return false; let length = 0; way.reduce((a, b) => { length += Math.hypot(b.x - a.x, b.z - a.z); return b; }, rig.eye.at);
     if (inside && !spot.sure && length > 1.4 * Math.hypot(spot.x - rig.eye.at.x, spot.z - rig.eye.at.z) + 0.6) return false; rig.walkTo(way, { turn: length > 2.2 }); return true; // behind a wall: that floor cannot really be seen
   }
   const standing = () => tour.state.mode === 'walk' || tour.state.mode === 'room';

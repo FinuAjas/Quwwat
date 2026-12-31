@@ -66,7 +66,8 @@ export function createRig({ camera, dom, size, walkable }) {
   }
 
   // ---- walking ----
-  const free = (x, z) => !walkable || !walkable.at || walkable.at(x, z) !== null;
+  const taken = (x, z) => { const there = walkable?.blocked?.(x, z); return there ? (there & ~walkable.blocked(eye.at.x, eye.at.z)) !== 0 : false; }; // a car (1) or somebody (2) is there; whoever got into the way of one can still step out
+  const free = (x, z) => (!walkable || !walkable.at || walkable.at(x, z) !== null) && !taken(x, z);
   function step(dx, dz) { // slides along walls
     const a = eye.at; let moved = false;
     if (!free(a.x, a.z) && walkable.snap) { // some rooms are shown from closer to a wall than one can stand: to the nearest free spot first
@@ -82,9 +83,12 @@ export function createRig({ camera, dom, size, walkable }) {
     eye.wantYaw -= turn * dt * 1.5; const len = Math.hypot(f, side), k = len > 1 ? 1 / len : 1, v = eye.speed * (keys.has('shift') ? 1.9 : 1);
     const s = Math.sin(eye.yaw), c = Math.cos(eye.yaw), tx = (-s * f + c * side) * k * v, tz = (-c * f - s * side) * k * v, e = 1 - Math.exp(-dt * 9); eye.vel.x += (tx - eye.vel.x) * e; eye.vel.y += (tz - eye.vel.y) * e;
     if (glide) { // a ring on the ground was chosen: walk there along the way that was found
-      let left = glide.speed * dt; while (left > 0 && glide.path.length) { const q = glide.path[0], dx = q.x - eye.at.x, dz = q.z - eye.at.z, d = Math.hypot(dx, dz); if (d <= left) { eye.at.x = q.x; eye.at.z = q.z; glide.path.shift(); left -= d; } else { eye.at.x += (dx / d) * left; eye.at.z += (dz / d) * left; left = 0; } }
+      let left = glide.speed * dt; eye.steps += left; while (left > 0 && glide.path.length) {
+        const q = glide.path[0], dx = q.x - eye.at.x, dz = q.z - eye.at.z, d = Math.hypot(dx, dz), go = Math.min(left, d, 0.2), k = go < d ? go / d : 1, x = eye.at.x + dx * k, z = eye.at.z + dz * k;
+        if (taken(x, z)) { glide.path.length = 0; glide.yaw = glide.pitch = undefined; break; } eye.at.x = x; eye.at.z = z; left -= go; if (k === 1) glide.path.shift();
+      }
       if (glide.path.length && glide.turn) { const q = glide.path[Math.min(glide.path.length - 1, 3)], yaw = Math.atan2(-(q.x - eye.at.x), -(q.z - eye.at.z)); if (Math.hypot(q.x - eye.at.x, q.z - eye.at.z) > 0.4) eye.wantYaw += (near(eye.wantYaw, yaw) - eye.wantYaw) * (1 - Math.exp(-dt * 1.6)); }
-      eye.steps += glide.speed * dt; if (!glide.path.length) { const g = glide; glide = null; if (g.yaw !== undefined) eye.wantYaw = near(eye.wantYaw, g.yaw); if (g.pitch !== undefined) eye.wantPitch = g.pitch; g.done?.(true); say('arrive'); }
+      if (!glide.path.length) { const g = glide; glide = null; if (g.yaw !== undefined) eye.wantYaw = near(eye.wantYaw, g.yaw); if (g.pitch !== undefined) eye.wantPitch = g.pitch; g.done?.(true); say('arrive'); }
       if (glide?.fov) { let rest = 0; glide.path.reduce((a, b) => { rest += Math.hypot(b.x - a.x, b.z - a.z); return b; }, eye.at); if (rest < 1.6) { const k = 1 - Math.exp(-dt * 2.5); state.fov += (glide.fov - state.fov) * k; aim.shift = glide.shift ?? 0; } }
     } else if (eye.vel.lengthSq() > 1e-5) { if (step(eye.vel.x * dt, eye.vel.y * dt)) eye.steps += eye.vel.length() * dt; }
     const g = walkable?.at?.(eye.at.x, eye.at.z); if (g !== null && g !== undefined) eye.ground += (g - eye.ground) * (1 - Math.exp(-dt * 8));

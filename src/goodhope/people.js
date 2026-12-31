@@ -84,6 +84,7 @@ export async function createPeople({ light, lights, map, traffic }) {
   for (let i = 0; i < half.length; i++) half[i] = H(m.array[i] / (i % 4 === 3 ? 8000 : 32000 / 1.02));
   const tBones = new THREE.DataTexture(half, B * 3, frames, THREE.RGBAFormat, THREE.HalfFloatType); tBones.needsUpdate = true;
   const { sunLight } = lights, group = new THREE.Group(), moving = [], list = [], way = new THREE.Vector3(), here = new THREE.Vector3(), eye = new THREE.Vector3(); group.name = 'People';
+  const api = { guest: () => null }; // guest: where a visitor on foot is ({ x, z }), or null
   // soft shade under the feet
   const spot = new THREE.PlaneGeometry(1.1, 0.8).rotateX(-Math.PI / 2), shade = new THREE.ShaderMaterial({
     name: 'Feet', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, vertexShader: 'varying vec2 vP; void main() { vP = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -97,7 +98,7 @@ export async function createPeople({ light, lights, map, traffic }) {
     const caster = new THREE.Mesh(levels[2].geometry, new THREE.ShaderMaterial({ vertexShader: SHADOW, fragmentShader: 'void main() {}', colorWrite: false, side: THREE.DoubleSide, uniforms: { tBones: { value: tBones }, uMoment: own.uMoment, uPlace: own.uPlace } }));
     caster.frustumCulled = false; caster.userData.shadowMaterial = caster.material; moving.push(caster); // only in the shadow map of the moving things
     const feet = new THREE.Mesh(spot, shade); feet.renderOrder = 2; group.add(feet);
-    const p = { ...c, info, own, body, levels, caster, feet, phase: Math.random(), pos: new THREE.Vector3(), turn: c.heading ?? 0, wait: 0, going: true, clip: c.clip ?? 'walk', metres: 0, speed: c.pace ?? 0, dir: 0, file: 0 }; // file: 1 = one behind the other
+    const p = { ...c, info, own, body, levels, caster, feet, phase: Math.random(), pos: new THREE.Vector3(), turn: c.heading ?? 0, wait: 0, going: true, clip: c.clip ?? 'walk', metres: 0, speed: c.pace ?? 0, dir: 0, file: 0, aside: 0, round: 0, waited: 0, held: 0 }; // file: 1 = one behind the other
     if (Array.isArray(c.at)) { p.pos.set(...c.at); p.fixed = true; if (c.look) p.turn = Math.atan2(c.look[0] - c.at[0], c.look[1] - c.at[2]); }
     list.push(p);
   }
@@ -106,6 +107,7 @@ export async function createPeople({ light, lights, map, traffic }) {
 
   // ---- at the gates and on the drive: a car stops for whoever is on its way, people do not step in front of one that moves ----
   if (traffic) traffic.walkers = () => list.filter((p) => !p.gone && p.pos.y < 1).map((p) => p.pos);
+  const atCar = (x, z) => !!traffic?.covers(x, z, 0.25);
   const inWay = (x, z) => traffic?.list.some((c) => c.moves?.some((q) => Math.hypot(q.x - x, q.z - z) < 1.6)) ?? false;
   // ---- on the footpath: couples meet others one behind the other, nobody walks into the back of somebody slower ----
   const groups = list.filter((p) => !p.fixed && !p.lead);
@@ -114,6 +116,7 @@ export async function createPeople({ light, lights, map, traffic }) {
       if (o === p || !o.dir || o.gone || Math.abs(o.pos.y - p.pos.y) > 1) continue; const ahead = (o.pos.x - p.pos.x) * p.dir;
       if (o.dir === p.dir) { if (ahead > 0 && ahead < 3.4) slow = Math.min(slow, o.speed * (ahead < 2.4 ? 0.8 : 1)); } else if (p.dir && ahead > -2.6 && ahead < 7) near = 1;
     }
+    const g = api.guest(); if (g && Math.hypot(g.x - p.pos.x, g.z - p.pos.z) < 6) near = 1;
     p.file += Math.max(-dt * 0.45, Math.min(dt * 0.6, near - p.file)); return slow;
   }
   /** a visitor lets others pass before stepping onto the footpath */
@@ -121,15 +124,33 @@ export async function createPeople({ light, lights, map, traffic }) {
   function step(p, dt) {
     if (p.fixed || p.lead) return;
     if (p.wait > 0) { p.wait -= dt; p.speed = 0; if (p.wait <= 0 && p.visit) { if (p.way === HOME && groups.some((o) => o !== p && Math.abs(o.pos.x - FAR) < 10)) p.wait = 0.5; else { p.way = p.way === VISIT ? HOME : VISIT; p.at = 0; } } return; }
-    p.way.at(p.at + 0.9, here, way); p.dir = Math.abs(way.x) > 0.9 && here.z > 8.6 ? Math.sign(way.x) : 0; const slow = heed(p, dt), blocked = (inWay(here.x, here.z) && !inWay(p.pos.x, p.pos.z)) || pathBusy(p); p.speed += Math.max(-3 * dt, Math.min(2 * dt, (blocked ? 0 : Math.min(p.pace, slow)) - p.speed)); p.at += p.speed * dt;
+    p.way.at(p.at + 0.9, here, way); p.dir = Math.abs(way.x) > 0.9 && here.z > 8.6 ? Math.sign(way.x) : 0; const slow = heed(p, dt), stands = atCar(here.x, here.z) && !atCar(p.pos.x, p.pos.z); p.held = !stands ? 0 : traffic.list.some((c) => c.forGuest) ? p.held : p.held + dt; const blocked = (inWay(here.x, here.z) && !inWay(p.pos.x, p.pos.z)) || pathBusy(p) || p.yields || (stands && p.held < 8); p.speed += Math.max(-3 * dt, Math.min(2 * dt, (blocked ? 0 : Math.min(p.pace, slow)) - p.speed)); p.at += p.speed * dt;
     if (p.at >= p.way.length) { p.at = p.way.length; if (p.visit) p.wait = p.way === VISIT ? 12 : 16; else p.at = 0; }
+  }
+  /**
+   * Metres to the left somebody who is `s` metres along the way steps aside for a visitor on foot: on the side they pass on
+   * already, or on the other one where there is no room. Who has to leave their half of the footpath waits for others first.
+   */
+  const ROOM = 0.8, spotOn = new THREE.Vector3(), wayOn = new THREE.Vector3();
+  function giveWay(p, l, s, beside, dt) {
+    const g = p.pos.y < 1 ? api.guest() : null; let want = 0, busy = false; if (g && Math.hypot(g.x - p.pos.x, g.z - p.pos.z) < 7) {
+      let least = Infinity, ahead = 0, left = 0, free = [true, true]; for (let d = -3; d <= 6; d += 0.3) { // where the way comes closest to the visitor
+        if (s + d < 0 || s + d > l.way.length) continue; l.way.at(s + d, spotOn, wayOn); const dx = g.x - spotOn.x, dz = g.z - spotOn.z, q = Math.hypot(dx, dz); if (q >= least) continue; least = q; ahead = d; left = dx * wayOn.z - dz * wayOn.x;
+        free = [-1, 1].map((k) => !map || map.at(spotOn.x + wayOn.z * (left + k * ROOM), spotOn.z - wayOn.x * (left + k * ROOM)) !== null);
+      }
+      left -= beside; const near = 1 - THREE.MathUtils.smoothstep(Math.abs(ahead), 0.5, 2.6); if (!near || Math.abs(left) > ROOM + 0.3) p.round = 0; else if (!p.round) { p.round = left > 0 ? -1 : 1; if (Math.abs(left) < 0.45 && !free[p.round > 0 ? 1 : 0] && free[p.round > 0 ? 0 : 1]) p.round *= -1; }
+      const most = p.round < 0 ? Math.min(0, left - ROOM) : p.round > 0 ? Math.max(0, left + ROOM) : 0; want = most * near;
+      busy = Math.abs(most) > 0.4 && ahead > 1.2 && ahead < 2.4 && list.some((o) => { const { dir } = o.lead ?? o, past = (o.pos.x - g.x) * dir; return !o.fixed && !o.gone && (o.lead ?? o) !== l && dir !== l.dir && Math.hypot(o.pos.x - g.x, o.pos.z - g.z) < (past > 0.8 ? 0 : dir ? 6.5 : 3.4); });
+    } else p.round = 0;
+    if (p === l) { p.waited = p.round ? p.waited + (busy ? dt : 0) : 0; p.yields = busy && p.waited < 8; } p.aside += (want - p.aside) * (1 - Math.exp(-dt * 5)); return p.aside;
   }
   const floorAt = (x, z) => map?.at(x, z) ?? (z > 8.72 && z < 10.6 ? 0.13 : 0);
   function put(p, dt, first) {
     const l = p.lead ?? p; let moved = 0;
-    if (!p.fixed) { const beside = (p.side ?? 0) * (1 - THREE.MathUtils.smoothstep(l.file, 0, 1));
-      const s = Math.max(0, l.at - (p.lead ? p.back + l.file * 0.85 : 0)); l.way.at(s, here, way); let hide = l.visit && l.way === HOME && l.at >= l.way.length;
-      const narrow = l.visit ? THREE.MathUtils.smoothstep(Math.abs(here.x - 15) + Math.max(0, here.z - 2), 0.5, 3) * 0.35 + 0.65 : 1, x = here.x + way.z * beside * narrow, z = here.z - way.x * beside * narrow - (l.dir < 0 ? 0.15 * l.file : 0); // side: metres to the left
+    if (!p.fixed) { const file = l.file * THREE.MathUtils.smoothstep(Math.min(l.at, l.way.length - l.at), 0.4, 2.4), beside = (p.side ?? 0) * (l.visit && l.way === HOME ? -1 : 1) * (1 - THREE.MathUtils.smoothstep(file, 0, 1)); // where they turn back they stand side by side, and stay on the same side of each other
+      const s = Math.max(0, l.at - (p.lead ? p.back + file * 0.85 : 0)); l.way.at(s, here, way); let hide = l.visit && l.way === HOME && l.at >= l.way.length;
+      const narrow = l.visit ? THREE.MathUtils.smoothstep(Math.abs(here.x - 15) + Math.max(0, here.z - 2), 0.5, 3) * 0.35 + 0.65 : 1, x0 = here.x + way.z * beside * narrow, z0 = here.z - way.x * beside * narrow - (l.dir < 0 ? 0.15 * l.file : 0), out = giveWay(p, l, s, beside * narrow, dt); let x = x0 + way.z * out, z = z0 - way.x * out; // side: metres to the left
+      const far = Math.hypot(x - p.pos.x, z - p.pos.z), most = 2 * dt; if (!first && !p.gone && far > most && far < 2.5) { x = p.pos.x + (x - p.pos.x) * (most / far); z = p.pos.z + (z - p.pos.z) * (most / far); } // whoever is behind catches up on foot
       moved = first ? 0 : Math.hypot(x - p.pos.x, z - p.pos.z); if (moved > 2) moved = 0; const y = floorAt(x, z); p.pos.set(x, first || Math.abs(y - p.pos.y) > 1 ? y : p.pos.y + (y - p.pos.y) * (1 - Math.exp(-dt * 7)), z);
       const to = Math.atan2(way.x, way.z), d = ((to - p.turn + Math.PI * 3) % (Math.PI * 2)) - Math.PI; p.turn += first ? d : d * (1 - Math.exp(-dt * 5)); p.gone = hide;
     } else if (first) p.pos.y = Math.max(p.pos.y, p.at[1] > 1 ? p.at[1] : floorAt(p.pos.x, p.pos.z));
@@ -151,5 +172,7 @@ export async function createPeople({ light, lights, map, traffic }) {
   const below = (y) => { top = y; hide(); };
   /** Nobody stands on the balconies of the flat the visitor is in. */
   const leaveOut = (level, flat) => { home = [level, flat]; hide(); };
-  return { group, update, below, leaveOut, list, moving, finer };
+  /** Does somebody stand there? */
+  const covers = (x, z, gap = 0.42) => list.some((p) => !p.gone && !p.hidden && p.pos.y < 1 && Math.hypot(p.pos.x - x, p.pos.z - z) < gap);
+  Object.assign(api, { group, update, below, leaveOut, covers, list, moving, finer }); return api;
 }
