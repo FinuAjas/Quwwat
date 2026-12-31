@@ -79,7 +79,7 @@ function carMaterial(uniforms, paint, roll) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
           vec2 finish = PART_FINISH[vPart]; carRough = finish.x; carMetal = finish.y; carCoat = 0.0;
-          float dust = (1.0 - smoothstep(0.18, 0.75, vState.y)) * 0.34;
+          float dust = (1.0 - smoothstep(0.18, 0.75, vState.y)) * ${f(CONFIG.dust ?? 0.34)};
           if (vPart == 0) {
             vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), s = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
             carMetal = 0.55 * clamp((0.7 - l) / 0.68, 0.0, 1.0) * mix(1.0, 0.45, clamp((s - 0.05) * 5.0, 0.0, 1.0)) * (1.0 - dust); carCoat = 1.0 - dust * 1.6;
@@ -107,16 +107,18 @@ function carMaterial(uniforms, paint, roll) {
 }
 
 /**
+/**
  * `model` is the loaded cars.glb scene, `places` the list in cars.json.
- * Returns { group, pick, update(camera), moving(kind, paint) }: `pick` = shapes for the pointer; `moving` makes a car for the traffic, whose
- * `userData.drive(metres)` turns the wheels (its shadow on the road is worked out by the ground, see ground.js).
+ * Returns { group, pick, update(camera), moving(kind, paint), shape(kind, lod) }: `pick` = shapes for the pointer; `moving` makes a car for the traffic, whose
+ * `userData.drive(metres)` turns the wheels (its shadow on the road is up to the page, see ground.js and goodhope/vehicles.js); `shape` = the body in another
+ * level of detail. `open` = light from six sides for the moving cars (default: the average of the parked ones).
  */
-export function createCars({ model, places }) {
+export function createCars({ model, places, open }) {
   const geometry = {};
   model.updateMatrixWorld(true);
   model.traverse((o) => { if (o.isMesh) geometry[o.name] = plainGeometry(o); });
   // six light values per car; row 0 is the average of the cars in the open, for the moving ones
-  const rows = [Array.from({ length: 6 }, (_, k) => [0, 1, 2].map((c) => places.reduce((s, p) => s + p.light[k][c], 0) / places.length)), ...places.map((p) => p.light)];
+  const rows = [open ?? Array.from({ length: 6 }, (_, k) => [0, 1, 2].map((c) => places.reduce((s, p) => s + p.light[k][c], 0) / places.length)), ...places.map((p) => p.light)];
   const data = new Uint16Array(rows.length * 24);
   rows.forEach((row, j) => row.forEach((c, i) => [...c, 1].forEach((v, k) => { data[(j * 6 + i) * 4 + k] = THREE.DataUtils.toHalfFloat(v); })));
   const tCarLight = new THREE.DataTexture(data, 6, rows.length, THREE.RGBAFormat, THREE.HalfFloatType);
@@ -158,13 +160,13 @@ export function createCars({ model, places }) {
   cars.forEach((c, i) => pick.setMatrixAt(i, c.matrix));
   pick.name = 'Cars_Pick'; pick.visible = false; pick.userData.highlight = [material];
 
-  function moving(kind, paint) {
+  function moving(kind, paint, lod = QUALITY.bloom ? 1 : 2) {
     const wheel = { value: new THREE.Vector3(...WHEELS[kind], 0) };
-    const car = new THREE.Group(), body = new THREE.Mesh(geometry[KINDS[kind] + (QUALITY.bloom ? 1 : 2)], carMaterial(uniforms, PAINTS[paint], { uWheel: wheel }));
+    const car = new THREE.Group(), body = new THREE.Mesh(geometry[KINDS[kind] + lod], carMaterial(uniforms, PAINTS[paint], { uWheel: wheel }));
     car.userData.drive = (metres) => { wheel.value.z = (metres / WHEELS[kind][1]) % (2 * Math.PI); };
     body.receiveShadow = true; // passes through the shadows of trees and buildings
     car.add(body);
     return car;
   }
-  return { group, pick, update, moving };
+  return { group, pick, update, moving, shape: (kind, lod) => geometry[KINDS[kind] + lod] };
 }

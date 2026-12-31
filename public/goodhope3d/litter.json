@@ -1,0 +1,1 @@
+{"grass":{"rect":[-40,-52,88,64]},"meshes":[{"name":"litter","vertices":1650,"indices":0,"streams":[{"name":"at","type":"i2","size":4,"normalized":false,"at":[0,6641]}]},{"name":"tufts","vertices":7195,"indices":0,"streams":[{"name":"at","type":"i2","size":4,"normalized":false,"at":[6644,57060]}]}]}

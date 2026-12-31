@@ -15,13 +15,17 @@ import { LIVE, bitmap, bytes, json } from './prefetch.js';
  * the whole valley: how high the shade of the surrounding trees and hills reaches, and how closed the canopy is.
  */
 const PATH = `${LIVE}trees/`;
-/** A tree so close that it would fill the whole view dissolves: gone / fully there at these distances from the camera, in tree radii. */
-export const TOO_CLOSE = [1.8, 2.5];
+/** A tree so close that it would fill the whole view dissolves: gone / fully there at these distances from the camera, in tree radii (or CONFIG.forest.tooClose). */
+export const TOO_CLOSE = CONFIG.forest?.tooClose ?? [1.8, 2.5];
+
+/** The photographs are lit from one direction; where the sun stands elsewhere, all trees are turned by CONFIG.forest.turn degrees. */
+const TURN = THREE.MathUtils.degToRad(-(CONFIG.forest.turn ?? 0)), [COS, SIN] = [Math.cos(TURN), Math.sin(TURN)].map((v) => v.toFixed(7));
 
 /** Vector helpers shared by the shaders: the photographs were taken in a frame with x east, y north, z up. */
 export const OCT_GLSL = /* glsl */`
-  vec3 toTree(vec3 v) { return vec3(v.x, -v.z, v.y); }
-  vec3 toWorld(vec3 v) { return vec3(v.x, v.z, -v.y); }
+  ${TURN ? `vec3 toTree(vec3 v) { return vec3(v.x * ${COS} + v.z * ${SIN}, v.x * ${SIN} - v.z * ${COS}, v.y); }
+  vec3 toWorld(vec3 v) { return vec3(v.x * ${COS} + v.y * ${SIN}, v.z, v.x * ${SIN} - v.y * ${COS}); }` : `vec3 toTree(vec3 v) { return vec3(v.x, -v.z, v.y); }
+  vec3 toWorld(vec3 v) { return vec3(v.x, v.z, -v.y); }`}
   // half of the trees are mirror images; mirrored in the upright plane through the sun, so the baked light stays right
   vec3 mirrorTree(vec3 v, vec2 side, float on) { v.xy -= side * (2.0 * dot(v.xy, side) * on); return v; }
   vec3 octDir(vec2 e) { e = e * 2.0 - 1.0; vec2 p = vec2(e.x + e.y, e.x - e.y) * 0.5; return normalize(vec3(p, max(1.0 - abs(p.x) - abs(p.y), 0.0))); }
@@ -32,6 +36,9 @@ export const OCT_GLSL = /* glsl */`
 export const SITE_LIGHT_GLSL = /* glsl */`
   uniform sampler2D tSite; uniform vec4 uSiteRect; uniform vec3 uSunDir;
   vec4 siteLight(vec2 xz) { return textureLod(tSite, (xz - uSiteRect.xy) * uSiteRect.zw, 0.0); } // x: height the shade reaches, y: canopy height, z: canopy cover`;
+
+/** Optional (CONFIG.forest.solid): GLSL for `vec2 solidShade(vec3 p)`, the shares of sun and sky that a building leaves to the trees behind it. */
+export const SOLID = CONFIG.forest?.solid ?? '';
 
 /** A renderer-side copy machine: draws `fragment` over one layer of a texture array. */
 export function createCopier(renderer) {
@@ -150,7 +157,7 @@ const FRAG = /* glsl */`
   uniform vec3 uSunColor, uSkyColor; uniform vec2 uTune;
   varying vec4 vA, vB, vC; varying vec3 vWeight, vWorld; varying vec2 vTint; varying float vFade, vSize;
   flat varying vec4 vCell0, vCrown; flat varying vec3 vCell1; flat varying vec3 vToCam; flat varying vec2 vHill;
-  ${SITE_LIGHT_GLSL}
+  ${SITE_LIGHT_GLSL}${SOLID}
   void photo(vec4 v, vec2 cell, float w, inout vec4 sun, inout vec2 rest) {
     if (w < 0.004) return;
     vec2 dx = dFdx(v.xy) * (0.7 / FRAMES), dy = dFdy(v.xy) * (0.7 / FRAMES); // half a mip level sharper than the default
@@ -187,7 +194,7 @@ const FRAG = /* glsl */`
     float sky = mix(1.0, uTune.x, smoothstep(-3.0, 7.0, site.y - P.y) * site.z);
     #endif
     vec3 tint = vec3(1.0 + 0.045 * vTint.y, 1.0, 1.0 - 0.06 * vTint.y) * exp2(vTint.x * 0.16);
-    vec3 c = tint * (lit * L.w * uSunColor * mix(uTune.y, 1.0, open) + rest.x * L.rgb * uSkyColor * sky);
+    vec3 c = tint * (lit * L.w * uSunColor * mix(uTune.y, 1.0, open)${SOLID && ' * solidShade(P).x'} + rest.x * L.rgb * uSkyColor * sky${SOLID && ' * solidShade(P).y'});
     gl_FragColor = vec4(c, alpha);
     #include <fog_fragment>
   }`;
@@ -203,7 +210,7 @@ const SHADOW_FRAG = /* glsl */`
 
 export async function createForest({ renderer, scene, lights, heightAt }) {
   const base = PATH, meta = await json(`${base}${QUALITY.treePx ?? 128}/trees.json`), T = meta.trees, N = T[0].N, px = meta.px, W = N * px;
-  const [buffer, shadowBitmap] = await Promise.all([bytes(`${base}trees.bin`), bitmap(`${base}${px}/shadow.webp`)]);
+  const [buffer, shadowBitmap] = await Promise.all([bytes(CONFIG.forest.list ?? `${base}trees.bin`), bitmap(`${base}${px}/shadow.webp`)]);
   const trees = readTrees(buffer), { sunDir } = lights;
   const info = T.map((t) => ({ crown: t.crown, height: t.H, dense: t.dense ?? 0.9 }));
   const site = createSiteLight({ trees, info, heightAt, sunDir });
@@ -222,7 +229,7 @@ export async function createForest({ renderer, scene, lights, heightAt }) {
   const shadowTex = new THREE.Texture(shadowBitmap); Object.assign(shadowTex, { flipY: false, colorSpace: THREE.NoColorSpace, needsUpdate: true });
 
   // ---- one material for every tree ----
-  const st = new THREE.Vector3(sunDir.x, -sunDir.z, sunDir.y), side = new THREE.Vector2(-st.y, st.x).normalize(), f = CONFIG.forest;
+  const st = new THREE.Vector3(sunDir.x * Math.cos(TURN) + sunDir.z * Math.sin(TURN), sunDir.x * Math.sin(TURN) - sunDir.z * Math.cos(TURN), sunDir.y), side = new THREE.Vector2(-st.y, st.x).normalize(), f = CONFIG.forest;
   const defines = { TYPES: T.length, FRAMES: `${N}.0`, FRAME_PX: `${px}.0` };
   const uniforms = {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...site.uniforms,

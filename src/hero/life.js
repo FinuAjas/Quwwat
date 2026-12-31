@@ -149,7 +149,7 @@ export function createTraffic({ scene, cars, roads, heightAt, frames }) {
 }
 
 /**
- * A loose flock of egrets circling over the hill. One sculpted bird (feathers, long neck, trailing legs) in three wing
+ * A loose flock of egrets circling over the hill (or several, evenly spread over the circle: `flocks` = birds in each). One sculpted bird (feathers, long neck, trailing legs) in three wing
  * positions; the vertex shader glides from one to the next, so the wings beat and bend.
  * birds.bin: vertices n, triangles m; per vertex 9 x int16 (middle position, then two bends; metres x 16000); 3 bytes
  * colour (square root); triangles. The bird faces +x, z is up.
@@ -189,9 +189,10 @@ export async function createBirds(scene, sunDir) {
 
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), [cx, cz] = B.centre, [rx, rz] = B.radius;
-  const birds = Array.from({ length: B.count }, (_, i) => ({
-    lag: i * 0.028 + rnd() * 0.014,                       // position along the path (radians behind the leader)
-    side: (i % 2 ? 1 : -1) * (1.5 + i * 1.9 + rnd() * 2.5), // loose V: metres left / right of the path
+  const { flocks = [B.count], gap = 1, spread = 1, wander = 0 } = B, place = flocks.flatMap((n, k) => Array.from({ length: n }, (_, i) => [i, (k / flocks.length) * Math.PI * 2]));
+  const birds = place.map(([i, start]) => ({
+    lag: start + (i * 0.028 + rnd() * 0.014) * gap,                  // position along the path (radians behind the leader)
+    side: (i % 2 ? 1 : -1) * (1.5 + i * 1.9 + rnd() * 2.5) * spread, // loose V: metres left / right of the path
     lift: rnd() * 5 - 2.5, phase: rnd() * 6.28, rate: 13 + rnd() * 2.5, rest: rnd() * 6.28,
   }));
   const w = B.speed / ((rx + rz) / 2), M = new THREE.Matrix4(), e = new THREE.Euler(0, 0, 0, 'YXZ'), q = new THREE.Quaternion(), v = new THREE.Vector3(), size = new THREE.Vector3().setScalar(B.size);
@@ -202,7 +203,7 @@ export async function createBirds(scene, sunDir) {
       let fx = -sa * rx, fz = ca * rz; const l = Math.hypot(fx, fz); fx /= l; fz /= l;
       const beat = smooth(-0.55, -0.25, Math.sin(t * 0.55 + b.rest)), s = Math.sin(t * b.rate + b.phase); // now and then a short glide
       flap.array[i] = s * beat - 0.12 * (1 - beat);
-      v.set(cx + ca * rx - fz * b.side, B.height + b.lift + Math.sin(t * 0.5 + b.phase) * 1.5 - s * beat * 0.05, cz + sa * rz + fx * b.side);
+      v.set(cx + ca * rx - fz * b.side + wander * Math.sin(t * 0.043), B.height + b.lift + Math.sin(t * 0.5 + b.phase) * 1.5 - s * beat * 0.05, cz + sa * rz + fx * b.side + wander * 0.8 * Math.sin(t * 0.031 + 1));
       e.set(-0.16, Math.atan2(-fz, fx), 0.03); // leaning into the turn
       M.compose(v, q.setFromEuler(e), size); mesh.setMatrixAt(i, M);
     });

@@ -1,5 +1,5 @@
 /**
- * The thumbnail strip (.shots) used on the 3D hero and the Good Hope picture hero: highlights the chosen thumbnail,
+ * The thumbnail strip (.shots) used on the 3D hero of Mountain Courtyard: highlights the chosen thumbnail,
  * keeps it in view and wires the arrows. `onPick(name)` receives the thumbnail's data-preset.
  */
 export function bindShots(root, onPick) {

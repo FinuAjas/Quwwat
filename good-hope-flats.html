@@ -4,15 +4,24 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Good Hope Flats — Two-bedroom Flats in Koduvally | Quwwat Group</title>
-  <meta name="description" content="Good Hope Flats on High School Road, Koduvally: four two-bedroom flats on each floor, with balconies, a lift and two staircases. See the floor plan, room sizes and location. A Quwwat Group project." />
+  <meta name="description" content="Good Hope Flats on High School Road, Koduvally: four two-bedroom flats on each floor, with balconies, a lift and two staircases. Walk around the building and through the rooms in 3D, and see the floor plan, room sizes and location. A Quwwat Group project." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=DM+Serif+Display&display=swap" media="print" onload="this.media='all'" />
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=DM+Serif+Display&display=swap" /></noscript>
-  <link rel="modulepreload" href="./src/pages/site.js" />
   <link rel="stylesheet" href="./src/styles/hero.css" />
   <link rel="stylesheet" href="./src/styles/pages.css" />
+  <link rel="stylesheet" href="./src/styles/flats.css" />
+  <link rel="modulepreload" href="./src/goodhope/main.js" />
   <script>document.documentElement.classList.add('js')</script>
+  <!-- the modules shared with Mountain Courtyard (src/hero) read this model's settings here -->
+  <script type="importmap">
+    { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+      "./src/hero/config.js": "./src/goodhope/config.js"
+    } }
+  </script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -39,41 +48,35 @@
   </header>
 
   <main id="main">
-  <section class="hero hero--still">
-    <picture class="hero__still is-active" data-view="front">
-      <source media="(max-width: 760px), (orientation: portrait)" srcset="./public/assets/images/good-hope/view-front-mobile.webp" />
-      <img src="./public/assets/images/good-hope/view-front.webp" width="1920" height="1080" fetchpriority="high" decoding="async"
-        alt="Front of Good Hope Flats from the road: a white building with a balcony on every floor, a blue glass front and the name at the top, among palm trees" />
-    </picture>
-    <picture class="hero__still" data-view="right" hidden>
-      <source media="(max-width: 760px), (orientation: portrait)" srcset="./public/assets/images/good-hope/view-right-mobile.webp" />
-      <img src="./public/assets/images/good-hope/view-right.webp" width="1920" height="1080" loading="lazy" fetchpriority="low" decoding="async"
-        alt="Right side of Good Hope Flats: a cream and white wall with windows on every floor, and cars at the side entrance" />
-    </picture>
-    <picture class="hero__still" data-view="back" hidden>
-      <source media="(max-width: 760px), (orientation: portrait)" srcset="./public/assets/images/good-hope/view-back-mobile.webp" />
-      <img src="./public/assets/images/good-hope/view-back.webp" width="1920" height="1080" loading="lazy" fetchpriority="low" decoding="async"
-        alt="Back of Good Hope Flats: balconies on every floor, a red tower and a blue glass panel" />
-    </picture>
-    <picture class="hero__still" data-view="left" hidden>
-      <source media="(max-width: 760px), (orientation: portrait)" srcset="./public/assets/images/good-hope/view-left-mobile.webp" />
-      <img src="./public/assets/images/good-hope/view-left.webp" width="1920" height="1080" loading="lazy" fetchpriority="low" decoding="async"
-        alt="Left side of Good Hope Flats: a white and cream wall with windows on every floor, and a car at the side entrance" />
-    </picture>
+  <section class="hero hero--flats is-loading" id="hero" data-mode="outside" aria-label="3D model of Good Hope Flats">
+    <!-- The canvas and the labels in the scene are put here (src/goodhope/app.js) -->
+    <div class="hero__stage" id="stage"></div>
     <div class="hero__vignette" aria-hidden="true"></div>
     <div class="hero__copy">
       <h1 class="hero__title"><img src="./public/assets/logos/good_hope_logo_white.svg" width="720" height="537" alt="Good Hope Luxury Flats" class="hero__logo" /></h1>
       <p class="hero__lead">Two-bedroom flats on High School Road, Koduvally</p>
     </div>
-    <div class="shots" role="group" aria-label="Views of the building">
-      <button class="shots__arrow" type="button" data-dir="-1" aria-label="Previous view">‹</button>
-      <div class="shots__track">
-        <button class="shot is-active" type="button" data-preset="front" aria-pressed="true" style="background-image: url('./public/assets/images/good-hope/view-front-thumb.webp')"><span>Front</span></button>
-        <button class="shot" type="button" data-preset="right" aria-pressed="false" style="background-image: url('./public/assets/images/good-hope/view-right-thumb.webp')"><span>Right Side</span></button>
-        <button class="shot" type="button" data-preset="back" aria-pressed="false" style="background-image: url('./public/assets/images/good-hope/view-back-thumb.webp')"><span>Back</span></button>
-        <button class="shot" type="button" data-preset="left" aria-pressed="false" style="background-image: url('./public/assets/images/good-hope/view-left-thumb.webp')"><span>Left Side</span></button>
+    <div class="map-controls" role="group" aria-label="View controls">
+      <button class="ctl" type="button" data-action="fullscreen" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      <button class="ctl" type="button" data-action="reset" title="Back to the start of this view" aria-label="Back to the start of this view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v4.6h-4.6"/></svg></button>
+      <div class="ctl-group">
+        <button class="ctl" type="button" data-action="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+        <button class="ctl" type="button" data-action="zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
       </div>
-      <button class="shots__arrow" type="button" data-dir="1" aria-label="Next view">›</button>
+      <button class="ctl" type="button" data-action="layers" title="Labels" aria-label="Show labels" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.4"/></svg></button>
+    </div>
+    <div class="dock"></div>
+    <!-- A picture of the model, on screen from the first paint. Where 3D is not possible it becomes a small picture book. -->
+    <div class="loader" id="loader">
+      <picture class="loader__poster is-active" data-view="front">
+        <source media="(orientation: portrait)" srcset="./public/assets/images/good-hope/3d/front-mobile.webp" />
+        <img src="./public/assets/images/good-hope/3d/front.webp" width="1920" height="1080" fetchpriority="high" decoding="async"
+          alt="Good Hope Flats from the road: a white building with a balcony on every floor, a blue glass front and the name at the top, among palm trees" />
+      </picture>
+      <div class="loader__status" role="status" aria-live="polite">
+        <div class="loader__bar"><i id="loader-fill"></i></div>
+        <p id="loader-text">Loading 3D model…</p>
+      </div>
     </div>
   </section>
   <section class="section"><div class="wrap">
@@ -83,6 +86,7 @@
         <h2>Two-bedroom homes in Koduvally</h2>
         <p>Good Hope is a block of two-bedroom flats on High School Road, three minutes’ drive from Koduvally bus stand. There are four flats on each floor, around a central lift lobby.</p>
         <p>Every flat has a living and dining room, a separate kitchen, two bedrooms, two toilets and two outdoor spaces.</p>
+        <p>In the 3D model at the top of this page you can turn the building, walk around it and step into the flats. Furniture, colours and finishes there are suggestions.</p>
       </div>
       <dl class="facts reveal">
         <div><dt>Homes</dt><dd>Two-bedroom flats, four on each floor</dd></div>
@@ -206,10 +210,20 @@
     </div>
     <div class="footer__bottom">
       <p>© 2026 Good Hope Flats. All rights reserved.</p>
+      <p class="footer__credits">3D model: furniture from <a href="https://amazon-berkeley-objects.s3.amazonaws.com/index.html" target="_blank" rel="noopener">Amazon Berkeley Objects</a> (Amazon.com, UC Berkeley), car parts from <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept" target="_blank" rel="noopener">Car Concept</a> (© 2024 Darmstadt Graphics Group GmbH, by Eric Chadwick), both <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> and changed.</p>
       <p class="footer__by">A project of <img src="./public/assets/logos/quwwat_group_logo_white.webp" width="136" height="32" alt="Quwwat Group" /></p>
     </div>
   </footer>
+  <script>
+    // Browsers block ES modules on file:// pages, so the 3D model can never load there.
+    if (location.protocol === 'file:') {
+      const text = document.getElementById('loader-text');
+      text.innerHTML =
+        'This page must be served over http.<br>Double-click <b>start.bat</b> in the project folder (or run <code>python serve.py</code>)<br>and open <b>http://localhost:5173/good-hope-flats.html</b>.';
+      text.style.cssText = 'text-align:center;line-height:1.8;letter-spacing:.04em';
+    }
+  </script>
+  <script type="module" src="./src/goodhope/main.js"></script>
   <script type="module" src="./src/pages/site.js"></script>
-  <script type="module" src="./src/pages/views.js"></script>
 </body>
 </html>

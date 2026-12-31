@@ -137,19 +137,23 @@ async function unpack(buffer) {
   return new Response(new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
 
-/** Start the downloads and preload three.js. Safe to call more than once. */
-export function prefetchHero() {
+/** Start the downloads of the Mountain Courtyard scene and preload three.js. Safe to call more than once. */
+export const prefetchHero = () => prefetchFiles(Object.fromEntries(Object.entries({ ...FILES.all, ...(getTier() === 'low' ? FILES.small : FILES.full) }).map(([name, kb]) => [LIVE + name, kb])));
+
+/** The same for any list of files: { path: size in KB }. Only the first list counts. `without` = modules this page does not use. */
+export function prefetchFiles(files, { without = null } = {}) {
   if (started) return;
   started = true;
   for (const path of THREE_MODULES) {
+    if (without?.test(path)) continue;
     const link = document.createElement('link');
     link.rel = 'modulepreload';
     link.crossOrigin = 'anonymous';
     link.href = THREE_BASE + path;
     document.head.appendChild(link);
   }
-  for (const [name, kb] of Object.entries({ ...FILES.all, ...(getTier() === 'low' ? FILES.small : FILES.full) })) {
-    const url = absolute(LIVE + name), buffer = download(url, kb * 1024);
+  for (const [path, kb] of Object.entries(files)) {
+    const url = absolute(path), buffer = download(url, kb * 1024);
     total += kb * 1024;
     buffer.catch(() => {}); // `bytes` retries with a request of its own
     pending.set(url, buffer);

@@ -1,0 +1,67 @@
+# The files of the live Good Hope model
+
+`good-hope-flats.html` shows a live 3D model of Good Hope Flats: from outside, on foot around the building, and inside
+with furnished rooms. Its code is in `src/goodhope/` and, for what it shares with Mountain Courtyard, in `src/hero/`.
+Its files are in `public/goodhope3d/`. The scripts in this folder make those files from the scene of the approved
+pictures (`tools/mockups/good-hope/`).
+
+**Most changes need none of these scripts.** They are changes in the code:
+
+| What | Where |
+|---|---|
+| Views, their names and cameras, rooms one can choose | `src/goodhope/views.js` |
+| Colours and surfaces of the building | `LOOK` in `src/goodhope/shell.js` |
+| Brightness and mood of every place, birds, quality levels | `src/goodhope/config.js` |
+| Cars: route, number, speed | `src/goodhope/traffic.js` |
+| People: who, where, what they do | `src/goodhope/people.js` |
+| Names, room sizes and texts in the panels | `src/goodhope/plan.js`, `ui.js`, `dock.js` |
+| Look of buttons and panels | `src/styles/flats.css` |
+
+After such a change only the still pictures (step 15) may need to be taken again.
+
+Options in the address, for tests: `?3d=off` (pictures only, as visitors without 3D see them), `?tier=low`, `high` or
+`ultra` (phone, computer, strong computer), `?debug` (says which level was chosen).
+
+## Make the files again
+
+Needed when the building, the rooms, the furniture, the plants or the light change. First build the library and the
+`outside` picture as described in [`../mockups/README.md`](../mockups/README.md); the same Python and the same work
+folder (`MOCKUP_WORK`, normally `.cache/mockups`) are used here. Also needed: Node.js with the packages `meshoptimizer`
+and `playwright` (with Chromium). Steps marked with * photograph the page and need the local server
+(`python serve.py`).
+
+Run in this folder, in this order. A step can be repeated alone when nothing before it has changed.
+
+| Step | Command | Makes |
+|---|---|---|
+| 1 | `shell.py` | building and site as triangles, without faces nobody can see |
+| 2 | `shell_light.py`, `ground_sun.py` | light on them (long) |
+| 3 | `shell_pack.py`, `road_marks.py` | `shell.*`, `ground-*.webp`, `road.webp` |
+| 4 | `trees_pack.py`, `sky.py`, `around.py hills`, `around.py site`, `around.py write` | big trees, sky, hills, and what glass and cars mirror |
+| 5 | `plants_pack.py shapes`, `plants_pack.py light`, `plants_pack.py write` | garden and balcony plants, light on parked cars |
+| 6 | `grass.py` | where grass grows, tufts, dry leaves |
+| 7 | `walkmap.py` | where visitors can walk outside |
+| 8 | `people_light.py`, `people.py` | people and their movements |
+| 9 | `rooms.py`, `shell_rest.py`, then `shell_pack.py` again | the furnished floor; small faces of the building that step 1 missed (ends of sills and railings), added to `shell.*` |
+| 10 | `rooms_pictures.py` | pictures on the furniture |
+| 11 | `rooms_light.py points`, `rooms_light.py closed 192`, `rooms_light.py opened 96`, `rooms_frames.py 768` | light in the rooms, with the floor closed and opened, and on the window frames (long) |
+| 12 | `rooms_pack.py`, `walkmap.py rooms` | `rooms*`, where visitors can walk inside |
+| 13* | `windows.py` | the rooms as seen through the windows from outside |
+| 14 | `balconies.py` | balcony furniture, back stairs and lobby for every floor |
+| 15* | `stills.py` | still pictures and the small pictures on the buttons (`public/assets/images/good-hope/3d/`) |
+| last | `manifest.py` | the download list in `src/goodhope/downloads.js`; `--check` only compares |
+
+Only some plants changed: `plants_pack.py light own <names>`, then `write`. Only one side of the surroundings changed:
+`around.py site <names>` (names in `SITE`), then `write`.
+
+## Good to know
+
+- Axes in the scripts: x along the front from the left corner, y into the plot, z up, in metres. In the browser y is up
+  and z points from the building to the road.
+- The sun is live in the browser. All other light (sky, light thrown back by walls and ground, lamps) is worked out here
+  and stored as the brightness of a white wall, so colours can change without a new light run.
+- The furnished floor exists once. The browser puts it on the floor that is visited; the other floors only have balcony
+  furniture, and pictures of rooms behind their windows.
+- Furniture is from **Amazon Berkeley Objects** and two cars use parts of **Car Concept**, both CC BY 4.0. The credits at
+  the bottom of `good-hope-flats.html` must stay as long as the model is online. All sources:
+  [`../mockups/README.md`](../mockups/README.md#credits).

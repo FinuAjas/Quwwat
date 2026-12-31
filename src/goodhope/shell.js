@@ -1,0 +1,181 @@
+import * as THREE from 'three';
+import { CONFIG, QUALITY, floorHeight } from './config.js';
+import { DIR } from './files.js';
+import { GROUND_LIGHT_GLSL, IN_MAP_GLSL, LIGHT_MAX, MOVING_GLSL, UNIT_PI, sunChunk } from './light.js';
+import { NOISE_GLSL } from '../hero/ground.js';
+import { texture } from '../hero/assets.js';
+import { PLAN_GLSL, SIDES } from './plan.js';
+
+/**
+ * The building, the walls and houses around it, and the ground, in the approved colours.
+ *
+ * One material draws everything one cannot see through. Every corner carries the number of its material (`info`:
+ * normal, material, a random number per part); colours and finishes are the ones of tools/mockups/good-hope/gh_mats.py,
+ * worked out per pixel from the position, so brick joints and paving stay sharp up close. Three versions of it differ in
+ * where the stored light comes from: a picture (`flat`: walls and slabs), the corners (`corner`: frames, railings,
+ * letters) or the pictures from above (`level`: ground).
+ */
+const PLASTER = 0, BRICK = 1, SLABS = 2, WOOD = 3, PAINT = 4, METAL = 5, DARK = 6, LAMP = 7, GRANITE = 8;
+/** kind, colour (linear), roughness, dirt or size of the slabs, shine (1 = like plastic), relief */
+const LOOK = {
+  white: [PLASTER, [0.80, 0.785, 0.745], 0.8, 0.55, 0.7, 0.35], ochre: [PLASTER, [0.400, 0.255, 0.050], 0.8, 0.5, 0.7, 0.35], slate: [PLASTER, [0.047, 0.062, 0.092], 0.62, 0.4, 0.7, 0.35],
+  greywall: [PLASTER, [0.64, 0.645, 0.64], 0.8, 0.3, 0.7, 0.35], soffit: [PLASTER, [0.80, 0.79, 0.765], 0.8, 0.1, 0.7, 0.35], tan: [PLASTER, [0.365, 0.282, 0.182], 0.8, 0.5, 0.7, 0.35],
+  concrete: [PLASTER, [0.36, 0.36, 0.35], 0.8, 0.9, 0.7, 0.35], coping: [PLASTER, [0.58, 0.57, 0.54], 0.8, 0.7, 0.7, 0.35], kerb: [PLASTER, [0.46, 0.45, 0.42], 0.8, 0.9, 0.7, 0.35],
+  bwall: [PLASTER, [0.235, 0.275, 0.325], 0.85, 0.7, 0.7, 0.9], house: [PLASTER, [0.70, 0.655, 0.565], 0.8, 1, 0.7, 0.35],
+  brick: [BRICK, [0.135, 0.0075, 0.0060], 0.82, 0, 0.6, 1], floor: [SLABS, [0.525, 0.495, 0.433], 0.28, 0.6, 0.9, 0.3], path: [SLABS, [0.395, 0.38, 0.3525], 0.84, 0.6, 0.7, 0.8], nameplate: [GRANITE, [0.020, 0.024, 0.026], 0.16, 0, 1.1, 0],
+  slat: [WOOD, [0.150, 0.036, 0.018], 0.46, 0.7, 1, 1], batten: [WOOD, [0.30, 0.155, 0.072], 0.4, 0.8, 1, 1],
+  black: [PAINT, [0.018, 0.019, 0.021], 0.40, 0, 1, 0], frame: [PAINT, [0.78, 0.775, 0.75], 0.32, 0, 1.1, 0], plastic: [PAINT, [0.028, 0.028, 0.030], 0.45, 0, 1, 0], darkglass: [DARK, [0.020, 0.026, 0.032], 0.04, 0, 1.6, 0],
+  steel: [METAL, [0.56, 0.57, 0.58], 0.30, 0, 1, 0], alloy: [METAL, [0.52, 0.53, 0.55], 0.30, 0, 1, 0], gold: [PAINT, [0.64, 0.47, 0.22], 0.36, 0, 1.1, 0], chrome: [METAL, [0.75, 0.76, 0.78], 0.10, 0, 1, 0],
+  letters: [PAINT, [0.86, 0.85, 0.82], 0.35, 0, 1, 0], fabric: [PAINT, [0.74, 0.72, 0.67], 0.9, 0, 0.4, 0], pot: [PAINT, [0.70, 0.69, 0.67], 0.4, 0, 1.1, 0], terra: [PAINT, [0.40, 0.155, 0.075], 0.75, 0, 1, 0], rubber: [PAINT, [0.022, 0.022, 0.023], 0.8, 0, 1, 0],
+  lamp: [LAMP, [1, 0.74, 0.42], 0.5, 0, 1, 0],
+  cane: [PAINT, [0.30, 0.128, 0.034], 0.42, 0, 1, 0], caneseat: [PAINT, [0.66, 0.56, 0.44], 0.85, 0, 0.6, 0], blackmetal: [PAINT, [0.059, 0.031, 0.02], 0.45, 0, 1, 0], bowl: [PAINT, [0.46, 0.47, 0.455], 0.3, 0, 1, 0],
+  corewall: [PAINT, [0.81, 0.79, 0.74], 0.65, 0, 0.8, 0], corestep: [PAINT, [0.32, 0.316, 0.30], 0.25, 0, 1.1, 0], corefloor: [PAINT, [0.52, 0.53, 0.485], 0.18, 0, 1, 0], coremarble: [PAINT, [0.60, 0.555, 0.47], 0.15, 0, 1.1, 0], coresteel: [METAL, [0.56, 0.57, 0.58], 0.32, 0, 1, 0], coredark: [PAINT, [0.022, 0.024, 0.024], 0.14, 0, 1.1, 0],
+};
+const LIVING = (wall, more) => `mix(${['L', 'R'].map((k) => (SIDES[k][wall] + more).toFixed(3)).join(', ')}, f_.w)`; // where the living rooms begin and end
+const f = (n) => Number(n).toFixed(5), vec = (a) => `vec${a.length}(${a.map(f).join(', ')})`;
+
+/** Joints between blocks: how much of the pixel is joint; `id` = which block. */
+const JOINTS_GLSL = /* glsl */`
+  float joints(vec2 u, vec2 size, float shift, float j, out vec2 id) {
+    vec2 cell = u / size; cell.x += shift * mod(floor(cell.y), 2.0); id = floor(cell);
+    vec2 q = fract(cell) * size; float d = min(min(q.x, size.x - q.x), min(q.y, size.y - q.y)), w = max(max(fwidth(u.x), fwidth(u.y)), 0.0004);
+    return (1.0 - smoothstep(j * 0.5 - w * 0.5, j * 0.5 + w, d)) * min(1.0, j / w);
+  }
+  float rng(float v, float a, float b) { return clamp((v - a) / (b - a), 0.0, 1.0); }`;
+
+const WALLS = /* glsl */`
+  vec3 an = abs(gn); vec2 q = an.y > 0.7 ? vec2(p.x, -p.z) : an.x > an.z ? vec2(-p.z, p.y) : vec2(p.x, p.y);
+  vec4 look = LOOK[id]; vec3 base = BASE[id]; int kind = KIND[id]; c = base; rough = look.x; spec = look.z;
+  if (kind == ${PLASTER}) { // painted render, almost new: faint streaks, slightly uneven
+    float big = nA(q, 0.45), mid = nB(q, 4.2), fine = nC(q, 45.0), streak = smoothstep(0.55, 0.88, nA(q * vec2(2.6, 0.13), 1.0)), side = 1.0 - an.y, up = smoothstep(0.5, 0.95, gn.y), dirt = look.y;
+    c = base * mix(0.95, 1.04, rng(big, 0.25, 0.75)); c = mix(c, base * 0.55, streak * side * 0.26 * dirt); c = mix(c, base * 0.68, smoothstep(0.62, 0.88, mid) * 0.20 * dirt); c = mix(c, vec3(0.336, 0.32, 0.288), up * 0.38 * dirt);
+    rough += (mid - 0.5) * 0.2; bump = (fine * 0.4 + mid * 0.6) * 0.004 * look.w;
+  } else if (kind == ${BRICK}) {
+    vec2 k; float j = joints(q, vec2(0.235, 0.078), 0.5, 0.011, k), r = hash2(k), n = nB(q, 9.0), show = 1.0 - smoothstep(0.03, 0.12, fwidth(q.y));
+    vec3 t = r < 0.45 ? mix(base * 0.62, base, r / 0.45) : r < 0.8 ? mix(base, base * 1.35, (r - 0.45) / 0.35) : mix(base * 1.35, vec3(0.170, 0.014, 0.010), (r - 0.8) / 0.2);
+    c = mix(base * 1.02, t, show) * mix(0.8, 1.22, rng(n, 0.25, 0.75)); c = mix(c, vec3(0.105, 0.022, 0.018), j); bump = (1.0 - j) * 0.004 * show + nC(q, 80.0) * 0.0012;
+  } else if (kind == ${SLABS}) {
+    vec2 k; float gap = id == ID_PATH ? 0.010 : 0.005, j = joints(q, vec2(look.y), 0.0, gap, k), r = hash2(k), n = nB(q, 3.5), vary = id == ID_PATH ? 0.2 : 0.06;
+    c = base * mix(id == ID_PATH ? 0.912 : 0.953, id == ID_PATH ? 1.088 : 1.05, r) * mix(1.0 - vary, 1.0 + vary * 0.7, rng(n, 0.25, 0.75)); c = mix(c, base * 0.45, j); rough = mix(clamp(rough + (n - 0.5) * 0.3, 0.05, 1.0), 0.9, j); bump = ((1.0 - j) + nC(q, 70.0) * (rough > 0.5 ? 0.12 : 0.0)) * 0.004 * look.w;
+  } else if (kind == ${WOOD}) {
+    vec2 u = vJs + vec2(rnd * 7.3, rnd * 3.9); vec3 t = pow(texture2D(tWood, u * look.y).rgb, vec3(2.2)) / vec3(0.0467, 0.01233, 0.0020);
+    c = base * mix(vec3(1.0), mix(vec3(t.g), t, 0.4), 0.85) * mix(0.78, 1.22, hash2(vec2(rnd * 91.0, 3.0))); rough += (t.g - 1.0) * 0.12; bump = t.g * 0.0008;
+  } else if (kind == ${METAL}) { metal = 1.0; rough += (nB(q, 25.0) - 0.5) * 0.3; }
+  else if (kind == ${LAMP}) { c = vec3(0.6); glow = base * 9.0 * UNIT * uLamps; }
+  else if (kind == ${GRANITE}) c = mix(base, vec3(0.05, 0.055, 0.06), smoothstep(0.62, 0.72, nC(q, 60.0)));
+  else if (kind == ${PAINT}) c *= mix(0.96, 1.03, nB(q, 7.0));`;
+
+/** Smooth noise without a picture, for the finest detail of the grass. */
+const FINE_GLSL = /* glsl */`
+  float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + 1.0), f.x), f.y); }
+  float turf(vec2 q) { // short blades lying in all directions
+    vec2 a = q, b = vec2(q.x * 0.42 - q.y * 0.91, q.x * 0.91 + q.y * 0.42), c = vec2(q.x * -0.62 - q.y * 0.78, q.x * 0.78 - q.y * 0.62);
+    return max(vn(a * vec2(210.0, 34.0)), max(vn(b * vec2(230.0, 31.0) + 5.0), vn(c * vec2(190.0, 37.0) + 11.0))) - 0.72;
+  }`;
+
+/** Ground: herringbone pavers, asphalt, slabs, soil and short grass. */
+const LEVEL = /* glsl */`
+  vec2 q = vec2(p.x, -p.z); float px = max(fwidth(q.x), fwidth(q.y));
+  vec3 d = texture2D(tDetail, q * 0.625).rgb - 0.5, e = texture2D(tDetail, vec2(q.x * 0.8 - q.y * 0.6, q.x * 0.6 + q.y * 0.8) * 0.17).rgb - 0.5;
+  if (id == ID_ASPHALT || id == ID_LINE) {
+    float big = nA(q, 0.16), mid = nB(q, 1.4), fin = nC(q, 24.0); vec3 road = texture2D(tRoad, q / 12.0).rgb;
+    vec3 tar = vec3(0.0445, 0.0437, 0.0428) * exp2(d.b * 2.4) * mix(vec3(0.78, 0.78, 0.80), vec3(1.25, 1.21, 1.14), smoothstep(0.24, 0.76, big));
+    tar = mix(tar, vec3(0.105, 0.088, 0.066), smoothstep(0.56, 0.86, mid) * 0.26); tar = mix(tar, vec3(0.013, 0.012, 0.011), road.r * 0.8); tar = mix(tar, vec3(0.016, 0.015, 0.014), road.g * 0.42);
+    c = tar; rough = mix(0.74, 0.93, fin); bump = d.b * 0.0035 - road.r * 0.003; spec = 0.85;
+    if (id == ID_LINE) { float worn = smoothstep(0.50, 0.72, fin * 0.42 + mid * 0.66); c = mix(mix(vec3(0.60, 0.59, 0.54), vec3(0.74, 0.73, 0.69), mid) * (1.0 + d.b * 0.2), tar, worn); rough = mix(0.55, rough, worn); }
+  } else if (id == ID_DRIVE || id == ID_PAVING) { // herringbone, 105 x 210 mm
+    vec2 u = q / 0.105, i = floor(u); float t = mod(i.x - i.y, 4.0); vec2 o = i, s = vec2(2.0, 1.0);
+    if (t < 1.5) o.x -= floor(t + 0.5); else { s = vec2(1.0, 2.0); if (t < 2.5) o.y -= 1.0; }
+    vec2 a = u - o, b = o + s - u; float edge = min(min(a.x, a.y), min(b.x, b.y)), w = px / 0.105, show = 1.0 - smoothstep(0.35, 1.3, w), stone = mix(0.80, smoothstep(0.035 - w * 0.5, 0.085 + w * 0.5, edge), show), r = mix(0.5, hash2(o), show), n = nB(q, 5.0), big = nA(q, 0.5);
+    vec3 c1 = id == ID_DRIVE ? vec3(0.215, 0.200, 0.188) : vec3(0.20, 0.19, 0.17), c2 = id == ID_DRIVE ? vec3(0.325, 0.300, 0.280) : vec3(0.27, 0.26, 0.235);
+    c = mix(c1, c2, r) * mix(0.80, 1.16, rng(n, 0.25, 0.75)) * mix(0.83, 1.12, rng(big, 0.25, 0.75)) * exp2(d.b * 0.5); c = mix(vec3(0.075, 0.068, 0.058), c, stone); rough = 0.68 + 0.18 * n; bump = (stone + d.b * 0.25) * 0.0035 * show; spec = 0.8;
+  } else if (id == ID_PATH) {
+    vec2 k; float j = joints(q, vec2(0.6), 0.0, 0.010, k), r = hash2(k), n = nB(q, 3.5);
+    c = mix(vec3(0.36, 0.345, 0.32), vec3(0.43, 0.415, 0.385), r) * mix(0.80, 1.14, rng(n, 0.25, 0.75)) * exp2(d.b * 0.35); c = mix(c, vec3(0.12, 0.115, 0.10), j); rough = 0.77 + n * 0.14; bump = (1.0 - j) * 0.003 + d.b * 0.0006; spec = 0.75;
+  } else if (id == ID_KERB) {
+    float n = nB(q, 4.2); vec2 k; float j = joints(vec2(q.x, 0.3), vec2(1.0, 0.6), 0.0, 0.008, k); c = vec3(0.46, 0.45, 0.42) * mix(0.66, 1.0, rng(n, 0.25, 0.7)) * exp2(d.b * 0.4) * (1.0 - j * 0.6); rough = 0.85;
+  } else { // short grass and a little bare soil, under the drawn blades
+    float n = nB(q, 0.55), dry = nA(q, 0.9), fine = 1.0 - smoothstep(0.004, 0.02, px), l1 = fine > 0.0 ? turf(q) : 0.0, l2 = fine > 0.0 ? vn(q * 23.0) - 0.5 : 0.0, k = exp2(mix(d.r * 1.5, l1 * 2.6 + l2 * 0.7, fine) + e.r * 0.45 * (1.0 - 0.6 * fine)), soil = smoothstep(0.62, 0.80, dry) * (id == ID_VERGE ? 0.30 : 0.55);
+    float tone = mix(0.40 + 0.35 * (n - 0.5), smoothstep(0.35, 0.70, n), mix(0.25, 1.0, fine)); // from far the two greens blend
+    vec3 lawn = id == ID_VERGE ? mix(vec3(0.046, 0.092, 0.017), vec3(0.082, 0.114, 0.025), tone) : mix(vec3(0.056, 0.098, 0.022), vec3(0.095, 0.120, 0.034), tone);
+    c = mix(lawn * uLawn, vec3(0.140, 0.088, 0.050), soil) * vec3(k, k, k * 0.92); rough = 0.95; spec = 0.3; bump = mix((d.r * 0.6 + e.r) * 0.03, l1 * 0.012, fine);
+  }`;
+
+export async function createShell({ file, balconies, light, lights }) {
+  const mats = [...file.meta.materials, ...balconies.meta.materials], ids = mats.map((m, i) => `#define ID_${m.toUpperCase()} ${i}`).join('\n'), n = mats.length, of = (m) => LOOK[m] ?? LOOK.white;
+  const tables = `${ids}
+    const vec3 BASE[${n}] = vec3[${n}](${mats.map((m) => vec(of(m)[1])).join(', ')});
+    const vec4 LOOK[${n}] = vec4[${n}](${mats.map((m) => vec(of(m).slice(2))).join(', ')});
+    const int KIND[${n}] = int[${n}](${mats.map((m) => of(m)[0]).join(', ')});`;
+  const picture = texture(`${DIR}shell-light${QUALITY.fullPictures ? '' : '-small'}.webp`, { generateMipmaps: false, minFilter: THREE.LinearFilter });
+  const road = texture(`${DIR}road.webp`, { repeat: true, anisotropy: 8 });
+  const cut = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000); // everything above it is left out ("Look inside")
+  const uniforms = { ...light.uniforms, tLight: { value: picture }, tRoad: { value: road }, uLamps: { value: 1 }, uLawn: { value: new THREE.Vector3(1, 1, 1) }, uStorey: { value: new THREE.Vector2(-9, -8) }, uCutLight: { value: 0 } }; // uStorey: heights between which the rooms can be seen; uCutLight: brightness of cut walls, 0 = not cut
+
+  function material(kind, js) {
+    const m = new THREE.MeshStandardMaterial({ name: `Shell_${kind}`, color: 0xffffff }), level = kind === 'level';
+    if (!level) m.side = THREE.DoubleSide; m.shadowSide = THREE.DoubleSide; // faces nobody can see were left out, so walls may have no far side to cast from
+    m.clippingPlanes = [cut]; m.clipShadows = true;
+    m.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, uniforms);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>
+          attribute vec4 info; ${kind === 'flat' ? 'attribute vec2 lightUv; centroid varying vec2 vLightUv;' : kind === 'corner' ? 'attribute vec4 light; centroid varying vec3 vCorner;' : ''} ${js ? 'attribute vec2 js; varying vec2 vJs;' : ''}
+          varying vec3 vPos, vNor; varying float vRnd; flat varying int vId;`)
+        .replace('#include <beginnormal_vertex>', `
+          vec2 o_ = info.xy / 127.0; vec3 objectNormal = vec3(o_, 1.0 - abs(o_.x) - abs(o_.y)); if (objectNormal.z < 0.0) objectNormal.xy = (1.0 - abs(objectNormal.yx)) * vec2(objectNormal.x >= 0.0 ? 1.0 : -1.0, objectNormal.y >= 0.0 ? 1.0 : -1.0); objectNormal = normalize(objectNormal);`)
+        .replace('#include <project_vertex>', `#include <project_vertex>
+          vPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vNor = objectNormal; vId = int(info.z + 0.5); vRnd = info.w / 127.0;
+          ${kind === 'flat' ? 'vLightUv = lightUv;' : kind === 'corner' ? `vCorner = light.rgb * light.rgb * ${f(LIGHT_MAX)};` : ''} ${js ? 'vJs = js / 512.0;' : ''}`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+          ${tables}
+          #define UNIT ${f(CONFIG.unit)}
+          varying vec3 vPos, vNor; varying float vRnd; flat varying int vId; ${kind === 'flat' ? 'centroid varying vec2 vLightUv; uniform sampler2D tLight;' : kind === 'corner' ? 'centroid varying vec3 vCorner;' : ''} ${js ? 'varying vec2 vJs;' : 'const vec2 vJs = vec2(0.0);'}
+          uniform sampler2D tDetail, tWood, tRoad; uniform vec3 uSun, uLawn; uniform float uLamps, uCutLight; uniform vec2 uStorey;
+          ${NOISE_GLSL}${MOVING_GLSL}${level ? '' : PLAN_GLSL}${level ? GROUND_LIGHT_GLSL + FINE_GLSL : ''}${JOINTS_GLSL}
+          float rough = 0.7, metal = 0.0, spec = 1.0, bump = 0.0, sunlit = 1.0; vec2 beyond = vec2(1.0); vec3 glow = vec3(0.0), still = vec3(0.0);`)
+        .replace('void main() {', `${level ? IN_MAP_GLSL : ''}\nvoid main() {`)
+        .replace('#include <color_fragment>', `${level ? '' : `if (vPos.y > uStorey.x && vPos.y < uStorey.y) { vec4 f_ = inFlat(vPos); vec2 e_ = vec2(${LIVING('b', 1.622)}, ${LIVING('c', -2.972)}); if (f_.z < 3.5 && f_.x > e_.x && f_.x < e_.y && f_.y > 2.872 && f_.y < 7.878) discard; } // the outer wall of the red tower would show in two living rooms
+            if (uCutLight > 0.0 && !gl_FrontFacing) { gl_FragColor = vec4(vec3(0.045, 0.060, 0.052) * uCutLight, 1.0); return; } // the inside of a cut wall`}
+          {
+            vec3 p = vPos, gn = normalize(vNor), c = vec3(0.5); int id = vId; float rnd = vRnd;
+            ${level ? LEVEL : WALLS}
+            ${kind === 'flat' ? `still = textureLod(tLight, vLightUv, 0.0).rgb; still *= still * ${f(LIGHT_MAX)};` : kind === 'corner' ? 'still = vCorner;' : 'vec4 g = groundLight(p.xz); still = g.rgb; beyond = vec2(g.a, inShadowMap());'}
+            diffuseColor.rgb = c;
+          }`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rough, 0.03, 1.0);')
+        .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
+        .replace('#include <normal_fragment_maps>', `
+          if (bump != 0.0) { // relief, from the height of the surface
+            vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
+            normal = normalize(abs(det) * normal - sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2) * (1.0 - smoothstep(0.012, 0.05, length(sx))));
+          }`)
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = glow;')
+        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= mix(spec, 1.0, metal); material.specularF90 *= mix(min(spec, 1.0), 1.0, metal);')
+        .replace('#include <fog_fragment>', level ? '#include <fog_fragment>' : `{ bool room = vPos.y > uStorey.x && vPos.y < uStorey.y && roomAt(inFlat(vPos)) < 8; gl_FragColor.rgb = haze(gl_FragColor.rgb, vFogWorld) * (room ? vec3(1.0) : fogColor); } // the room's side of windows and doors is not dimmed with the outside`)
+        .replace('#include <lights_fragment_begin>', sunChunk({ stored: level }))
+        .replace('#include <lights_fragment_maps>', `
+          irradiance += still * ${UNIT_PI};
+          radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * clamp(dot(still, vec3(0.3, 0.5, 0.2)) * 1.1, 0.0, 1.0);`);
+    };
+    m.customProgramCacheKey = () => `gh-shell-${kind}-${js}`;
+    return m;
+  }
+
+  const made = new Map(), group = new THREE.Group(), parts = {}; group.name = 'Shell';
+  for (const info of file.list) {
+    if (info.kind === 'glass') continue;
+    const js = info.streams.some((s) => s.name === 'js'), key = `${info.kind}|${js}`;
+    if (!made.has(key)) made.set(key, material(info.kind, js));
+    const mesh = new THREE.Mesh(file.geometry(info.name), made.get(key)), far = info.name.includes('.far');
+    mesh.name = info.name; mesh.position.fromArray(info.middle); mesh.scale.fromArray(info.scale); mesh.updateMatrix(); mesh.matrixAutoUpdate = false;
+    mesh.receiveShadow = !far || info.kind === 'level'; mesh.castShadow = !far && info.kind !== 'level';
+    group.add(mesh); parts[info.name] = mesh;
+  }
+  // ---- chairs and tables on the sit-outs: one storey of them, put on every floor but the one whose real rooms are on view ----
+  const chairs = balconies.geometry('floor'), id = chairs.attributes.info.array, { middle, scale } = balconies.info('floor'); for (let i = 2; i < id.length; i += 4) id[i] += file.meta.materials.length;
+  const storeys = [0, 1, 2, 3, 4].map((n) => { const mesh = new THREE.Mesh(chairs, made.get('corner|false') ?? material('corner', false)); mesh.name = `balconies.${n}`; mesh.position.set(middle[0], middle[1] + floorHeight(n), middle[2]); mesh.scale.setScalar(scale); mesh.receiveShadow = mesh.castShadow = true; group.add(mesh); return mesh; });
+  const furnish = (level) => storeys.forEach((s, n) => { s.visible = n !== level; });
+  return { group, parts, cut, uniforms, materials: made, furnish, ready: Promise.all([picture.ready, road.ready]) };
+}
