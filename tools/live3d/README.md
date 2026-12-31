@@ -49,7 +49,8 @@ bodies of all people (30), the light on them (20) and the tree photographs (15).
 (`site.glb` → `site.glb.gz`: visitors download the packed copy, the original is for tools and old browsers) and updates the
 download list in `src/hero/prefetch.js`. If there are new photographs of trees, it also works out their outlines again (a few
 minutes). After that, make new loading pictures: `python tools/build_assets.py`, and the pictures that WhatsApp and others show
-when somebody shares a link: `python tools/share/make.py cards`.
+when somebody shares a link: `python tools/share/make.py cards`. The small pictures in the bar of views are made by the page
+itself: start `python serve.py` and open `http://localhost:5173/mountain-courtyard.html?poster=thumbs`.
 
 Good Hope Flats uses some of these files too (cars, tree pictures, birds, surfaces). When one of them changes, also run
 `python tools/goodhope3d/manifest.py` and look at that page.

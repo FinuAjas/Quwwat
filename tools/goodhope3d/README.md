@@ -18,7 +18,8 @@ pictures (`tools/mockups/good-hope/`).
 | Names, room sizes and texts in the panels | `src/goodhope/plan.js`, `ui.js`, `dock.js` |
 | Look of buttons and panels | `src/styles/flats.css` |
 
-After such a change only the still pictures (step 15) may need to be taken again.
+After such a change only the still pictures (step 15) may need to be taken again, and the picture that WhatsApp and others
+show when somebody shares a link (`python tools/share/make.py`).
 
 Options in the address, for tests: `?3d=off` (pictures only, as visitors without 3D see them), `?tier=low`, `mid`, `high` or
 `ultra` (phone, simple computer, computer, strong computer), `?debug` (says which level was chosen and how long a picture takes).
@@ -52,7 +53,9 @@ Run in this folder, in this order. A step can be repeated alone when nothing bef
 | 15* | `stills.py` | still pictures and the small pictures on the buttons (`public/assets/images/good-hope/3d/`) |
 | last | `manifest.py` | the download list in `src/goodhope/downloads.js`, and packed copies (`.gz`) of the large files; `--check` only compares |
 
-Only some plants changed: `plants_pack.py light own <names>`, then `write`. Only one side of the surroundings changed:
+Only some plants changed: `plants_pack.py light own <names>`, then `write`; a new kind of plant also has to be added to
+`NOT_SOLID` in `plants_light.py`, or it stands in its own light and turns black (`plants_pack.py light place` works out only
+the light where each plant stands). Only one side of the surroundings changed:
 `around.py site <names>` (names in `SITE`), then `write`.
 
 ## Good to know
