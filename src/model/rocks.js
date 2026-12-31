@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { SITE_BOUNDARY } from './layout.js';
 import { mergeScatter } from './legacy.js';
-import { mergeVertices, mulberry32, fbm, signedDistToPolygon, smoothstep } from './geom.js';
+import { mergeVertices, mulberry32, fbm, signedDistToPolygon, smoothstep, takeOut } from './geom.js';
 import { M } from './materials.js';
+import { onRoad } from './terrain.js';
 
 /**
  * How rocky the ground is at (x, z), 0–1: steep slopes, plus scattered stony patches.
@@ -81,8 +82,11 @@ function placeRocks(world) {
   return lists;
 }
 
-/** world: the current site; legacy: the site before Plan 3. Outside the Plan 3 work area the rocks are the old ones. */
-export function buildRocks(heightAt, world, legacy) {
+/**
+ * world: the site before the gardens; legacy: before Plan 3 (legacy.js). Outside the Plan 3 work area the rocks are the old
+ * ones; those in the way of the gardens (garden: gardenClearance in garden-build.js) or lying on a road are taken out.
+ */
+export function buildRocks(heightAt, world, legacy, garden) {
   const old = placeRocks(legacy), now = placeRocks(world);
   const lists = old.map((list, k) => mergeScatter(list, now[k], { gap: 1.5 }));
   const group = new THREE.Group(); group.name = 'Rocks';
@@ -94,8 +98,10 @@ export function buildRocks(heightAt, world, legacy) {
     const r = s * 0.36, y = heightAt(x, z), low = Math.min(...[0, 1, 2, 3, 4, 5].map((k) => heightAt(x + Math.cos(k * 1.047) * r, z + Math.sin(k * 1.047) * r)));
     return Math.max(low, y - 0.4 * s) - 0.12 * s;
   };
+  const removed = group.userData.removed = {};
   kinds.forEach((geo, k) => {
-    const list = lists[k]; if (!list.length) return;
+    const { kept: list, removed: out } = takeOut(lists[k], (t) => garden.gone(t.x, t.z, 0.4 + t.s * 0.5) || onRoad(t.x, t.z, t.s * 0.4));
+    removed[`Rocks_${'ABC'[k]}`] = out; if (!list.length) return;
     const im = new THREE.InstancedMesh(geo, M.rock, list.length);
     im.name = `Rocks_${'ABC'[k]}`;
     im.userData = { castShadow: true, receiveShadow: true };

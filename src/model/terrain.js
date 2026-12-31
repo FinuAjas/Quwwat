@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SPOT_LEVELS, PADS, SITE_BOUNDARY, TERRAIN, ROADS, toY } from './layout.js';
 import { fbm, lerp, clamp, smoothstep, signedDistToPolygon, distToSegment, samplePath, SegmentIndex } from './geom.js';
+import { shapeGardens, cutTerraces } from './gardens.js';
 import { M } from './materials.js';
 
 // ---------- 1. base elevation from spot levels (plane fit + Gaussian residuals) ----------
@@ -44,9 +45,23 @@ function baseElevation(x, z) {
 
 // ---------- 2. graded pads + 3. road network (smoothed longitudinal profile) ----------
 /**
+ * Lead a road through other points between two of its samples (layout.js, `bend`). The number of samples stays the same, so
+ * everything counted along the road (centre dashes, parking bays, lamps) stays where it was beyond the two ends.
+ */
+function bendRoad(samples, { from, to, points }) {
+  const xz = (i) => [samples[i].x, samples[i].z], ends = [samples[from], samples[to]].map((s) => ({ ...s }));
+  const { samples: fine } = samplePath([xz(from - 1), xz(from), ...points, xz(to), xz(to + 1)], false, 0.05);
+  const nearest = (s) => fine.reduce((a, b, i) => (Math.hypot(b.x - s.x, b.z - s.z) < Math.hypot(fine[a].x - s.x, fine[a].z - s.z) ? i : a), 0);
+  const a = nearest(ends[0]), b = nearest(ends[1]);
+  for (let i = from + 1; i < to; i++) {
+    const p = fine[Math.round(a + ((b - a) * (i - from)) / (to - from))];
+    Object.assign(samples[i], { x: p.x, z: p.z, tx: p.tx, tz: p.tz, nx: p.nx, nz: p.nz });
+  }
+}
+/**
  * The graded ground for one set of roads and pads: road samples, the nearest-road query and the final elevation.
- * The site itself uses ROADS and PADS (the exports below); legacy.js builds a second one from the layout as it
- * was before Plan 3.
+ * The site itself uses ROADS and PADS (the exports below). Others are made of the layout as it was before the gardens
+ * (buildSite.js) and before Plan 3 (legacy.js).
  */
 export function makeGround(roads, pads) {
   /** How strongly a pad holds the ground at (x, z): 1 on the pad, easing to 0 over its falloff. */
@@ -72,6 +87,15 @@ export function makeGround(roads, pads) {
   const roadIndex = new SegmentIndex(8, 22);
   const roadData = roads.map((def) => {
     const { samples, length } = samplePath(def.points, !!def.closed, 2);
+    const n = samples.length, wrap = !!def.closed;
+    const at = (i) => samples[wrap ? (i + n) % n : clamp(i, 0, n - 1)];
+    for (const s of samples) s.h = padded(s.x, s.z);
+    for (let pass = 0; pass < 6; pass++) {
+      const hs = samples.map((_, i) => { let a = 0; for (let k = -4; k <= 4; k++) a += at(i + k).h; return a / 9; });
+      samples.forEach((s, i) => (s.h = hs[i]));
+    }
+    for (const s of samples) s.h = settle(s.h, s.x, s.z);
+    if (def.bend) bendRoad(samples, def.bend); // keeps the levels, so that the road beyond the bend does not change
     const hw = def.width / 2;
     const park = (side) => def.parking?.[side];
     for (const s of samples) {
@@ -82,17 +106,9 @@ export function makeGround(roads, pads) {
       };
       s.parkL = sideOk('left', 1); s.parkR = sideOk('right', -1);
       s.hl = hw + (s.parkL ? 5.5 : 0); s.hr = hw + (s.parkR ? 5.5 : 0);
-      s.h = padded(s.x, s.z);
     }
-    const n = samples.length, wrap = !!def.closed;
-    const at = (i) => samples[wrap ? (i + n) % n : clamp(i, 0, n - 1)];
-    for (let pass = 0; pass < 6; pass++) {
-      const hs = samples.map((_, i) => { let a = 0; for (let k = -4; k <= 4; k++) a += at(i + k).h; return a / 9; });
-      samples.forEach((s, i) => (s.h = hs[i]));
-    }
-    for (const s of samples) s.h = settle(s.h, s.x, s.z);
-    for (const key of ['hl', 'hr']) { // taper parking widths
-      const v = samples.map((_, i) => { let a = 0; for (let k = -2; k <= 2; k++) a += at(i + k)[key]; return a / 5; });
+    for (const key of ['hl', 'hr']) { // taper parking widths; `squareBays(x, z)`: there the bays end square, within one sample
+      const v = samples.map((s, i) => { if (def.squareBays?.(s.x, s.z)) return s[key]; let a = 0; for (let k = -2; k <= 2; k++) a += at(i + k)[key]; return a / 5; });
       samples.forEach((s, i) => (s[key] = v[i]));
     }
     const segCount = wrap ? n : n - 1;
@@ -102,6 +118,18 @@ export function makeGround(roads, pads) {
     }
     return { def, samples, length };
   });
+
+  // A road with `ramp: { to: <road id>, length }` starts on that road, which lies higher or lower: it keeps the other road's
+  // level (a hair lower, as below) until its whole width has left it, and eases to its own level over this length.
+  for (const { def, samples } of roadData) {
+    const target = def.ramp && roadData.find((r) => r.def.id === def.ramp.to);
+    if (!target) continue;
+    const beyond = (x, z) => { const q = nearestOn(target, x, z); return q.d - q.extent; }, hw = def.width / 2;
+    for (const s of samples) {
+      const d = Math.min(...[-hw, 0, hw].map((o) => beyond(s.x + s.nx * o, s.z + s.nz * o)));
+      if (d < def.ramp.length) s.h = lerp(nearestOn(target, s.x, s.z).h - 0.03, s.h, smoothstep(0, def.ramp.length, d));
+    }
+  }
 
   // A road with `joins: <road id>` merges into that road: where the two run within a few metres of each other it
   // takes the other road's level (a hair lower, so the two surfaces do not flicker), easing back to its own
@@ -187,6 +215,8 @@ export function makeGround(roads, pads) {
   return { roadData, roadQuery, elevationAt, covered };
 }
 export const { roadData, roadQuery, elevationAt, covered } = makeGround(ROADS, PADS);
+/** Is (x, z) on a road: on its asphalt, in a parking bay, or within `margin` metres beside them (the kerb is 0.7 m wide)? */
+export const onRoad = (x, z, margin = 0) => { const q = roadQuery(x, z); return !!q && q.d < q.extent + margin; };
 
 // ---------- 4. terrain mesh on a non-uniform grid ----------
 function axis([a, b], step, outer, segs) {
@@ -198,33 +228,68 @@ function axis([a, b], step, outer, segs) {
   return arr;
 }
 
-/** Ground heights (exported Y) on the terrain grid, and an exact lookup that matches the mesh triangulation. */
-export function heightField(elevation = elevationAt) {
+/**
+ * Ground heights (exported Y) on the terrain grid, and an exact lookup that matches the mesh triangulation.
+ * shape(xs, zs, heights): gives a part of the ground another shape (gardens.js).
+ */
+export function heightField(elevation, shape = null) {
   const xs = axis(TERRAIN.innerX, TERRAIN.step, TERRAIN.outer, TERRAIN.outerSegs);
   const zs = axis(TERRAIN.innerZ, TERRAIN.step, TERRAIN.outer, TERRAIN.outerSegs);
   const nx = xs.length, nz = zs.length, heights = new Float32Array(nx * nz);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) heights[j * nx + i] = toY(elevation(xs[i], zs[j]));
+  const gardens = shape?.(xs, zs, heights);
   const find = (arr, v) => { let lo = 0, hi = arr.length - 2; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (arr[m] <= v) lo = m; else hi = m - 1; } return lo; };
   const heightAt = (x, z) => {
+    const shaped = gardens?.heightAt(x, z); if (shaped !== undefined && shaped !== null) return shaped;
     const i = find(xs, x), j = find(zs, z);
     const u = clamp((x - xs[i]) / (xs[i + 1] - xs[i]), 0, 1), v = clamp((z - zs[j]) / (zs[j + 1] - zs[j]), 0, 1);
     const ha = heights[j * nx + i], hb = heights[j * nx + i + 1], hc = heights[(j + 1) * nx + i], hd = heights[(j + 1) * nx + i + 1];
     return u + v <= 1 ? ha + u * (hb - ha) + v * (hc - ha) : hd + (1 - u) * (hc - hd) + (1 - v) * (hb - hd);
   };
-  return { xs, zs, heights, heightAt };
+  return { xs, zs, heights, heightAt, gardens };
 }
 
 export function buildTerrain() {
-  const { xs, zs, heights, heightAt } = heightField();
-  const nx = xs.length, nz = zs.length;
-  const pos = new Float32Array(nx * nz * 3), col = new Uint8Array(nx * nz * 3);
+  const { xs, zs, heights, heightAt, gardens } = heightField(elevationAt, (...grid) => shapeGardens({ roadData, roadQuery }, ...grid));
+  const nx = xs.length, nz = zs.length, pos = [], idx = [];
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) pos.push(xs[i], heights[j * nx + i], zs[j]);
+  // Where the gardens are, a cell is cut into 3 x 3 smaller ones and along the walls of the terraces; its neighbours get the
+  // extra corners on their common edges, so that no gap opens between them.
+  const key = (x, y, z) => `${x.toFixed(3)} ${y.toFixed(3)} ${z.toFixed(3)}`, corners = new Map();
+  for (let k = 0; k < pos.length; k += 3) corners.set(key(pos[k], pos[k + 1], pos[k + 2]), k / 3);
+  const corner = (p) => { let k = corners.get(key(...p)); if (k === undefined) { corners.set(key(...p), (k = pos.length / 3)); pos.push(...p); } return k; };
+  const fan = (ring) => { for (let k = 1; k < ring.length - 1; k++) { const [a, b, c] = [ring[0], ring[k], ring[k + 1]].map(corner); if (a !== b && b !== c && c !== a) idx.push(a, b, c); } };
+  const fine = (p, i, j) => { // corners of the smaller cells: at(k, l), k and l from 0 to 3
+    const n = p.N, k0 = (i - p.i0) * n, l0 = (j - p.j0) * n;
+    return (k, l) => [p.X[k0 + k], p.y[(l0 + l) * p.W + k0 + k], p.Z[l0 + l]];
+  };
+  for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    const a = j * nx + i, b = a + 1, cc = a + nx, d = cc + 1, patch = gardens.patchOf(i, j);
+    if (patch) {
+      const at = fine(patch, i, j);
+      for (let l = 0; l < patch.N; l++) for (let k = 0; k < patch.N; k++) for (const tri of [[at(k, l), at(k, l + 1), at(k + 1, l)], [at(k + 1, l), at(k, l + 1), at(k + 1, l + 1)]]) for (const part of cutTerraces(tri)) fan(part);
+      continue;
+    }
+    const next = [[-1, 0], [0, 1], [1, 0], [0, -1]].map(([di, dj]) => gardens.patchOf(i + di, j + dj)); // west, south, east, north
+    if (!next.some(Boolean)) { idx.push(a, cc, b, b, cc, d); continue; }
+    const at = (k) => [pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]], ring = [];
+    [a, cc, d, b].forEach((from, side) => { // counter-clockwise from above: west, south, east and north edge
+      ring.push(at(from));
+      const p = next[side]; if (!p) return;
+      const [di, dj] = [[-1, 0], [0, 1], [1, 0], [0, -1]][side], q = fine(p, i + di, j + dj), n = p.N;
+      for (let k = 1; k < n; k++) ring.push([q(n, k), q(k, 0), q(0, n - k), q(n - k, n)][side]);
+    });
+    const [pb, pc] = [at(b), at(cc)], mid = [0, 1, 2].map((k) => (pb[k] + pc[k]) / 2); // on the cell's diagonal: its surface stays the same
+    ring.forEach((p, k) => fan([mid, p, ring[(k + 1) % ring.length]]));
+  }
+
+  const col = new Uint8Array(pos.length);
   const lawnA = new THREE.Color(0x6c8b3d), lawnB = new THREE.Color(0x4d6e2f), lawnDry = new THREE.Color(0x8a8a4c);
   const forestA = new THREE.Color(0x24381a), forestB = new THREE.Color(0x385229);
   const verge = new THREE.Color(0x7c8153), dirt = new THREE.Color(0x8b6a49);
   const c = new THREE.Color(), c2 = new THREE.Color();
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-    const x = xs[i], z = zs[j], k = j * nx + i;
-    pos.set([x, heights[k], z], k * 3);
+  for (let k = 0; k < pos.length; k += 3) {
+    const x = pos[k], z = pos[k + 2];
     const sd = signedDistToPolygon(x, z, SITE_BOUNDARY);
     const n1 = fbm(x / 9, z / 9, 3) * 0.5 + 0.5, n2 = fbm(x / 40 + 3, z / 40, 3) * 0.5 + 0.5;
     c.copy(lawnA).lerp(lawnB, clamp(n1 * 0.7 + n2 * 0.5 - 0.1, 0, 1));
@@ -243,15 +308,10 @@ export function buildTerrain() {
         c.lerp(dirt, 0.55 * (1 - smoothstep(q.extent + 0.5, q.extent + 2.2 + ragged, q.d)));
       }
     }
-    col.set([c.r * 255 + 0.5, c.g * 255 + 0.5, c.b * 255 + 0.5], k * 3);
-  }
-  const idx = [];
-  for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
-    const a = j * nx + i, b = a + 1, cc = a + nx, d = cc + 1;
-    idx.push(a, cc, b, b, cc, d);
+    col.set([c.r * 255 + 0.5, c.g * 255 + 0.5, c.b * 255 + 0.5], k);
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3, true));
   g.setIndex(idx);
   g.computeVertexNormals();
@@ -259,7 +319,7 @@ export function buildTerrain() {
   mesh.name = 'Terrain';
   mesh.userData = { receiveShadow: true, ground: true };
 
-  return { mesh, heightAt };
+  return { mesh, heightAt, gardens };
 }
 
 /**

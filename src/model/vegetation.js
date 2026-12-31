@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { SITE_BOUNDARY } from './layout.js';
-import { mergeScatter } from './legacy.js';
-import { mergeVertices, mulberry32, fbm, signedDistToPolygon, pointInPolygon, smoothstep, clamp, lerp } from './geom.js';
+import { blockedBy, mergeScatter } from './legacy.js';
+import { mergeVertices, mulberry32, fbm, signedDistToPolygon, pointInPolygon, smoothstep, clamp, lerp, takeOut } from './geom.js';
 import { M } from './materials.js';
+import { onRoad } from './terrain.js';
 import { rockiness } from './rocks.js';
 
 /*
@@ -245,7 +246,7 @@ function bush(seed, { color, r = 0.5, sy = 0.65, cards = 46, cardSize = 0.24, ac
   return soup.build();
 }
 /** Clipped hedge length: 1.25 long (local X) × 0.75 high × 0.62 deep, slightly uneven, with a fringe of leaves. */
-function hedge(seed) {
+function hedge(seed, cards = 44) {
   const soup = new Soup(), rnd = mulberry32(seed), color = 0x35592a, inner = new THREE.Color(color);
   let g = new THREE.BoxGeometry(1.25, 0.75, 0.62, 5, 2, 2);
   g.deleteAttribute('normal'); g.deleteAttribute('uv');
@@ -258,7 +259,7 @@ function hedge(seed) {
   }
   g.computeVertexNormals();
   soup.solid(g, (t) => inner.clone().multiplyScalar(0.5 + 0.5 * t));
-  leafCards(soup, lobe(0.5, 1.25, 0.66, 0.62, 0, 0.42, 0), 44, 0.17, color, rnd, new THREE.Vector3(0, 0.2, 0));
+  leafCards(soup, lobe(0.5, 1.25, 0.66, 0.62, 0, 0.42, 0), cards, 0.17, color, rnd, new THREE.Vector3(0, 0.2, 0));
   return soup.build();
 }
 function farTree(color, seed) {
@@ -279,14 +280,15 @@ const SPECIES = {
   ...Object.fromEntries(Object.entries(SHAPES).flatMap(([k, shape], i) => [[k, () => broadleaf(shape, 11 + i * 12, 0)], [`${k}_mid`, () => broadleaf(shape, 11 + i * 12, 1)]])),
   palm: () => palm(61, 0, COCONUT), palm_mid: () => palm(61, 1, COCONUT),
   areca: () => palm(67, 0, ARECA), areca_mid: () => palm(67, 1, ARECA),
-  shrub: () => bush(71, { color: 0x426d2d }),
-  flowering: () => bush(83, { color: 0x4d7430, sy: 0.72, accents: { share: 0.4, colors: BLOSSOM.slice(0, 2) } }),
-  flower: () => bush(89, { color: 0x4f7a33, r: 0.5, sy: 0.5, cards: 34, cardSize: 0.24, accents: { share: 0.55, colors: BLOSSOM } }),
-  hedge: () => hedge(93),
+  shrub: (cards) => bush(71, { color: 0x426d2d, cards }),
+  flowering: (cards) => bush(83, { color: 0x4d7430, sy: 0.72, cards, accents: { share: 0.4, colors: BLOSSOM.slice(0, 2) } }),
+  flower: (cards = 34) => bush(89, { color: 0x4f7a33, r: 0.5, sy: 0.5, cards, cardSize: 0.24, accents: { share: 0.55, colors: BLOSSOM } }),
+  hedge: (cards) => hedge(93, cards),
   farA: () => farTree(0x2f4422, 91),
   farB: () => farTree(0x3b522b, 97),
 };
 const SMALL = new Set(['shrub', 'flowering', 'flower', 'hedge']); // no LOD versions; only planted near the buildings
+const GARDEN_CARDS = { shrub: 15, flowering: 20, flower: 11, hedge: 15 }; // the many low plants of the gardens carry fewer leaf cards
 
 // ---------- placement ----------
 /**
@@ -436,36 +438,43 @@ function placeVegetation(world) {
 }
 
 /**
- * world: the current site; legacy: the site before Plan 3 (legacy.js). Outside the Plan 3 work area the planting
- * is exactly what the old site had; inside it, it follows the current roads and structures.
+ * world: the site before the gardens; legacy: before Plan 3 (legacy.js). Outside the Plan 3 work area the planting is exactly
+ * what the old site had; inside it, it follows the later roads and structures. What stands in the way of the gardens (garden:
+ * gardenClearance in garden-build.js) is taken out; gardenPlants(lists) gives the planting of the gardens: a list per species.
  */
-export function buildVegetation(heightAt, world, legacy) {
+export function buildVegetation(heightAt, world, legacy, garden, gardenPlants) {
   const old = placeVegetation(legacy), now = placeVegetation(world);
   const clear = (o) => { const q = world.roadQuery(o.x, o.z); return (!q || q.d > q.extent + 1.4) && !world.isBlocked(o.x, o.z, 0.6); };
-  const lists = {};
+  // The forest around the plot is planted without asking for roads and buildings, but the ring road's far bend and the back of
+  // the prayer hall lie in it. (The trees at the south gate are picked by hand: tools/live3d/data/gate_trees.json.)
+  const hall = world.features.prayerHall, underRoof = blockedBy([{ x: hall.pos[0], z: hall.pos[1], hx: 8, hz: 6, rot: hall.rot }]);
+  const lists = {}, removed = {};
   for (const sp of Object.keys(old)) {
     const base = sp.replace('_mid', '');
     // trees: crowns are wide, so old trees stay for 5 m inside the outline too, if they still stand clear
     const rule = base === 'flower' ? {} : base === 'hedge' ? { gap: 1.2 } : SMALL.has(base) ? { gap: 1 } : sp.startsWith('far') ? {} : { band: 5, gap: 2.5, valid: clear };
-    lists[sp] = mergeScatter(old[sp], now[sp], rule);
+    const margin = base === 'hedge' ? 1.1 : SMALL.has(base) ? 1 : 1.9;
+    const inTheWay = (t) => garden.gone(t.x, t.z, margin) || onRoad(t.x, t.z, 1) || underRoof(t.x, t.z);
+    ({ kept: lists[sp], removed: removed[`Trees_${sp}`] } = takeOut(mergeScatter(old[sp], now[sp], rule), inTheWay));
   }
+  for (const [sp, list] of Object.entries(gardenPlants(lists))) lists[`${sp}_garden`] = list; // meshes of their own, after all others
 
   // build one InstancedMesh per species and level of detail
   const leaves = new THREE.MeshStandardMaterial({ name: 'Foliage_Leaves', map: leafAtlas(), vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.95, metalness: 0 });
-  const group = new THREE.Group(); group.name = 'Vegetation';
+  const group = new THREE.Group(); group.name = 'Vegetation'; group.userData = { removed };
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
   let total = 0, tris = 0;
   const tint = new THREE.Color(), counts = {};
   for (const [sp, list] of Object.entries(lists)) {
     if (!list.length) continue;
-    const geo = SPECIES[sp](), far = sp.startsWith('far');
+    const base = sp.replace(/(_bed)?_garden/, ''), geo = SPECIES[base](base === sp ? undefined : GARDEN_CARDS[base]), far = sp.startsWith('far');
     const im = new THREE.InstancedMesh(geo, far ? M.foliage : leaves, list.length);
     im.name = `Trees_${sp}`;
     // keepAll: phones thin out vegetation, but a hedge with lengths missing reads as broken
-    im.userData = { castShadow: !far, receiveShadow: true, vegetation: true, ...(sp === 'hedge' ? { keepAll: true } : {}) };
+    im.userData = { castShadow: !far, receiveShadow: true, vegetation: true, ...(sp.startsWith('hedge') ? { keepAll: true } : {}) };
     list.forEach((t, i) => {
       q.setFromAxisAngle(up, t.rot);
-      im.setMatrixAt(i, m4.compose(v.set(t.x, heightAt(t.x, t.z) - 0.015 * t.s, t.z), q, sc.set(t.s, t.s * t.sy, t.s)));
+      im.setMatrixAt(i, m4.compose(v.set(t.x, (t.y ?? heightAt(t.x, t.z)) - 0.015 * t.s, t.z), q, sc.set(t.s, t.s * t.sy, t.s)));
       const b = t.bright, warm = t.warm; // exported as glTF _COLOR_0
       im.setColorAt(i, tint.setRGB(b * (0.9 + warm * 0.32), b * (0.96 + warm * 0.06), b * (1.0 - warm * 0.38)));
     });
@@ -478,8 +487,8 @@ export function buildVegetation(heightAt, world, legacy) {
   // canopy footprints for baked ground shading (skip the distant low-detail forest and the flowers)
   const occluders = [];
   for (const [sp, list] of Object.entries(lists)) {
-    if (sp.startsWith('far') || sp === 'flower') continue;
-    const base = sp.replace('_mid', '');
+    const base = sp.replace(/_mid|(_bed)?_garden/, '');
+    if (sp.startsWith('far') || base === 'flower') continue;
     const k = base === 'cypress' ? 0.16 : base === 'palm' || base === 'areca' ? 0.3 : base === 'rain' ? 0.42 : SMALL.has(base) ? 0.5 : 0.34;
     for (const t of list) occluders.push({ x: t.x, z: t.z, r: Math.max(1.2, t.s * k) });
   }

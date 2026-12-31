@@ -6,6 +6,77 @@ forward until they are fixed.
 
 ---
 
+## Run 4 — 2026-12-31
+
+**Build:** branch `claude/quirky-faraday-ml6415`: the 3D model matched with the site plan (`public/assets/images/site-render.webp`) in
+four places, two visible mistakes removed, link preview and tab icon added.
+**Pages:** `index.html`, `mountain-courtyard.html`, `good-hope-flats.html`; without 3D also `about.html`, `contact.html`.
+**Viewports:** 1440×900, 1280×720, 1280×800, 390×844 (phone, with touch). **Tiers:** ultra, high, low; low and high also with "reduce motion".
+**Note:** as in Run 3, scripted in headless Chromium **without a graphics card**: no frame rates.
+
+### Matched with the plan
+
+| On the plan | Now in the model | Files |
+|---|---|---|
+| Three zebra crossings around the amphitheatre | In front of the hall, at the top of the parking drive and at its foot | `src/model/roads.js` |
+| A garden around the long red pergola | Terraces with walks, stairs, walls, trees and flower beds on the slope between the ring road and the access road, instead of parked cars | `src/model/gardens.js`, `src/model/garden-build.js`, `src/model/terrain.js` |
+| Curved paths in front of the prayer hall | Curved walks with steps from both doors and from a round place between them, instead of one path; a footpath along the ring road | the same |
+| Planting beside the convention centre | The ring road bends closer to the hall there and has no parking bays any more: trees, hedges and lawn | `src/model/layout.js`, `src/model/garden-build.js` |
+
+### Fixes made in this run
+
+| Fix | Files |
+|---|---|
+| Black marks on the wedding carpet: its picture lay the wrong way round, so the dark spots under the couple's shoes showed at the guests' end. | `src/hero/people.js` |
+| The steps of the prayer hall hung above the path. They now stand on paved courts. | `src/model/terrain.js`, `src/model/gardens.js` |
+| A shared link had no picture and no title, and the browser tab no icon. | `*.html`, `public/assets/icons/`, `public/assets/images/share/`, `src/hero/capture.js` |
+| A patch of light that belongs on the pool lay on the ground in front of the hall, and the water had the wrong light. | `tools/live3d/pack_light.py` |
+| Strips of soil beside the roads stood in the air wherever the land falls away (up to 7.7 m). They follow the ground now. | `src/model/roads.js` |
+| One could look under the kerbs: they had no front. | `src/model/roads.js` |
+| A moving car passed a child with only 5 cm to spare. Its line runs further away now (0.5 m, and never less than 0.3 m to anybody). | `src/hero/config.js` |
+| Trees of the forest around the plot grew out of the ring road's asphalt (15 of them), out of its kerb and through the prayer hall's roof, and a boulder lay on the kerb against a parked car. The planting now keeps clear of roads, kerbs and the hall. | `src/model/vegetation.js`, `src/model/rocks.js` |
+| The fronts of outdoor steps were lit like flat ground. | `src/hero/ground.js` |
+| Parts of the buildings were missing: the underside of the main building's eaves (from below one saw the sky between wall and roof), a piece of the boundary wall, and many narrow strips along roof edges, ridges and ledges. | `tools/live3d/structures.py` |
+| The sign at the south gate was nearly black and lacked a part of its post, and a thin line of soil crossed the road there. | `tools/live3d/structures.py`, `tools/live3d/build.py`, `tools/live3d/gate_road.py` |
+| "Visitor Parking" and "Prayer Hall" showed little of these places. | `src/hero/config.js` |
+| The nine site photos and both loading pictures were taken again. | `public/assets/images/` |
+
+### Results
+
+| | Check | Result |
+|---|---|---|
+| ✅ | 3D scene loads, card opens, tour runs, all 9 pictures of the carousel are drawn; no errors or warnings in the console | home page: ultra, high, low, high and low with "reduce motion"; Mountain Courtyard: high, low |
+| ✅ | All 8 places: the camera ends where the place can be seen, starting from the aerial view, the main building and a low angle | 24 of 24 on a desktop, 24 of 24 on a phone (the play area from the low angle: upper half, as before, a tree covers the rest) |
+| ✅ | No label covers the open card and the card stays clear of the menu bar (1280×720) | 8 of 8 |
+| ✅ | Labels and the play area itself react to a click (1280×800) and to a tap (390×844) | |
+| ✅ | Moving cars, one full lap (984 m, 144.4 s), measured with the page's own code: always on asphalt; never closer to each other than 0.50 m, to a person than 0.34 m, to a parked car than 0.38 m; wheels at most 3 cm below the road | |
+| ⚠️ | The same: at a small step in the parking drive a wheel is up to 24 cm above the road for a moment | hardly visible; left as it is |
+| ✅ | Pages without 3D (`?3d=off`, About, Contact, Good Hope Flats), desktop and phone: no errors, no hidden parts, no sideways scroll | 10 of 10 |
+| ✅ | Good Hope Flats, which shares code with this scene: same pictures as before in 3 views (only the people move), tour outside and through the rooms without errors | pictures: high; tour: high, low |
+| ✅ | Gaps in the buildings: the pieces that the scene leaves out as hidden, drawn in colour and looked at from about 900 places in the open, 2 to 20 m in front of the walls | 137 tiny ones can be seen (26 of 40 pixels or more). Buildings that did not change: about 5,100 before, 131 now |
+| ✅ | `tools/validate-model.html`: 27 passed | 1 warning: 43 materials, budget 40 |
+| ✅ | Gzipped copies: same bytes as the originals; also when the host unpacks or refuses them, when a copy is damaged and in browsers that cannot unpack them | 6 situations, 9 files each |
+| ✅ | `python tools/build_assets.py --report` | desktop 10.6 MB of 10.7, phone 6.7 MB of 6.8 |
+
+#### Quality tiers
+
+| Tier | draw calls | triangles | scene files |
+|---|---|---|---|
+| low (phone 390×844) | 101–155 | 0.37–0.69 M | 5.8 MB |
+| high (1440×900) | 120–179 | 0.60–1.03 M | 9.6 MB, then 2.8 MB of people for close views |
+| ultra (1440×900) | 120–181 | 0.61–1.06 M | the same |
+
+Range over six camera presets.
+
+### Open items (carry forward)
+
+1. **Frame rate on real devices** — as in Run 3 item 1.
+2. **What still differs from the plan** — the amphitheatre is about a third smaller; the access road has no bays at the foot of the pergola garden (the ground drops 7 m there and the bank needs the room); the parking drive has room for three bays instead of seven; the crossings at the drive lie 2.5 m and 3.5 m beside their places on the plan; the plan's road opening at the upper right is not built, and the road behind West Pergola Gate ends after a few metres. The last two need to know where these roads lead.
+3. **Link preview** — can only be tried once the change is on quwwatgroup.com. WhatsApp may keep showing the old preview of links that were shared before.
+4. **Road outside the south gate, placeholder contact details, map pin, long cache headers** — as in Run 3 items 2 to 5.
+
+---
+
 ## Run 3 — 2026-12-30
 
 **Build:** branch `claude/quirky-faraday-ml6415`: the live 3D model rebuilt with path-traced light, photoreal trees, people, cars,

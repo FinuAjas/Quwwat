@@ -7,7 +7,9 @@ for k,o in O.items():
     if not k.startswith('Cars_'): continue
     _,t,p=k.split('_')
     for m in site_io.to_z(o['M']):
-        pc=p if r.random()>.12 else ['Teal','Bronze','Grey'][r.integers(3)]; X=m[:3,2]/np.linalg.norm(m[:3,2]); Z=m[:3,1]/np.linalg.norm(m[:3,1]); Y=np.cross(Z,X); Y/=np.linalg.norm(Y); Z=np.cross(X,Y); L.append((KIND.index(t),PAINTS.index(pc),m[:3,3],X,Y,Z))
+        pc=p if r.random()>.12 else ['Teal','Bronze','Grey'][r.integers(3)]
+        if site_io.gone(m): continue
+        X=m[:3,2]/np.linalg.norm(m[:3,2]); Z=m[:3,1]/np.linalg.norm(m[:3,1]); Y=np.cross(Z,X); Y/=np.linalg.norm(Y); Z=np.cross(X,Y); L.append((KIND.index(t),PAINTS.index(pc),m[:3,3],X,Y,Z))
 print('cars',len(L)); P=[];N=[]
 for k,p,q,X,Y,Z in L:
     a,b,h=SIZE[KIND[k]]

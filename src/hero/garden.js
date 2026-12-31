@@ -144,8 +144,10 @@ function boulder(meta, buffer, level) {
 async function scatter({ heightAt, siteAt, count }) {
   const image = await bitmap(`${DIR}ground-kind.png`), [x0, y0, x1, y1] = CONFIG.ground.site, W = image.width, H = image.height, canvas = new OffscreenCanvas(W, H), ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(image, 0, 0); const px = ctx.getImageData(0, 0, W, H).data, kind = (x, z) => { const i = Math.floor((x - x0) / (x1 - x0) * W), j = Math.floor((z + y1) / (y1 - y0) * H); return i < 0 || j < 0 || i >= W || j >= H ? 0 : px[(j * W + i) * 4]; };
-  let seed = 777; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), spots = [];
+  // every try has random numbers of its own: where the ground is changed in one place, the grass everywhere else stays as it is
+  let seed = 0; const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }, spots = [];
   for (let tries = 0; tries < count * 14 && spots.length < count; tries++) {
+    seed = Math.imul(tries + 1, 0x9e3779b1);
     const x = x0 + rnd() * (x1 - x0), z = -y1 + rnd() * (y1 - y0), k = kind(x, z); if (k !== 80 && k !== 40) continue;
     let edge = 0; for (let a = 0; a < 6; a++) { const q = kind(x + Math.cos(a * 1.05) * 1.6, z + Math.sin(a * 1.05) * 1.6); if (q !== k) edge++; }
     const site = siteAt(x, z), chance = k === 80 ? 0.55 + edge * 0.1 : edge ? 0.16 : 0; if (rnd() > chance) continue;

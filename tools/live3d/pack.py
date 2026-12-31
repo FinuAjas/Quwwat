@@ -4,7 +4,7 @@ import sys,json,numpy as np
 D=LIVE
 def pack(name):
     z=dict(np.load(D+f'raw/{name}.npz')); J={}; import os
-    for e in('fountain','fix','gate','gate2'):
+    for e in('fountain','fix','gate','gate2','garden','near'):
         if os.path.exists(D+f'raw/{name}_{e}.npz'): z.update(np.load(D+f'raw/{name}_{e}.npz'))
     b=open(D+f'raw/{name}.bin','wb'); at=0
     def put(a):

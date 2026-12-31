@@ -8,7 +8,8 @@ What it does
   1. starts serve.py on a free port if this script was not given a running one (--port);
   2. opens tools/model-builder.html?save in your browser, which regenerates the procedural model and
      writes the three .glb files in public/models, and waits until they have been rewritten;
-  3. opens the page with ?tier=ultra&poster, which re-renders the two poster images, and waits again;
+  3. opens the page with ?tier=ultra&poster, which re-renders the two poster images and the picture for shared
+     links, and waits again;
   4. prints what a visitor downloads, on a desktop and on a phone, and checks it against the budgets below.
 
 No Node.js needed. serve.py quantizes each uploaded model (tools/glb_quantize.py: smaller number types for
@@ -35,6 +36,7 @@ MODELS = ROOT / "public" / "models"
 IMAGES = ROOT / "public" / "assets" / "images"
 MODEL_FILES = ["mountain-courtyard.glb", "mountain-courtyard-vegetation.glb", "mountain-courtyard-details.glb"]
 POSTER_FILES = ["hero-poster.webp", "hero-poster-mobile.webp"]
+SHARE_FILE = "share/mountain-courtyard.jpg"  # shown by WhatsApp and others with a link to the site; visitors of the pages do not download it
 THREE_JS_KB = 420  # three.js with its add-ons (360) and the two web fonts (60) from their CDNs: measured in the browser, not on disk
 
 # Budgets, in KB: everything a visitor downloads before the 3D scene appears. Page, code and styles count gzipped;
@@ -86,7 +88,7 @@ def rebuild(port: int | None, open_browser: bool, timeout: float) -> bool:
     base = f"http://localhost:{port}"
     steps = [
         ("model files", f"{base}/tools/model-builder.html?save", [MODELS / f for f in MODEL_FILES]),
-        ("poster images", f"{base}/?tier=ultra&poster", [IMAGES / f for f in POSTER_FILES]),
+        ("poster images", f"{base}/?tier=ultra&poster", [IMAGES / f for f in (*POSTER_FILES, SHARE_FILE)]),
     ]
     try:
         for what, url, paths in steps:
@@ -106,7 +108,7 @@ def rebuild(port: int | None, open_browser: bool, timeout: float) -> bool:
 
 
 def report() -> bool:
-    missing = [f for f in POSTER_FILES if not (IMAGES / f).exists()]
+    missing = [f for f in (*POSTER_FILES, SHARE_FILE) if not (IMAGES / f).exists()]
     if missing:
         print(f"Missing: {', '.join(missing)} — run without --report to build them.")
         return False
