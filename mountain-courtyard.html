@@ -21,6 +21,7 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Mountain Courtyard from above: the convention centre with its tiled roof, the amphitheatre full of guests, and the forest behind" />
   <meta name="twitter:card" content="summary_large_image" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <!-- Fonts load without holding up the first paint (text shows in the fallback face, then swaps) -->
@@ -28,14 +29,19 @@
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=DM+Serif+Display&display=swap" /></noscript>
   <link rel="stylesheet" href="./src/styles/hero.css" />
   <link rel="stylesheet" href="./src/styles/pages.css" />
-  <link rel="modulepreload" href="./src/hero/main.js" />
-  <script>document.documentElement.classList.add('js')</script>
+  <!-- the import map stands before all code: older browsers ignore it otherwise -->
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
     } }
   </script>
+  <link rel="modulepreload" href="./src/hero/main.js" />
+  <link rel="modulepreload" href="./src/hero/page.js" />
+  <link rel="modulepreload" href="./src/hero/nav.js" />
+  <link rel="modulepreload" href="./src/hero/tier.js" />
+  <link rel="modulepreload" href="./src/hero/prefetch.js" />
+  <script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
   <section class="hero is-loading" id="hero">
@@ -88,6 +94,7 @@
         <button class="ctl" data-action="zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
       </div>
       <button class="ctl" data-action="layers" title="Labels" aria-label="Toggle labels">◈</button>
+      <a class="ctl ctl--wa" href="https://wa.me/918593990207?text=Hello%2C%20I%20would%20like%20to%20know%20more%20about%20Mountain%20Courtyard." target="_blank" rel="noopener" title="Chat on WhatsApp" aria-label="Chat with us on WhatsApp"><img src="./public/assets/icons/whatsapp.svg" width="26" height="26" alt="" /></a>
     </div>
 
     <div class="shots" role="group" aria-label="Camera presets">
@@ -228,6 +235,8 @@
       <p class="footer__by">A project of <img src="./public/assets/logos/quwwat_group_logo_white.webp" width="136" height="32" alt="Quwwat Group" /></p>
     </div>
   </footer>
+  <!-- WhatsApp: on the 3D model it has its place at the end of the buttons at the right edge (see .ctl--wa), and this one comes when those are gone -->
+  <a class="wa is-away" href="https://wa.me/918593990207?text=Hello%2C%20I%20would%20like%20to%20know%20more%20about%20Mountain%20Courtyard." target="_blank" rel="noopener" title="Chat on WhatsApp" aria-label="Chat with us on WhatsApp"><img src="./public/assets/icons/whatsapp.svg" width="30" height="30" alt="" /></a>
 
   <script>
     // Browsers block ES modules on file:// pages, so the 3D scene can never load there.

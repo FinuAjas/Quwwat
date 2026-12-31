@@ -6,6 +6,7 @@
   --line: rgba(255, 255, 255, .28);
   --sand: #e8c9a5;
   --sand-ink: #1f1a14;
+  --whatsapp: #1fa855; /* a little darker than their own green, so that the white sign stands out */
   --font-ui: "DM Sans", system-ui, sans-serif;
   --font-display: "DM Serif Display", Georgia, serif;
   --gutter: clamp(16px, 3vw, 48px);
@@ -67,6 +68,8 @@ button { font: inherit; color: inherit; }
 .ctl { width: 48px; height: 48px; border: 0; border-radius: 14px; background: var(--glass-strong); cursor: pointer; font-size: 20px; display: grid; place-items: center; }
 .ctl-group .ctl { border-radius: 0; background: transparent; }
 .ctl:hover { background: rgba(255, 255, 255, .16); }
+.ctl--wa, .ctl--wa:hover { visibility: visible; background: var(--whatsapp); } /* also while the model loads and where there is only a picture */
+.ctl--wa img { display: block; width: 54%; height: auto; }
 
 /* ---------- camera preset thumbnails ---------- */
 .shots { position: absolute; z-index: 2; right: var(--gutter); bottom: 34px; display: flex; align-items: center; gap: 10px; padding: 14px;
@@ -117,15 +120,21 @@ button { font: inherit; color: inherit; }
   .eyebrow { margin-bottom: 12px; }
   .hero__lead { margin-top: 12px; }
   .hero__lead br { display: none; }
+  .shots { display: none; }
+  .views { left: 50%; transform: translateX(-50%); bottom: 18px; }
+  .views__tab { padding: 9px 14px; font-size: 13px; }
+}
+@media (max-width: 760px), (max-height: 800px) { /* low windows too: the buttons stay between the header and the small pictures */
   .map-controls { top: 96px; transform: none; gap: 8px; }
   .compass { width: 46px; height: 46px; margin-bottom: 6px; }
   .compass span { top: 4px; font-size: 9px; }
   .compass i { border-width: 0 4.5px 14px; }
   .ctl { width: 40px; height: 40px; font-size: 17px; }
-  .shots { display: none; }
-  .views { left: 50%; transform: translateX(-50%); bottom: 18px; }
-  .views__tab { padding: 9px 14px; font-size: 13px; }
 }
+@media (min-width: 761px) and (min-height: 481px) and (max-height: 620px) { /* very low: a little smaller, or the last ones would lie under the pictures */
+  .map-controls { gap: 6px; } .compass { width: 40px; height: 40px; margin-bottom: 2px; } .ctl { width: 36px; height: 36px; }
+}
+@media (min-width: 561px) and (max-height: 480px) { .hero:not(.hero--flats) .ctl-group { display: none; } } /* a phone held sideways: two fingers do that */
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 /* ---------- controls feedback ---------- */

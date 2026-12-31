@@ -62,7 +62,8 @@ python tools/live3d/build.py --all
 bodies of all people (30), the light on them (20) and the tree photographs (15). Work files and logs go to `.cache/live3d/`, which git ignores
 (`LIVE3D_WORK` chooses another folder). `publish` copies the results into `public/live3d/`, packs the large models
 (`site.glb` → `site.glb.gz`: visitors download the packed copy, the original is for tools and old browsers) and updates the
-download list in `src/hero/prefetch.js`. If there are new photographs of trees, it also works out their outlines again (a few
+download list in `src/hero/prefetch.js` (after adding a module to `src/hero`, run `python tools/live3d/manifest.py`: the scene's code
+is listed there as well). If there are new photographs of trees, it also works out their outlines again (a few
 minutes). After that, make new loading pictures: `python tools/build_assets.py`, and the pictures that WhatsApp and others show
 when somebody shares a link: `python tools/share/make.py cards`. The small pictures in the bar of views are made by the page
 itself: start `python serve.py` and open `http://localhost:5173/mountain-courtyard.html?poster=thumbs`.

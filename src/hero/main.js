@@ -42,13 +42,14 @@ async function start() {
   hero.classList.remove('is-static');
   hero.classList.add('is-loading');
   text.textContent = 'Loading 3D model…';
+  let shown = 0; // the bar never goes back
   try {
     pickTier(); // already decided unless the visitor came through the poster-only page
     prefetchHero(); // model files + three.js download alongside app.js instead of after it
     const { startHero } = await import('./app.js');
     app = await startHero({
       hero, page,
-      onProgress: (p) => { fill.style.width = `${Math.round(p * 100)}%`; },
+      onProgress: (p) => { if (p > shown) fill.style.width = `${Math.round((shown = p) * 100)}%`; },
       onStatus: (msg) => { text.textContent = msg; },
     });
     const open = () => { hero.classList.remove('is-loading', 'is-static'); loaderEl.classList.add('is-done'); };
