@@ -66,7 +66,9 @@ export function createLight({ renderer, lights, ground }) {
     for (const [o, , m] of kept) if (o.isMesh) o.material = m;
     stage.children.length = 0; cam.layers.mask = layers; renderer.setRenderTarget(before);
   }
-  return { uniforms, drawMoving, ready: Promise.all([near, far, uniforms.tNoise.value, uniforms.tDetail.value, uniforms.tWood.value].map((t) => t.ready)) };
+  /** What `drawMoving` will draw, for hero/prepare.js. */
+  const orderMoving = (prepare, objects) => prepare.order(objects.map((o) => prepare.as(o, o.userData.shadowMaterial ?? depth)), { target, within: stage });
+  return { uniforms, drawMoving, orderMoving, ready: Promise.all([near, far, uniforms.tNoise.value, uniforms.tDetail.value, uniforms.tWood.value].map((t) => t.ready)) };
 }
 
 /**

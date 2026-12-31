@@ -39,8 +39,8 @@ function leafMaterial(uniforms) {
         attribute vec4 aFace, aSide, aLight; attribute float aRow; uniform vec2 uWind; varying vec3 vN, vT, vB, vPos; varying vec2 vLeaf, vOpen; varying float vRow, vPart;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         mat3 turn = mat3(modelMatrix) * mat3(instanceMatrix); vec3 foot = instanceMatrix[3].xyz;
-        vN = normalize(turn * aFace.xyz); vT = normalize(turn * aSide.xyz); vB = cross(vN, vT); vLeaf = uv; vOpen = aLight.yz * aLight.yz; vRow = aRow; vPart = aFace.w;
-        transformed.xz += uWind.y * transformed.y * (aFace.w == 7.0 ? 0.10 : 0.012) * vec2(sin(uWind.x * 1.7 + foot.x * 0.6 + foot.z * 0.45 + transformed.x * 3.0), cos(uWind.x * 1.3 + foot.x * 0.5 - foot.z * 0.7 + transformed.z * 3.0));`)
+        vN = normalize(turn * aFace.xyz); vT = normalize(turn * aSide.xyz); vB = cross(vN, vT); vLeaf = uv; vOpen = aLight.yz * aLight.yz; vRow = aRow; vPart = aFace.w * 127.0;
+        transformed.xz += uWind.y * transformed.y * (abs(vPart - 7.0) < 0.5 ? 0.10 : 0.012) * vec2(sin(uWind.x * 1.7 + foot.x * 0.6 + foot.z * 0.45 + transformed.x * 3.0), cos(uWind.x * 1.3 + foot.x * 0.5 - foot.z * 0.7 + transformed.z * 3.0));`)
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
         vPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`);
     shader.fragmentShader = shader.fragmentShader
@@ -126,7 +126,7 @@ function tuft(meta, name) {
   for (let k = 0; k < 3; k++) { const a = (k * Math.PI) / 3, x = [Math.cos(a), 0, -Math.sin(a)], n = [Math.sin(a), 0, Math.cos(a)]; quad((u, v) => [x[0] * u * c.size[0], v * c.size[1] - 0.02, x[2] * u * c.size[0]], n, x, c, k, [0.22, 0.22, 0.62, 0.62]); }
   if (top) quad((u, v) => [u * top.size[0], top.z * (v > 0.5 ? 0.8 : 0.62), (0.5 - v) * top.size[1]], [0, 1, 0], [1, 0, 0], top, 0, [0.6, 0.6, 0.6, 0.6]);
   const g = new THREE.BufferGeometry(); g.setIndex(I); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
-  g.setAttribute('aFace', new THREE.BufferAttribute(new Int8Array(F), 4)); g.setAttribute('aSide', new THREE.BufferAttribute(new Int8Array(S), 4, true)); g.setAttribute('aLight', new THREE.BufferAttribute(new Uint8Array(L), 4, true));
+  g.setAttribute('aFace', new THREE.BufferAttribute(new Int8Array(F), 4, true)); g.setAttribute('aSide', new THREE.BufferAttribute(new Int8Array(S), 4, true)); g.setAttribute('aLight', new THREE.BufferAttribute(new Uint8Array(L), 4, true));
   g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(P.length / 3 * 4).map((_, i) => (i % 4 === 1 ? 127 : 0)), 4, true));
   return g;
 }

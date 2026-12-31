@@ -68,7 +68,7 @@ export function createBuilder(meta, buffer) {
   }
   function build() {
     const g = new THREE.BufferGeometry(), big = P.length / 3 > 65535;
-    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aFace', new THREE.BufferAttribute(new Int8Array(N), 4)); g.setAttribute('aSide', new THREE.BufferAttribute(new Int8Array(T), 4, true));
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aFace', new THREE.BufferAttribute(new Int8Array(N), 4, true)); g.setAttribute('aSide', new THREE.BufferAttribute(new Int8Array(T), 4, true));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setAttribute('aLight', new THREE.BufferAttribute(new Uint8Array(L), 4, true)); g.setAttribute('aTint', new THREE.BufferAttribute(new Uint8Array(C), 4, true)); g.setIndex(new THREE.BufferAttribute(big ? new Uint32Array(I) : new Uint16Array(I), 1));
     return g;
   }
@@ -95,7 +95,7 @@ const VERT = /* glsl */`
   ${OCT_GLSL}
   void main() {
     int type = int(aKind.x + 0.5); float s = aPos.w; vec3 p = position;
-    float h = p.z * s; vPart = aFace.w;
+    float h = p.z * s; vPart = aFace.w * 127.0;
     float gust = 0.5 + 0.5 * sin(uWind.x * 0.31 + aPos.x * 0.021 + aPos.z * 0.017), a = uWind.x + aPos.x * 0.9 + aPos.z * 0.7; // the whole crown leans, bunches of leaves flutter
     p.xy += uWind.y * h * h * (0.4 + gust) * 0.00042 * vec2(sin(a * 0.9), cos(a * 0.77));
     if (vPart > 7.5) p += uWind.y * (0.3 + gust) * 0.013 * vec3(sin(uWind.x * 2.3 + p.x * 2.1 + p.z * 1.7), cos(uWind.x * 1.9 + p.y * 2.3 + p.z), sin(uWind.x * 2.9 + p.x * 1.3 - p.y * 1.9));

@@ -22,8 +22,8 @@ const VERT = /* glsl */`
   #include <clipping_planes_pars_vertex>
   attribute vec4 info; attribute vec2 js; varying vec3 vN; varying vec2 vJs; varying float vId;
   void main() {
-    vec2 o = info.xy / 127.0; vec3 n = vec3(o, 1.0 - abs(o.x) - abs(o.y)); if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
-    vN = normalize(n); vJs = js / 512.0; vId = info.z;
+    vec2 o = info.xy; vec3 n = vec3(o, 1.0 - abs(o.x) - abs(o.y)); if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+    vN = normalize(n); vJs = js * 63.998047; vId = info.z * 127.0;
     vec4 mvPosition = viewMatrix * (modelMatrix * vec4(position, 1.0)); gl_Position = projectionMatrix * mvPosition;
     #include <clipping_planes_vertex>
     #include <fog_vertex>
@@ -65,7 +65,7 @@ export function createGlass({ file, light, around, cut, uStorey }) {
     const m = new THREE.ShaderMaterial({ name: `Glass_${kind}`, fog: true, clipping: true, clippingPlanes: [cut], defines: { KIND: kind }, vertexShader: VERT, fragmentShader: ids + FRAG, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...uniforms }, ...more });
     return m;
   };
-  const blue = make(1, {}), blueBack = make(2, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor });
+  const blue = make(1, { blending: THREE.NoBlending }), blueBack = make(2, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor });
   const thin = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }, clear = make(0, thin);
   const dark = make(0, { ...thin, side: THREE.DoubleSide, forceSinglePass: true }); // in the railings: single panes, seen from both sides
   const group = new THREE.Group(), blueId = file.meta.materials.indexOf('blueglass'), smokeId = file.meta.materials.indexOf('smoke'); group.name = 'Glass'; const railings = [];
@@ -80,7 +80,7 @@ export function createGlass({ file, light, around, cut, uStorey }) {
   }
   if (group.userData.back) group.userData.back.visible = false; // only from inside
   /** 0 = the blue front is a mirror, more = one also sees through it (only above the floor of the opened storey) */
-  const through = (k) => { uniforms.uThrough.value = k; if (blue.transparent !== k > 0) { blue.transparent = k > 0; blue.needsUpdate = true; } };
+  const through = (k) => { uniforms.uThrough.value = k; blue.transparent = k > 0; blue.blending = k > 0 ? THREE.NormalBlending : THREE.NoBlending; };
   /** Drawn from far to near: from a room the railings lie behind the thin curtains, from everywhere else in front of them. */
   const inside = (on) => railings.forEach((m) => { m.renderOrder = on ? 3.5 : 5; });
   return { group, uniforms, through, inside, back: group.userData.back };

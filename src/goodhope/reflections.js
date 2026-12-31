@@ -84,6 +84,7 @@ export function createReflections({ renderer, scene, sky }) {
     /** One room per frame at most. */
     update() { if (todo.length) photograph(todo.shift()); return todo.length; },
     again(name) { const k = ROOMS.indexOf(name); if (k >= 0) photograph(k); },
+    order: (prepare) => prepare.order([quad], { target: atlas, within: flat }), // see hero/prepare.js
   };
   return api;
 }

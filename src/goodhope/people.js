@@ -21,7 +21,7 @@ const BODY = /* glsl */`
   mat3x4 boneAt(int b, int line) { return mat3x4(texelFetch(tBones, ivec2(b * 3, line), 0), texelFetch(tBones, ivec2(b * 3 + 1, line), 0), texelFetch(tBones, ivec2(b * 3 + 2, line), 0)); }
   mat3x4 bones() {
     int a = int(uMoment.x + 0.5), b = int(uMoment.y + 0.5); mat3x4 m = mat3x4(0.0);
-    for (int i = 0; i < 4; i++) { float w = weight[i]; if (w > 0.0) { int k = int(bone[i] + 0.5); m += w * (boneAt(k, a) * (1.0 - uMoment.z) + boneAt(k, b) * uMoment.z); } }
+    for (int i = 0; i < 4; i++) { float w = weight[i]; if (w > 0.0) { int k = int(bone[i] * 255.0 + 0.5); m += w * (boneAt(k, a) * (1.0 - uMoment.z) + boneAt(k, b) * uMoment.z); } }
     return m;
   }
   vec3 turned(vec3 v) { float c = cos(uPlace.w), s = sin(uPlace.w); return vec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z); }`;
@@ -33,7 +33,7 @@ const VERT = /* glsl */`
   ${BODY}
   void main() {
     mat3x4 m = bones(); vec3 n = vec3(normal2, 1.0 - abs(normal2.x) - abs(normal2.y)); float t = max(-n.z, 0.0); n.xy += vec2(n.x >= 0.0 ? -t : t, n.y >= 0.0 ? -t : t);
-    vWorld = turned(vec4(position * 1e-4, 1.0) * m) * uMoment.w + uPlace.xyz; vN = normalize(turned(vec4(normalize(n), 0.0) * m)); vCol = vec4(colour.rgb * colour.rgb, colour.a * colour.a);
+    vWorld = turned(vec4(position * 3.2767, 1.0) * m) * uMoment.w + uPlace.xyz; vN = normalize(turned(vec4(normalize(n), 0.0) * m)); vCol = vec4(colour.rgb * colour.rgb, colour.a * colour.a);
     vec4 mvPosition = viewMatrix * vec4(vWorld, 1.0); gl_Position = projectionMatrix * mvPosition;
     #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
       vDirectionalShadowCoord[0] = directionalShadowMatrix[0] * vec4(vWorld + uSun * 0.04 + vN * 0.02, 1.0);
@@ -62,7 +62,7 @@ const FRAG = /* glsl */`
     gl_FragColor = vec4(max(vCol.rgb * (S + around * vCol.a) + S * gloss + around * rim * vCol.a, 0.0), 1.0);
     #include <fog_fragment>
   }`;
-const SHADOW = /* glsl */`${BODY} void main() { gl_Position = projectionMatrix * viewMatrix * vec4(turned(vec4(position * 1e-4, 1.0) * bones()) * uMoment.w + uPlace.xyz, 1.0); }`;
+const SHADOW = /* glsl */`${BODY} void main() { gl_Position = projectionMatrix * viewMatrix * vec4(turned(vec4(position * 3.2767, 1.0) * bones()) * uMoment.w + uPlace.xyz, 1.0); }`;
 
 const KERB = 10.08, WALL = 9.02, FAR = 92; // the footpath: who walks east keeps to the kerb, who walks west to the wall
 const LAMPS = [-12.6, 27.4], POSTS = LAMPS.flatMap((x) => [[x - 2.4, KERB], [x - 0.8, 9.42], [x + 0.8, 9.42], [x + 2.4, KERB]]); // round the lamp posts

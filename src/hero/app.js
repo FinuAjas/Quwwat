@@ -5,6 +5,7 @@ import { createHills } from './hills.js';
 import { loadSite } from './loader.js';
 import { json, onDownload, LIVE } from './prefetch.js';
 import { createPerformance } from './performance.js';
+import { createPreparation } from './prepare.js';
 import { createHeightSampler } from './terrainHeight.js';
 import { createCameraRig } from './controls.js';
 import { bindUI } from './ui.js';
@@ -45,7 +46,7 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   const surfaces = createSurfaces(lights.sunDir, ground);
   const post = createPost(renderer, scene, camera);
   onResize(() => post.setSize());
-  const perf = createPerformance({ renderer, container: stage, camera, post, setShare });
+  const perf = createPerformance({ renderer, container: stage, camera, post, setShare }), prepare = createPreparation({ renderer, scene, camera, post }), still = new URLSearchParams(location.search).has('still');
 
   // The scenery is static and the sun never moves: render the shadow map once, on demand.
   // (Moving cars do not cast into it: the ground works their shadows out by itself, see ground.js.)
@@ -56,7 +57,7 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   ground.apply(site.root);
   surfaces.apply(site.root);
   const water = createWater({ site, ground, sunDir: lights.sunDir });
-  scene.add(site.root);
+  scene.add(site.root); prepare.order([site.root]).orderShadows([site.root]).orderPasses(); // the shaders get ready while the rest is on its way
   const heightAt = createHeightSampler(site.terrain);
   const forest = await createForest({ renderer, scene, lights, heightAt });
   const hills = createHills({ scene, lights, forest, heightAt });
@@ -84,22 +85,11 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   hotspots.addParts(people.group); // clicking somebody opens the hotspot they belong to
   const popups = createPopups({ scene, camera, stage, hero, hotspots, onResize });
 
-  // Compile shaders for the post-processing target the scene is really drawn into (linear colour, no tone mapping).
-  // Compiling with no target set built the screen variant (sRGB + tone mapping) of every material instead, which
-  // was never used and then compiled a second time on the first frame. compileAsync picks its programs
-  // synchronously, so the previous target can be restored straight away.
-  const compileFor = (...args) => {
-    const prev = renderer.getRenderTarget();
-    renderer.setRenderTarget(post.picture);
-    try { return renderer.compileAsync(...args); } finally { renderer.setRenderTarget(prev); }
-  };
-
   onStatus('Preparing scene…');
   onProgress(0.88);
-  // Compile every shader (incl. shadow depth variants) while the loader is still visible,
-  // so the first interactive frame doesn't hitch.
+  // Every shader (also those for the shadows and the effects) is ready before the loader goes away.
   await Promise.all([lights.ready, surfaces.ready(), ground.ready, water.ready]);
-  await compileFor(scene, camera);
+  prepare.order([scene]).orderShadows([scene]); await prepare.ready();
   // Spend the whole shadow map on the plot (buildings + roads), not the surrounding forest.
   lights.fitShadows([site.root.getObjectByName('Structures'), site.root.getObjectByName('Roads'), ...site.clickable]);
   renderer.shadowMap.needsUpdate = true;
@@ -167,9 +157,10 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   };
   onViewChange(hero.classList.contains('view-2d') ? '2d' : '3d'); // a panel may already be open
 
+  if (!still) await perf.calibrate(draw); // the first pictures are drawn behind the loading screen
   onProgress(1);
   rig.intro();
-  renderer.setAnimationLoop(frame);
+  if (!still) renderer.setAnimationLoop(frame);
   window.__hero = { cars, people, forest, hills, trees, garden, ground, renderer, scene, camera, rig, lights, site, perf, heightAt, hotspots, popups, page, post, traffic, birds, fountain, water, motion, detail, partsReady };
   return { onViewChange };
 }

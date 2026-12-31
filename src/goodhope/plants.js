@@ -68,7 +68,7 @@ function build(name, meta, first, more, full) {
     }
     return index.map((q) => q + base);
   });
-  const attributes = { aAt: [new Int16Array(At), 4, false], aOff: [new Int16Array(Off), 4, false], aNor: [new Int8Array(Nor), 4, true], aCol: [new Uint8Array(Col), 4, true], aThr: [new Uint8Array(Thr), 4, true], aLig: [new Uint8Array(Lig), 4, true] };
+  const attributes = { aAt: [new Int16Array(At), 4, true], aOff: [new Int16Array(Off), 4, true], aNor: [new Int8Array(Nor), 4, true], aCol: [new Uint8Array(Col), 4, true], aThr: [new Uint8Array(Thr), 4, true], aLig: [new Uint8Array(Lig), 4, true] };
   for (const key in attributes) { const [a, n, u] = attributes[key]; attributes[key] = new THREE.BufferAttribute(a, n, u); }
   return LEVELS.map(({ share, grow }, n) => {
     const count = leafEnd[Math.min(total, Math.ceil((k.leaves ?? 0) * share))] ?? 0, I = new Uint32Array(count + solids[n].length); I.set(solids[n]); I.set(leafIndex.slice(0, count), solids[n].length);
@@ -83,7 +83,7 @@ const PLACE = /* glsl */`
   vec3 plantAt(out mat3 turn) {
     vec3 p = (aAt.xyz + aOff.xyz * aVary.w) * uScale; vec4 q = vec4(p, 1.0); vec3 w = vec3(dot(m0, q), dot(m1, q), dot(m2, q)); turn = transpose(mat3(m0.xyz, m1.xyz, m2.xyz));
     float h = w.y - m1.w, a = uWind.x + m0.w * 0.7 + m2.w * 0.9; w.xz += uWind.y * h * h * 0.0011 * vec2(sin(a * 1.1), cos(a * 0.83));
-    if (aAt.w > 0.5) w += uWind.y * min(h, 1.5) * 0.0045 * vec3(sin(uWind.x * 2.3 + w.x * 5.0 + w.z * 3.0), sin(uWind.x * 2.9 + w.z * 6.0), cos(uWind.x * 1.9 + w.z * 5.0 - w.y * 4.0));
+    if (aAt.w > 0.0) w += uWind.y * min(h, 1.5) * 0.0045 * vec3(sin(uWind.x * 2.3 + w.x * 5.0 + w.z * 3.0), sin(uWind.x * 2.9 + w.z * 6.0), cos(uWind.x * 1.9 + w.z * 5.0 - w.y * 4.0));
     return w;
   }`;
 const VERT = /* glsl */`
@@ -97,12 +97,12 @@ const VERT = /* glsl */`
     vec3 w = n * n; return w.z * texelFetch(tCube, ivec2(n.z > 0.0 ? 0 : 1, row), 0).rgb + w.x * texelFetch(tCube, ivec2(n.x > 0.0 ? 3 : 2, row), 0).rgb + w.y * texelFetch(tCube, ivec2(n.y > 0.0 ? 4 : 5, row), 0).rgb;
   }
   void main() {
-    mat3 turn; vWorld = plantAt(turn); vN = normalize(turn * aNor.xyz); int row = int(aVary.x + 0.5); vTrunk = vec4(aAt.xyz * uScale, aOff.w);
+    mat3 turn; vWorld = plantAt(turn); vN = normalize(turn * aNor.xyz); int row = int(aVary.x + 0.5); vTrunk = vec4(aAt.xyz * uScale, aOff.w * 32767.0);
     vec3 l = aLig.xyz * aLig.xyz; vOwn = l; vFrontSky = six(vN, row) * l.x * uTint; vBackSky = six(-vN, row) * l.y * uTint; vShare = texelFetch(tCube, ivec2(6, row), 0).r;
     vec3 vary = vec3(1.0 + 0.10 * aVary.z, 1.0, 1.0 - 0.10 * aVary.z) * aVary.y; vCol = vec4(aCol.rgb * aCol.rgb * mix(vec3(1.0), vary, step(0.01, aLig.w)), aCol.a); vThr = vec4(aThr.rgb * aThr.rgb * vary, aThr.a);
     vec4 mvPosition = viewMatrix * vec4(vWorld, 1.0); gl_Position = projectionMatrix * mvPosition;
     #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
-      vDirectionalShadowCoord[0] = directionalShadowMatrix[0] * vec4(vWorld + uSun * 0.03 + (aAt.w < 0.5 ? vN * 0.03 : vec3(0.0)), 1.0);
+      vDirectionalShadowCoord[0] = directionalShadowMatrix[0] * vec4(vWorld + uSun * 0.03 + (aAt.w > 0.0 ? vec3(0.0) : vN * 0.03), 1.0);
     #endif
     #include <fog_vertex>
   }`;
@@ -170,9 +170,9 @@ export async function createPlants({ lights, trees }) {
   const shared = { tCube: { value: table }, uWind: wind, uSun: { value: lights.sunDir }, uSunLight: { value: lights.sunLight } };
 
   for (const kind of kinds) {
-    const k = meta.kinds[kind.name], n = kind.items.length, uniforms = () => ({ ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...shared, uScale: { value: k.scale }, uTint: { value: new THREE.Vector3(...(k.tint ?? [1, 1, 1])) }, uGlow: { value: new THREE.Vector3(...(k.glow ?? [1, 1, 1])) }, uOwn: { value: k.light ?? 1.2 }, uScatter: { value: k.scatter ?? 1 }, ...(trees.uniforms && { tBark: trees.uniforms.tBark, uBarkColour: trees.uniforms.uColour }) });
+    const k = meta.kinds[kind.name], n = kind.items.length, uniforms = () => ({ ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...shared, uScale: { value: k.scale * 32767 }, uTint: { value: new THREE.Vector3(...(k.tint ?? [1, 1, 1])) }, uGlow: { value: new THREE.Vector3(...(k.glow ?? [1, 1, 1])) }, uOwn: { value: k.light ?? 1.2 }, uScatter: { value: k.scatter ?? 1 }, ...(trees.uniforms && { tBark: trees.uniforms.tBark, uBarkColour: trees.uniforms.uColour }) });
     const material = new THREE.ShaderMaterial({ name: `Plant_${kind.name}`, defines: trees.uniforms && k.solid?.length ? { BARK: '' } : {}, uniforms: uniforms(), vertexShader: VERT, fragmentShader: FRAG, fog: true, lights: true, side: THREE.DoubleSide });
-    const depth = new THREE.ShaderMaterial({ uniforms: { uScale: { value: k.scale }, uWind: { value: new THREE.Vector2() } }, vertexShader: `#include <common>\n${PLACE}\nvoid main() { mat3 turn; gl_Position = projectionMatrix * viewMatrix * vec4(plantAt(turn), 1.0); }`, fragmentShader: DEPTH_FRAG, side: THREE.DoubleSide });
+    const depth = new THREE.ShaderMaterial({ uniforms: { uScale: { value: k.scale * 32767 }, uWind: { value: new THREE.Vector2() } }, vertexShader: `#include <common>\n${PLACE}\nvoid main() { mat3 turn; gl_Position = projectionMatrix * viewMatrix * vec4(plantAt(turn), 1.0); }`, fragmentShader: DEPTH_FRAG, side: THREE.DoubleSide });
     const levels = build(kind.name, meta, first, more, full);
     const mesh = (g, extra) => { for (const a of ['m0', 'm1', 'm2', 'aVary']) g.setAttribute(a, new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(extra ? THREE.StaticDrawUsage : THREE.DynamicDrawUsage)); const m = new THREE.Mesh(g, material); m.frustumCulled = false; m.matrixAutoUpdate = false; group.add(m); return m; };
     const put = (g, item, grow) => { const i = g.instanceCount++, a = g.attributes; a.m0.array.set(item.M.subarray(0, 4), i * 4); a.m1.array.set(item.M.subarray(4, 8), i * 4); a.m2.array.set(item.M.subarray(8, 12), i * 4); a.aVary.array.set([item.row, item.light, item.hue, grow], i * 4); };
