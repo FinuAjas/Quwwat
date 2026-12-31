@@ -33,8 +33,9 @@
 .dock .views__tab:not(.is-active):hover { color: var(--ink); background: rgba(255, 255, 255, .08); }
 .dock .shots__track { max-width: none; margin: 10px 0 0; padding: 3px 2px 0; gap: 8px; scroll-snap-type: x proximity; }
 .dock .shots__track[hidden] { display: none; }
-.dock .shot { width: 112px; height: 66px; padding: 0; text-align: left; }
-.dock .shot span { left: 8px; bottom: 5px; font-size: 12px; color: #fff; }
+.dock .shot { width: 112px; height: 66px; padding: 0; text-align: left; background-size: auto 109%; } /* the pictures are wider than any of the frames here, so the height decides */
+.dock .shot:hover { background-size: auto 123%; }
+.dock .shot span { left: 10px; bottom: 7px; font-size: 12px; color: #fff; }
 
 /* ---------- labels in the scene ---------- */
 .hero--flats .labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
@@ -152,7 +153,7 @@
   .hero--flats { min-height: 0; }
   .hero--flats .hero__copy, .minimap h2, .where .plan, .where__all, .look p, .hero--flats .map-controls { display: none; }
   .dock { bottom: 12px; padding: 8px; } .dock .views__tab { padding: 8px 14px; font-size: 13px; } .dock .shot { width: 84px; height: 46px; }
-  .dock .shot span { left: 7px; right: 0; bottom: 4px; font-size: 11px; letter-spacing: -.01em; white-space: nowrap; }
+  .dock .shot span { left: 7px; right: 0; bottom: 5px; font-size: 11px; letter-spacing: -.01em; white-space: nowrap; }
   .where .stack > div > span { display: none; } .where .stack { gap: 8px; margin-top: 0; }
   .minimap { width: 120px; top: 84px; } .where, .look { top: 84px; bottom: auto; width: 210px; padding: 10px; } .stick { bottom: 24px; left: 24px; }
 }
