@@ -214,6 +214,15 @@
       <p class="footer__by">A project of <img src="./public/assets/logos/quwwat_group_logo_white.webp" width="136" height="32" alt="Quwwat Group" /></p>
     </div>
   </footer>
+  <script>
+    // Browsers block ES modules on file:// pages, so the 3D model can never load there.
+    if (location.protocol === 'file:') {
+      const text = document.getElementById('loader-text');
+      text.innerHTML =
+        'This page must be served over http.<br>Double-click <b>start.bat</b> in the project folder (or run <code>python serve.py</code>)<br>and open <b>http://localhost:5173/good-hope-flats.html</b>.';
+      text.style.cssText = 'text-align:center;line-height:1.8;letter-spacing:.04em';
+    }
+  </script>
   <script type="module" src="./src/goodhope/main.js"></script>
   <script type="module" src="./src/pages/site.js"></script>
 </body>

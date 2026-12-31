@@ -20,6 +20,7 @@ SHARE = 1.6  # the shares of red and blue are stored times this
 THIN = ('linen', 'sheer', 'greencloth', 'ochrecloth')
 GLASS = ('glass', 'frost', 'mirror')
 X0, X1, MID = 12.17, 16.24, 7.95
+CEIL, CUT = 2.80, 1.85  # height of the ceilings, and where the opened floor is cut (interior.py, rooms.py)
 
 
 def zone(P):
@@ -39,6 +40,63 @@ def reach(P, n):
         q = (np.abs(n[:, 1]) < .1) & (np.abs(v - inner) < 1.5e-3).any(1) & (v > inner - .002).all(1) & (v < far + .002).all(1) & (np.abs(c[:, 0] - 14.5) > 2.6)
         P[..., 1] = np.where(q[:, None] & (np.abs(v - inner) < 1.5e-3), np.where(back[:, None], 2 * MID - outer, outer), P[..., 1])
     return P
+
+
+def ceiling_border(P, n, mat):
+    """The lowered border of the living rooms' ceilings is made of boxes that touch each other. Their upper and inner sides,
+    bright from the hidden lights, would show from below as thin lines along the edges: only what one can see stays."""
+    P, c, lo, hi = P.copy(), P.mean(1), P.min(1), P.max(1)
+    size = hi - lo
+    border = (mat == 'ceiling') & (lo[:, 2] > CEIL - .151) & (hi[:, 2] < CEIL - .089)
+    unseen = border & (n[:, 2] > .9)
+    for q in range(4):
+        below = border & (n[:, 2] < -.9) & (zone(c) == q)
+        a, b = lo[below][:, :2].min(0), hi[below][:, :2].max(0)
+        side = border & (np.abs(n[:, 2]) < .1) & (c[:, :2] > a - .002).all(1) & (c[:, :2] < b + .002).all(1)
+        outside = ((np.abs(c[:, :2] - a) < .002) & (n[:, :2] < -.9) | (np.abs(c[:, :2] - b) < .002) & (n[:, :2] > .9)).any(1)
+        round_light = (size[:, 2] > .05) & (size[:, :2].max(1) > .1) & ((n[:, :2] * ((a + b) / 2 - c[:, :2])).sum(1) > 0)
+        unseen |= side & ~outside & ~round_light
+        for i in np.flatnonzero(below & (size[:, 0] > .1) & (size[:, 1] > .1) & (np.abs(c[:, 1] - (a + b)[1] / 2) < 1)):  # the two long pieces reach a little over the others
+            P[i, :, 1] += np.sign(P[i, :, 1] - (a + b)[1] / 2) * .003
+    log('sides of the ceiling border that nobody sees', int(unseen.sum()), 'of', int(border.sum()))
+    return P, unseen
+
+
+def enclosed(P, n, hidden, mat):
+    """of the faces that got no light: those that lie inside something or touch it (not deep folds of curtains, not what
+    stands in a glass jar), and those one only sees through a narrow joint, like the front of a cupboard between its doors"""
+    import bpy  # noqa: F401  (mathutils needs it)
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    solid = P[~np.isin(mat, GLASS)]
+    bv = BVHTree.FromPolygons(solid.reshape(-1, 3).tolist(), np.arange(len(solid) * 3).reshape(-1, 3).tolist())
+    B = np.array([[i + .12, j + .12, 6 - i - j + .12] for i in range(7) for j in range(7 - i)])  # spots all over the triangle
+    B /= B.sum(1, keepdims=True)
+    rng = np.random.default_rng(3)
+    D = rng.normal(size=(12, 3))
+    D /= np.linalg.norm(D, axis=1, keepdims=True)
+    out = hidden & ~np.isin(mat, THIN + GLASS)
+    for i in np.flatnonzero(out):
+        for o in (B @ P[i] + n[i] * .0004).tolist():
+            for d in D:
+                h = bv.ray_cast(o, Vector(d if d @ n[i] > 0 else -d), 6.)
+                if h[0] is None or (h[3] > .003 and h[1].dot(Vector(d if d @ n[i] > 0 else -d)) < 0):  # open space in front of it
+                    out[i] = False
+                    break
+            if not out[i]:
+                break
+    area, joint = face_normals(P)[1], np.zeros(len(P), bool)
+    for i in np.flatnonzero(out & (area > 1e-3)):
+        u = rng.random((int(np.clip(area[i] / 5e-5, 200, 6000)), 2))
+        u = np.where(u.sum(1, keepdims=True) > 1, 1 - u, u)
+        d, seen = Vector(n[i]), 0
+        for o in (P[i, 0] + u @ (P[i, 1:] - P[i, 0]) + n[i] * .0004).tolist():
+            h = bv.ray_cast(o, d, 6.)
+            seen += h[0] is None or (h[3] > .012 and h[1].dot(d) < 0)
+        joint[i] = seen > 1
+    out &= ~joint
+    log('hidden faces', int(hidden.sum()), 'of these inside others', int(out.sum()), 'in joints', int(joint.sum()))
+    return out, joint
 
 
 def rgbe(E):
@@ -142,6 +200,10 @@ def main():
     n, _ = face_normals(P)
     P = reach(P, n)
     z = zone(P.mean(1) + n * .08)
+    P, unseen = ceiling_border(P, n, mat)
+    # what is inside others is only drawn when the floor is opened (one looks into the cut walls)
+    inner, joint = enclosed(P, n, r['hidden'].astype(bool), mat)
+    unseen |= inner & (r['closed'].astype(bool) | (P[..., 2].min(1) > CUT + .02))
 
     # light of corners and cloth
     inv = d['inv']
@@ -183,6 +245,12 @@ def main():
         l = np.concatenate([part(s['light'], 'flat')[q], G['light'][out_]])
         light[k][lost] = (l[i].mean(1) * np.exp(-dist.mean(1) / .5)[:, None]).reshape(-1, 3, 3)
     log('faces without light of their own', len(lost))
+    # deep folds of the curtains that were taken for hidden: a little darker than the cloth next to them
+    a, b = (np.flatnonzero(np.isin(mat, THIN) & s) for s in (d['rest'], ~d['rest'] & ~d['flat']))
+    i = cKDTree(P[a].reshape(-1, 3)).query(P[b].reshape(-1, 3), k=6)[1]
+    for k in light:
+        light[k][b] = light[k][a].reshape(-1, 3)[i].mean(1).reshape(-1, 3, 3) * .8
+        light[k][joint] *= .3
     # faces that reach beyond the light picture end at its border
     flat = d['flat'].copy()
     w = np.flatnonzero(flat)
@@ -192,8 +260,9 @@ def main():
     P, N, corner = np.concatenate([P, P2]), np.concatenate([N, N2]), np.concatenate([corner, c2 / [WIDTH, H]])
     mat, isl, z, flat = np.r_[mat, mat[of]], np.r_[isl, isl[of]], np.r_[z, z[of]], np.r_[flat, np.ones(len(of), bool)]
     high = np.r_[r['closed'], r['closed'][of]]  # left out when the floor is opened
+    inner, unseen = np.r_[inner, inner[of]], np.r_[unseen, unseen[of]]
     r = dict(r, uv=np.concatenate([r['uv'], uv2]), mat=np.r_[r['mat'], r['mat'][of]], r=np.r_[r['r'], r['r'][of]])
-    gone = np.r_[np.isin(np.arange(len(d['flat'])), w[out_]), np.zeros(len(of), bool)]
+    gone = unseen | np.r_[np.isin(np.arange(len(d['flat'])), w[out_]), np.zeros(len(of), bool)]
     light = {k: np.concatenate([v, np.zeros((len(of), 3, 3))]) for k, v in light.items()}
     log(len(out_), 'faces cut at the border of the light picture')
     STEP = .0005
@@ -235,7 +304,8 @@ def main():
         extra(f'opened.{q}', r['oP'][s].astype('f8'), r['oN'][s], np.repeat(r['omat'][s], 3), ol[s], ol[s], uv=r['ouv'][s], turn=np.repeat(r['or_'][s], 3), zone=int(q), opened=True)
     glass, thin = np.isin(mat, GLASS), np.isin(mat, THIN)
     for q in range(5):
-        for kind, sel, name in [(k, s & (high == h), f'{k}.{q}' + '.high' * h) for h in (False, True) for k, s in (('flat', flat), ('cloth', thin & ~flat), ('glass', glass), ('corner', ~flat & ~thin & ~glass))]:
+        for kind, sel, name in [(k, s & t, f'{k}.{q}' + end) for t, end in ((~high & ~inner, ''), (high & ~inner, '.high'), (inner, '.inner'))
+                                for k, s in (('flat', flat), ('cloth', thin & ~flat), ('glass', glass), ('corner', ~flat & ~thin & ~glass))]:
             s = sel & (z == q) & ~gone
             if not s.any():
                 continue
@@ -252,7 +322,7 @@ def main():
                 streams['light'], streams['open'] = f('A'), f('B')
             elif kind == 'cloth':
                 streams['light'], streams['back'], streams['open'] = f('A'), f('Aback'), (rgbe((light['B'][s] + light['Bback'][s]).reshape(-1, 3) / 2), 'u1')
-            out.mesh(name, streams, scale=STEP, middle=mid.tolist(), kind=kind, zone=q, **(dict(high=True) if name.endswith('high') else {}))
+            out.mesh(name, streams, scale=STEP, middle=mid.tolist(), kind=kind, zone=q, **(dict(high=True) if name.endswith('high') else dict(opened=True) if name.endswith('inner') else {}))
 
     # furniture: each piece once, in a good order
     geo, uv, look = load('pieces'), load('pieces_uv'), load('pieces_look')

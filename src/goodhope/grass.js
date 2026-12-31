@@ -24,7 +24,7 @@ const VERT = /* glsl */`
   attribute vec4 aBlade; // across, up, blade number, random
   attribute vec4 aSpot;  // place on the square (0..1), two random numbers
   uniform sampler2D tGrass; uniform vec4 uGrass, uRing; uniform vec3 uSun; uniform vec2 uWind, uBlade; uniform sampler2D tNoise;
-  varying vec3 vWorld, vN, vCol, vSky; varying float vUp, vShare, vOwn;
+  varying vec3 vWorld, vN; centroid varying vec3 vCol, vSky; centroid varying float vUp, vShare, vOwn;
   ${GROUND_LIGHT_GLSL}
   float h1(float n) { return fract(sin(n) * 43758.5453); }
   void main() {
@@ -64,7 +64,7 @@ const FRAG = /* glsl */`
   #else
   #define GLOW 0.36
   #endif
-  uniform vec3 uSun, uSunLight; varying vec3 vWorld, vN, vCol, vSky; varying float vUp, vShare, vOwn;
+  uniform vec3 uSun, uSunLight; varying vec3 vWorld, vN; centroid varying vec3 vCol, vSky; centroid varying float vUp, vShare, vOwn;
   void main() {
     vec3 n = normalize(vN), v = normalize(cameraPosition - vWorld); float sun = vShare;
     #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
@@ -74,7 +74,7 @@ const FRAG = /* glsl */`
     float through = 0.55 * pow(max(dot(-v, uSun), 0.0), 3.0) + 0.30, nl = max(dot(n, uSun), 0.0) * 0.65 + 0.35 * max(uSun.y, 0.0); vec3 S = uSunLight * sun * vOwn;
     vec3 col = vCol * (S * nl + vSky * ${CONFIG.unit.toFixed(6)} * vOwn) + vCol * vec3(1.9, 1.7, 0.9) * through * S * GLOW;
     vec3 h = normalize(uSun + v); col += S * 0.05 * pow(max(dot(n, h), 0.0), 18.0);
-    gl_FragColor = vec4(col, 1.0);
+    gl_FragColor = vec4(max(col, 0.0), 1.0);
     #include <fog_fragment>
   }`;
 

@@ -41,7 +41,23 @@ def load_part(part):
     e, hid = c['light'].astype('f8'), c['hid']
     inv = a['inv'].reshape(-1, 3)
     mat = np.array([MATS.index(n) for n in names])[d['mat']]
-    return dict(P=d['P'].astype('f8'), N=d['N'], mat=mat, r=d['r'], js=d['js'], part=d['part'], flat=a['flat'], rest=a['rest'], level=a['level'], L=L, light=light, e=e, hid=hid, inv=inv)
+    p = dict(P=d['P'].astype('f8'), N=d['N'], mat=mat, r=d['r'], js=d['js'], part=d['part'], flat=a['flat'], rest=a['rest'], level=a['level'], L=L, light=light, e=e, hid=hid, inv=inv)
+    return with_rest(p) if part == 'building' else p
+
+
+def with_rest(p):
+    """adds the small faces that step 1 missed (shell_rest.py); their light comes from the nearest places that face the same way"""
+    try:
+        q = load('shell_rest')
+    except FileNotFoundError:
+        log('small faces that step 1 missed are not there yet')
+        return p
+    n, k = len(q['P']), len(p['e'])
+    yes = np.ones(n, bool)
+    mat = np.array([MATS.index(m) for m in short(undump('raw_building'))])[q['mat']]
+    more = dict(P=q['P'].astype('f8'), N=q['N'], mat=mat, r=q['r'], js=q['js'], part=q['part'], flat=~yes, rest=yes, level=~yes, e=np.zeros((n * 3, 3), p['e'].dtype), hid=np.ones(n * 3, bool), inv=k + np.arange(n * 3).reshape(-1, 3))
+    log('small faces added', n)
+    return dict(p, **{key: np.concatenate([p[key], v]) for key, v in more.items()})
 
 
 def corner_light(p):

@@ -29,7 +29,7 @@ const VERT = /* glsl */`
   #include <common>
   #include <fog_pars_vertex>
   #include <shadowmap_pars_vertex>
-  attribute vec2 normal2; attribute vec4 colour; uniform vec3 uSun; varying vec3 vWorld, vN; varying vec4 vCol;
+  attribute vec2 normal2; attribute vec4 colour; uniform vec3 uSun; varying vec3 vWorld, vN; centroid varying vec4 vCol;
   ${BODY}
   void main() {
     mat3x4 m = bones(); vec3 n = vec3(normal2, 1.0 - abs(normal2.x) - abs(normal2.y)); float t = max(-n.z, 0.0); n.xy += vec2(n.x >= 0.0 ? -t : t, n.y >= 0.0 ? -t : t);
@@ -46,7 +46,7 @@ const FRAG = /* glsl */`
   #include <fog_pars_fragment>
   #include <lights_pars_begin>
   #include <shadowmap_pars_fragment>
-  uniform vec3 uSun, uSunLight, uSix[6]; uniform float uOwn; uniform vec4 uPlace; varying vec3 vWorld, vN; varying vec4 vCol;
+  uniform vec3 uSun, uSunLight, uSix[6]; uniform float uOwn; uniform vec4 uPlace; varying vec3 vWorld, vN; centroid varying vec4 vCol;
   ${GROUND_LIGHT_GLSL} ${MOVING_GLSL}
   void main() {
     vec3 n = normalize(vN), v = normalize(cameraPosition - vWorld); if (!gl_FrontFacing) n = -n; vec4 g = groundLight(uPlace.xz); float sun = g.a;
@@ -59,7 +59,7 @@ const FRAG = /* glsl */`
     vec3 around = uOwn > 0.5 ? (w.z * uSix[n.z > 0.0 ? 0 : 1] + w.x * uSix[n.x > 0.0 ? 3 : 2] + w.y * uSix[n.y > 0.0 ? 4 : 5]) * ${UNIT} : w.y * (n.y > 0.0 ? up : back) + (1.0 - w.y) * side;
     vec3 h = normalize(uSun + v); float gloss = pow(max(dot(n, h), 0.0), 24.0) * 0.06, rim = 0.05 * pow(1.0 - max(dot(n, v), 0.0), 4.0);
     vec3 S = uSunLight * sun * max(dot(n, uSun), 0.0) * mix(0.75, 1.0, vCol.a);
-    gl_FragColor = vec4(vCol.rgb * (S + around * vCol.a) + S * gloss + around * rim * vCol.a, 1.0);
+    gl_FragColor = vec4(max(vCol.rgb * (S + around * vCol.a) + S * gloss + around * rim * vCol.a, 0.0), 1.0);
     #include <fog_fragment>
   }`;
 const SHADOW = /* glsl */`${BODY} void main() { gl_Position = projectionMatrix * viewMatrix * vec4(turned(vec4(position * 1e-4, 1.0) * bones()) * uMoment.w + uPlace.xyz, 1.0); }`;

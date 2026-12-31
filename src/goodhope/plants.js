@@ -92,7 +92,7 @@ const VERT = /* glsl */`
   #include <shadowmap_pars_vertex>
   ${PLACE}
   uniform sampler2D tCube; uniform vec3 uSun, uTint;
-  varying vec3 vWorld, vN, vFrontSky, vBackSky; varying vec4 vCol, vThr, vTrunk; varying vec3 vOwn; varying float vShare;
+  varying vec3 vWorld, vN; centroid varying vec3 vFrontSky, vBackSky, vOwn; centroid varying vec4 vCol, vThr, vTrunk; centroid varying float vShare;
   vec3 six(vec3 n, int row) { // z towards the road, x to the right, y up
     vec3 w = n * n; return w.z * texelFetch(tCube, ivec2(n.z > 0.0 ? 0 : 1, row), 0).rgb + w.x * texelFetch(tCube, ivec2(n.x > 0.0 ? 3 : 2, row), 0).rgb + w.y * texelFetch(tCube, ivec2(n.y > 0.0 ? 4 : 5, row), 0).rgb;
   }
@@ -113,7 +113,7 @@ const FRAG = /* glsl */`
   #include <lights_pars_begin>
   #include <shadowmap_pars_fragment>
   uniform vec3 uSun, uSunLight, uGlow; uniform float uOwn, uScatter;
-  varying vec3 vWorld, vN, vFrontSky, vBackSky; varying vec4 vCol, vThr, vTrunk; varying vec3 vOwn; varying float vShare;
+  varying vec3 vWorld, vN; centroid varying vec3 vFrontSky, vBackSky, vOwn; centroid varying vec4 vCol, vThr, vTrunk; centroid varying float vShare;
   #ifdef BARK
     uniform sampler2DArray tBark; uniform float uBarkColour;
     vec3 barkAt(vec3 p, vec3 n) { // the pictures of the big trees' bark: rings around the garden palms, cracks along the gulmohar
@@ -142,7 +142,7 @@ const FRAG = /* glsl */`
     vec3 c = colour * (1.0 - thin) * (S * max(nl, 0.0) + near * uOwn + glow) + vThr.rgb * thin * (S * max(-nl, 0.0) + far * uOwn + glow);
     vec3 h = normalize(uSun + v); float nh = max(dot(n, h), 0.0), a2 = mix(0.30, 0.035, vThr.a), d = nh * nh * (a2 - 1.0) + 1.0, fr = 0.04 + 0.96 * pow(1.0 - max(dot(v, h), 0.0), 5.0);
     c += (S * a2 / (d * d) * 0.25 * fr * max(nl, 0.0) + (0.03 + 0.22 * pow(1.0 - max(dot(n, v), 0.0), 5.0)) * smoothstep(-0.2, 0.9, reflect(-v, n).y) * near * uOwn) * (0.35 + vThr.a);
-    gl_FragColor = vec4(c, 1.0);
+    gl_FragColor = vec4(max(c, 0.0), 1.0);
     #include <fog_fragment>
   }`;
 const DEPTH_FRAG = /* glsl */`

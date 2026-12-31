@@ -66,20 +66,23 @@ export function createGlass({ file, light, around, cut, uStorey }) {
     return m;
   };
   const blue = make(1, {}), blueBack = make(2, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor });
-  const clear = make(0, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
-  const group = new THREE.Group(), blueId = file.meta.materials.indexOf('blueglass'); group.name = 'Glass';
+  const thin = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }, clear = make(0, thin);
+  const dark = make(0, { ...thin, side: THREE.DoubleSide, forceSinglePass: true }); // in the railings: single panes, seen from both sides
+  const group = new THREE.Group(), blueId = file.meta.materials.indexOf('blueglass'), smokeId = file.meta.materials.indexOf('smoke'); group.name = 'Glass'; const railings = [];
   for (const info of file.list) {
     if (info.kind !== 'glass') continue;
-    const g = file.geometry(info.name), id = g.attributes.info.array, index = g.index.array, sets = { blue: [], clear: [] };
-    for (let i = 0; i < index.length; i += 3) (id[index[i] * 4 + 2] === blueId ? sets.blue : sets.clear).push(index[i], index[i + 1], index[i + 2]);
+    const g = file.geometry(info.name), id = g.attributes.info.array, index = g.index.array, sets = { blue: [], dark: [], clear: [] };
+    for (let i = 0; i < index.length; i += 3) { const m = id[index[i] * 4 + 2]; (m === blueId ? sets.blue : m === smokeId ? sets.dark : sets.clear).push(index[i], index[i + 1], index[i + 2]); }
     const add = (list, material, order) => {
       if (!list.length) return null; const part = g.clone(); part.setIndex(list); const m = new THREE.Mesh(part, material); m.position.fromArray(info.middle); m.scale.fromArray(info.scale); m.updateMatrix(); m.matrixAutoUpdate = false; m.renderOrder = order; group.add(m); return m;
     };
-    add(sets.blue, blue, 0); group.userData.back = add(sets.blue.map((_, i, a) => a[i - (i % 3) + [0, 2, 1][i % 3]]), blueBack, 3) ?? group.userData.back; add(sets.clear, clear, 5);
+    add(sets.blue, blue, 0); group.userData.back = add(sets.blue.map((_, i, a) => a[i - (i % 3) + [0, 2, 1][i % 3]]), blueBack, 3) ?? group.userData.back; add(sets.clear, clear, 5); const r = add(sets.dark, dark, 5); if (r) railings.push(r);
   }
   if (group.userData.back) group.userData.back.visible = false; // only from inside
   /** 0 = the blue front is a mirror, more = one also sees through it (only above the floor of the opened storey) */
   const through = (k) => { uniforms.uThrough.value = k; if (blue.transparent !== k > 0) { blue.transparent = k > 0; blue.needsUpdate = true; } };
-  return { group, uniforms, through, back: group.userData.back };
+  /** Drawn from far to near: from a room the railings lie behind the thin curtains, from everywhere else in front of them. */
+  const inside = (on) => railings.forEach((m) => { m.renderOrder = on ? 3.5 : 5; });
+  return { group, uniforms, through, inside, back: group.userData.back };
 }
 export { LIGHT_MAX };

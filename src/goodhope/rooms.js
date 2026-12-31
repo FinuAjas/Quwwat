@@ -147,16 +147,16 @@ export async function createRooms({ renderer, scene, camera, lights, light, gard
   const standard = (o) => new THREE.MeshStandardMaterial({ color: 0xffffff, fog: false, clippingPlanes: [cut], clipShadows: true, shadowSide: THREE.DoubleSide, ...o });
   const walls = `(KIND[vId] == ${PAINT} || KIND[vId] == ${SLABS})`; // cupboards that are cut open show their inside
   const flat = dress(standard({ name: 'Rooms_flat', side: THREE.DoubleSide }), uniforms, {
-    key: 'flat', polished: true, walls, normal: 'unpackOct(info.xy / 127.0)', vertexPars: `${info} attribute vec4 lightUv; varying vec4 vLightUv;`, vertexMain: `${infoMain} vLightUv = lightUv;`, pars: `${pars} varying vec4 vLightUv; uniform sampler2D tClosed, tOpen;
+    key: 'flat', polished: true, walls, normal: 'unpackOct(info.xy / 127.0)', vertexPars: `${info} attribute vec4 lightUv; centroid varying vec4 vLightUv;`, vertexMain: `${infoMain} vLightUv = lightUv;`, pars: `${pars} centroid varying vec4 vLightUv; uniform sampler2D tClosed, tOpen;
       vec3 lit(sampler2D t, vec2 q) { q.y /= 3.0; float r = textureLod(t, q + vec2(0.0, ${f(1 / 3)}), 0.0).r * ${f(1 / meta.share)}, b = textureLod(t, q + vec2(0.0, ${f(2 / 3)}), 0.0).r * ${f(1 / meta.share)}; return max(textureLod(t, q, 0.0).r * 3.0 * vec3(r, 1.0 - r - b, b), 0.0); }`,
     main: `${start}${SURFACE} still = uOpen > 0.5 ? lit(tOpen, vLightUv.xy) : lit(tClosed, vLightUv.xy); still *= still * ${f(meta.white)} * (uOpen > 0.5 ? vLightUv.w : vLightUv.z);`,
   });
   const corner = dress(standard({ name: 'Rooms_corner', side: THREE.DoubleSide }), uniforms, {
-    key: 'corner', polished: true, walls, normal: 'unpackOct(info.xy / 127.0)', vertexPars: `${info} attribute vec4 light, open; varying vec3 vStill;`, vertexMain: `${infoMain} vStill = rgbe(uOpen > 0.5 ? open : light);`, pars: `${pars} varying vec3 vStill;`, main: `${start}${SURFACE} still = vStill;`,
+    key: 'corner', polished: true, walls, normal: 'unpackOct(info.xy / 127.0)', vertexPars: `${info} attribute vec4 light, open; centroid varying vec3 vStill;`, vertexMain: `${infoMain} vStill = rgbe(uOpen > 0.5 ? open : light);`, pars: `${pars} centroid varying vec3 vStill;`, main: `${start}${SURFACE} still = vStill;`,
   });
   const clothOptions = (sheer) => ({
-    key: sheer ? 'sheer' : 'cloth', cloth: true, normal: 'unpackOct(info.xy / 127.0)', vertexPars: `${info} attribute vec4 light, back, open; varying vec3 vStill, vBack;`,
-    vertexMain: `${infoMain} vStill = rgbe(uOpen > 0.5 ? open : light); vBack = rgbe(uOpen > 0.5 ? open : back);`, pars: `${pars} varying vec3 vStill, vBack;`,
+    key: sheer ? 'sheer' : 'cloth', cloth: true, normal: 'unpackOct(info.xy / 127.0)', vertexPars: `${info} attribute vec4 light, back, open; centroid varying vec3 vStill, vBack;`,
+    vertexMain: `${infoMain} vStill = rgbe(uOpen > 0.5 ? open : light); vBack = rgbe(uOpen > 0.5 ? open : back);`, pars: `${pars} centroid varying vec3 vStill, vBack;`,
     main: `${start}${SURFACE} bool face = gl_FrontFacing; still = face ? vStill : vBack; behind = face ? vBack : vStill;
       ${sheer ? 'float facing = abs(dot(gn, normalize(cameraPosition - p))); alpha = 1.0 - max(0.50 - 0.5 * pow(1.0 - facing, 1.6), 0.08);' : ''}`,
   });
@@ -188,15 +188,15 @@ export async function createRooms({ renderer, scene, camera, lights, light, gard
   const wide = 512, data = (key) => { const a = file.arrays(key).l.array, rows = Math.ceil(a.length / 4 / wide), out = new Uint8Array(wide * rows * 4); out.set(a); const t = new THREE.DataTexture(out, wide, rows, THREE.RGBAIntegerFormat, THREE.UnsignedByteType); t.internalFormat = 'RGBA8UI'; t.needsUpdate = true; return t; };
   Object.assign(uniforms, { tPieceClosed: { value: data('lightA') }, tPieceOpen: { value: data('lightB') } });
   const picture = await pictures(meta), sets = new Map(), waits = [closed.ready, open.ready, wood.ready];
-  const lit = `attribute float aFirst; uniform highp usampler2D tPieceClosed, tPieceOpen; varying vec3 vStill;`, litMain = `int i_ = int(aFirst + 0.5) + gl_VertexID; ivec2 at_ = ivec2(i_ % ${wide}, i_ / ${wide}); vStill = rgbe(vec4(uOpen > 0.5 ? texelFetch(tPieceOpen, at_, 0) : texelFetch(tPieceClosed, at_, 0)));`;
+  const lit = `attribute float aFirst; uniform highp usampler2D tPieceClosed, tPieceOpen; centroid varying vec3 vStill;`, litMain = `int i_ = int(aFirst + 0.5) + gl_VertexID; ivec2 at_ = ivec2(i_ % ${wide}, i_ / ${wide}); vStill = rgbe(vec4(uOpen > 0.5 ? texelFetch(tPieceOpen, at_, 0) : texelFetch(tPieceClosed, at_, 0)));`;
   for (const item of meta.items) { if (!sets.has(item.name)) sets.set(item.name, []); sets.get(item.name).push(item); }
   const pieces = [];
   for (const [name, items] of sets) {
     const kind = meta.kinds[name], g = file.geometry(`piece.${name}`), m = file.info(`piece.${name}`), plain = Array.isArray(kind.colour);
     const oct = g.attributes.normal; g.setAttribute('oct', oct); g.deleteAttribute('normal');
     const material = kind.plant
-      ? dress(standard({ name: `Piece_${name}`, side: THREE.DoubleSide }), uniforms, { key: 'plant', double: true, normal: 'unpackOct(oct)', vertexPars: `attribute vec2 oct; attribute vec3 tint; varying vec3 vTint; ${lit}`, vertexMain: `${litMain} vTint = tint * tint;`, pars: 'varying vec3 vStill, vTint;', main: 'c = vTint; rough = 0.32; spec = 0.9; still = behind = vStill; through = 0.25;' })
-      : dress(standard({ name: `Piece_${name}` }), uniforms, { key: plain ? 'plain' : kind.relief ? 'relief' : 'picture', normal: 'unpackOct(oct)', vertexPars: `attribute vec2 oct; attribute vec3 look; varying vec3 vLook; ${lit}`, vertexMain: `${litMain} vLook = look;`, pars: `varying vec3 vStill, vLook; ${plain ? 'uniform vec3 diffuseTint;' : ''}`, main: `${plain ? 'c = diffuse;' : 'c = texture2D(map, vMapUv).rgb;'} rough = vLook.x; metal = vLook.y; still = vStill;` });
+      ? dress(standard({ name: `Piece_${name}`, side: THREE.DoubleSide }), uniforms, { key: 'plant', double: true, normal: 'unpackOct(oct)', vertexPars: `attribute vec2 oct; attribute vec3 tint; centroid varying vec3 vTint; ${lit}`, vertexMain: `${litMain} vTint = tint * tint;`, pars: 'centroid varying vec3 vStill, vTint;', main: 'c = vTint; rough = 0.32; spec = 0.9; still = behind = vStill; through = 0.25;' })
+      : dress(standard({ name: `Piece_${name}` }), uniforms, { key: plain ? 'plain' : kind.relief ? 'relief' : 'picture', normal: 'unpackOct(oct)', vertexPars: `attribute vec2 oct; attribute vec3 look; centroid varying vec3 vLook; ${lit}`, vertexMain: `${litMain} vLook = look;`, pars: `centroid varying vec3 vStill, vLook; ${plain ? 'uniform vec3 diffuseTint;' : ''}`, main: `${plain ? 'c = diffuse;' : 'c = texture2D(map, vMapUv).rgb;'} rough = vLook.x; metal = vLook.y; still = vStill;` });
     if (plain) material.color.setRGB(...kind.colour); else if (!kind.plant) { waits.push(picture(kind.colour, true).then((t) => { material.map = t; })); if (kind.relief) waits.push(picture(kind.relief, false).then((t) => { material.normalMap = t; })); }
     const mesh = new THREE.InstancedMesh(g, material, items.length), first = new Float32Array(items.length), local = new THREE.Matrix4().compose(new THREE.Vector3(...m.middle), new THREE.Quaternion(), new THREE.Vector3().setScalar(m.scale));
     g.setAttribute('aFirst', new THREE.InstancedBufferAttribute(first, 1)); mesh.name = name; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; group.add(mesh);

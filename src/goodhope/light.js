@@ -87,3 +87,7 @@ export const IN_MAP_GLSL = /* glsl */`
     #endif
   }`;
 export const UNIT_PI = f(Math.PI * CONFIG.unit);
+
+// Pixels at an edge are computed slightly outside the surface, where a light value can fall below zero: that showed as
+// black specks. So stored light is passed on `centroid` (only where the surface covers the pixel), and nothing is darker than black.
+THREE.ShaderChunk.opaque_fragment = THREE.ShaderChunk.opaque_fragment.replace('vec4( outgoingLight,', 'vec4( max( outgoingLight, 0.0 ),');

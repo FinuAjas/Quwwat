@@ -120,7 +120,7 @@ export async function createShell({ file, balconies, light, lights }) {
       Object.assign(shader.uniforms, uniforms);
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
-          attribute vec4 info; ${kind === 'flat' ? 'attribute vec2 lightUv; varying vec2 vLightUv;' : kind === 'corner' ? 'attribute vec4 light; varying vec3 vCorner;' : ''} ${js ? 'attribute vec2 js; varying vec2 vJs;' : ''}
+          attribute vec4 info; ${kind === 'flat' ? 'attribute vec2 lightUv; centroid varying vec2 vLightUv;' : kind === 'corner' ? 'attribute vec4 light; centroid varying vec3 vCorner;' : ''} ${js ? 'attribute vec2 js; varying vec2 vJs;' : ''}
           varying vec3 vPos, vNor; varying float vRnd; flat varying int vId;`)
         .replace('#include <beginnormal_vertex>', `
           vec2 o_ = info.xy / 127.0; vec3 objectNormal = vec3(o_, 1.0 - abs(o_.x) - abs(o_.y)); if (objectNormal.z < 0.0) objectNormal.xy = (1.0 - abs(objectNormal.yx)) * vec2(objectNormal.x >= 0.0 ? 1.0 : -1.0, objectNormal.y >= 0.0 ? 1.0 : -1.0); objectNormal = normalize(objectNormal);`)
@@ -131,7 +131,7 @@ export async function createShell({ file, balconies, light, lights }) {
         .replace('#include <common>', `#include <common>
           ${tables}
           #define UNIT ${f(CONFIG.unit)}
-          varying vec3 vPos, vNor; varying float vRnd; flat varying int vId; ${kind === 'flat' ? 'varying vec2 vLightUv; uniform sampler2D tLight;' : kind === 'corner' ? 'varying vec3 vCorner;' : ''} ${js ? 'varying vec2 vJs;' : 'const vec2 vJs = vec2(0.0);'}
+          varying vec3 vPos, vNor; varying float vRnd; flat varying int vId; ${kind === 'flat' ? 'centroid varying vec2 vLightUv; uniform sampler2D tLight;' : kind === 'corner' ? 'centroid varying vec3 vCorner;' : ''} ${js ? 'varying vec2 vJs;' : 'const vec2 vJs = vec2(0.0);'}
           uniform sampler2D tDetail, tWood, tRoad; uniform vec3 uSun, uLawn; uniform float uLamps, uCutLight; uniform vec2 uStorey;
           ${NOISE_GLSL}${MOVING_GLSL}${level ? '' : PLAN_GLSL}${level ? GROUND_LIGHT_GLSL + FINE_GLSL : ''}${JOINTS_GLSL}
           float rough = 0.7, metal = 0.0, spec = 1.0, bump = 0.0, sunlit = 1.0; vec2 beyond = vec2(1.0); vec3 glow = vec3(0.0), still = vec3(0.0);`)
