@@ -61,7 +61,7 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
   async function walk({ at = null, seconds = 1.8 } = {}) {
     const me = ++gone, was = state.mode, to = at ?? (isNarrowView() ? WALK.phone : WALK.start), set = () => { rooms?.hide(); cutAt(null); storey(null); if (glass.back) glass.back.visible = false; near(0.1); setSun('day'); drawShadows(); };
     if (was === 'walk' && !at) return; if (was === 'outside' && seconds) { near(0.3); await rig.go(to, { mode: 'orbit', seconds, arc: 1.5 }); if (me !== still()) return; near(0.1); } else if (was !== 'walk') await veil(set);
-    want = LOOKS.walk; Object.assign(state, { mode: 'walk', view: null, room: null }); rig.setWalkable(onFoot); rig.eye.height = 1.62; rig.eye.ground = map.at(to.pos.x, to.pos.z) ?? 0; rig.eye.speed = 1.6; if (was === 'room' || was === 'opened') adapt(Infinity); say(); await rig.go(to, { mode: 'eye', seconds: 0 });
+    want = LOOKS.walk; Object.assign(state, { mode: 'walk', view: null, room: null }); rig.setWalkable(onFoot); rig.eye.height = 1.62; rig.eye.ground = map.at(to.pos.x, to.pos.z) ?? 0; rig.eye.speed = 2.6; if (was === 'room' || was === 'opened') adapt(Infinity); say(); await rig.go(to, { mode: 'eye', seconds: 0 });
   }
   /** The building opened at a floor, seen from above. */
   async function open(level = state.level, { seconds = 1.8 } = {}) {
@@ -75,7 +75,7 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
     if (seconds && !force && was.mode === 'room' && was.flat === flat && was.level === level) { const way = roomMap.path(rig.eye.at, view.pos); if (way) { const d = view.target.clone().sub(view.pos); await rig.walkTo(way, { yaw: Math.atan2(-d.x, -d.z), pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)), fov: view.fov, shift: view.shift }); return; } }
     await veil(async () => {
       cutAt(null); storey(level, flat); setSun('day'); near(0.05); rooms.show(level, flat, { first: ['sitout'].includes(name) ? 'living' : name }); if (glass.back) glass.back.visible = flat === LOBBY; drawShadows();
-      const y = floorHeight(level); rig.setWalkable({ at: (x, z) => (roomMap.at(x, z) === null ? null : y), snap: roomMap.snap }); rig.eye.height = view.pos.y - y; rig.eye.ground = y; rig.eye.speed = 1.15;
+      const y = floorHeight(level); rig.setWalkable({ at: (x, z) => (roomMap.at(x, z) === null ? null : y), snap: roomMap.snap }); rig.eye.height = view.pos.y - y; rig.eye.ground = y; rig.eye.speed = 1.7;
       Object.assign(state, { mode: 'room', view: null, level, flat, room: name }); want = LOOKS[name]; adapt(Infinity); await rig.go(view, { mode: 'eye', seconds: 0 });
     }); say();
   }

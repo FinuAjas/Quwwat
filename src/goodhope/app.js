@@ -9,6 +9,7 @@ import { createForest } from '../hero/forest.js';
 import { createNearTrees } from '../hero/trees.js';
 import { createBirds } from '../hero/life.js';
 import { onDownload } from '../hero/prefetch.js';
+import { prefetchRooms } from './downloads.js';
 import { texture } from '../hero/assets.js';
 import { pack } from './files.js';
 import { createLight } from './light.js';
@@ -112,7 +113,13 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
   /** What nobody needs for the first look follows while the model is on screen: large pictures of the trees, all leaves of plants close by, people in full detail. */
   async function finer() { for (const part of [forest, plants, people]) await part.finer(breathe).catch((err) => console.warn('A part for close views could not be loaded', err)); }
   if (still) await finer(); onProgress(1);
-  if (!still) { renderer.setAnimationLoop(frame); finer().then(() => { if (QUALITY.ahead && !navigator.connection?.saveData) setTimeout(() => loadRooms(false).catch(() => {}), 1500); }); }
+  if (!still) {
+    renderer.setAnimationLoop(frame); const saving = navigator.connection?.saveData; let touched = false; stage.addEventListener('pointerdown', () => { touched = true; }, { once: true });
+    finer().then(() => {
+      if (saving) return; if (QUALITY.ahead) { setTimeout(() => loadRooms(false).catch(() => {}), 1500); return; }
+      const fetchAhead = () => setTimeout(() => { if (!loading) prefetchRooms(); }, 800); if (touched) fetchAhead(); else stage.addEventListener('pointerdown', fetchAhead, { once: true }); // phones: only the files, and only for those who look around
+    });
+  }
   window.__gh = app; // for tests
   return app;
 }

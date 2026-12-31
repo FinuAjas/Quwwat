@@ -90,7 +90,7 @@ const PACKED = new Set([
 // Must match the import map in index.html and mountain-courtyard.html; a stale entry only costs a wasted request.
 const THREE_BASE = 'https://cdn.jsdelivr.net/npm/three@0.170.0/';
 const THREE_MODULES = [
-  'build/three.module.js',
+  'build/three.module.min.js',
   'examples/jsm/loaders/GLTFLoader.js',
   'examples/jsm/controls/OrbitControls.js',
   'examples/jsm/renderers/CSS2DRenderer.js',
@@ -137,6 +137,11 @@ export function prefetchFiles(files, { without = null, packed = [] } = {}) {
   }
 }
 
+/** Fetches files that will probably be wanted soon: `bytes` hands them out when somebody asks. */
+export function prefetchLater(paths) {
+  for (const url of paths.map(absolute)) if (!pending.has(url)) { const buffer = download(url, 0); buffer.catch(() => {}); pending.set(url, buffer); }
+}
+
 /** `fn(share)` is called with the share (0-1) of the early downloads that has arrived. */
 export function onDownload(fn) { report = fn; fn(total ? loaded / total : 0); }
 
@@ -145,7 +150,7 @@ async function download(url, size) {
   const res = await fetch(from);
   if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
   let counted = 0;
-  const count = (n) => { const step = Math.min(size, counted + n) - counted; counted += step; loaded += step; report(loaded / total); };
+  const count = (n) => { if (!size) return; const step = Math.min(size, counted + n) - counted; counted += step; loaded += step; report(loaded / total); };
   if (!res.body) { const all = await res.arrayBuffer(); count(size); return finish(all); }
   const reader = res.body.getReader(), chunks = []; let length = 0;
   for (;;) {

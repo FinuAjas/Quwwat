@@ -1,5 +1,5 @@
 import { getTier } from '../hero/tier.js';
-import { prefetchFiles } from '../hero/prefetch.js';
+import { prefetchFiles, prefetchLater } from '../hero/prefetch.js';
 
 // What the first picture of the model needs, with sizes in KB for the progress bar. tools/goodhope3d/manifest.py writes
 // this list. full = every tier but low, small = only the tier low.
@@ -15,3 +15,6 @@ const PACKED = [/* <packed> */'goodhope3d/people-near.bin', 'goodhope3d/people.b
 
 /** Fetches the files of the model at the same time as its code. */
 export const prefetchModel = () => prefetchFiles(Object.fromEntries(Object.entries({ ...FILES.all, ...(getTier() === 'low' ? FILES.small : FILES.full) }).map(([name, kb]) => [`./public/${name}`, kb])), { without: /OrbitControls|CSS2DRenderer/, packed: PACKED.map((name) => `./public/${name}`) });
+
+/** Fetches the files of the rooms for phones, where the rooms are only put together when somebody looks inside. */
+export function prefetchRooms() { import('./rooms.js').catch(() => {}); prefetchLater(['rooms.json', 'rooms.bin', 'rooms-light-small.webp', 'rooms-open-small.webp', 'rooms-pictures-small.bin', 'rooms-walk.json', 'rooms-walk.png'].map((name) => `./public/goodhope3d/${name}`)); }
