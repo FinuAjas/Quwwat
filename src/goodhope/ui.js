@@ -117,7 +117,7 @@ export function createUi({ hero, stage, app, dock }) {
     if (s.mode === 'walk') spots = STOPS.map(([x, y]) => ({ x, y: map.at(x, -y) ?? 0, z: -y, size: 0.52 }));
     if (s.mode === 'opened') {
       const y = floorHeight(s.level) + 1.85; [[6.9, 4.2], [22.4, 4.4], [6.9, 12.2], [21.9, 12.4]].forEach(([px, py], n) => addPin({ at: [px, y, -py], text: FLATS[n].name, sub: '2 bedrooms', flat: { n }, onPick: () => tour.room(n, 'living') }));
-      addPin({ at: [14.0, floorHeight(s.level) + 1, -8.2], text: 'Lift lobby', onPick: () => enter(s.level) });
+      addPin({ at: [14.0, floorHeight(s.level) + 1, -6.3], text: 'Lift lobby', onPick: () => enter(s.level) });
     }
     if (s.mode === 'room') {
       const y = floorHeight(s.level); for (const e of exits(s.flat, s.room)) addPin({ at: place(e.flat === LOBBY || s.flat === LOBBY ? s.flat : e.flat, ...e.at, s.level), text: e.text, icon: e.icon, go: true, onPick: () => tour.room(e.flat, e.room) });

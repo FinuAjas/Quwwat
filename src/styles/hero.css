@@ -119,6 +119,8 @@ button { font: inherit; color: inherit; }
   .hero__lead br { display: none; }
   .map-controls { top: 96px; transform: none; gap: 8px; }
   .compass { width: 46px; height: 46px; margin-bottom: 6px; }
+  .compass span { top: 4px; font-size: 9px; }
+  .compass i { border-width: 0 4.5px 14px; }
   .ctl { width: 40px; height: 40px; font-size: 17px; }
   .shots { display: none; }
   .views { left: 50%; transform: translateX(-50%); bottom: 18px; }
@@ -153,10 +155,10 @@ button { font: inherit; color: inherit; }
   pointer-events: auto; transition: opacity .25s; color: var(--ink); font: 500 13px/1 var(--font-ui); }
 .pin.is-hidden { pointer-events: none; }
 .pin__label { padding: 8px 13px; border-radius: 999px; background: rgba(14, 22, 16, .7); border: 1px solid rgba(255, 255, 255, .35);
-  backdrop-filter: blur(8px); white-space: nowrap; box-shadow: 0 4px 16px rgba(0, 0, 0, .25); transition: background .2s, color .2s, transform .2s; }
+  backdrop-filter: blur(8px); white-space: nowrap; box-shadow: 0 4px 16px rgba(0, 0, 0, .25); transition: background .2s, color .2s, transform .2s; transform: translateX(var(--dx, 0)); }
 .pin__stem { width: 1.5px; height: 26px; background: linear-gradient(rgba(255, 255, 255, .8), rgba(255, 255, 255, .2)); }
 .pin__dot { width: 10px; height: 10px; border-radius: 50%; background: var(--sand); box-shadow: 0 0 0 4px rgba(232, 201, 165, .35); animation: pin-pulse 2.4s ease-in-out infinite; }
-.pin:hover .pin__label, .pin:focus-visible .pin__label { background: var(--sand); color: var(--sand-ink); transform: translateY(-2px); }
+.pin:hover .pin__label, .pin:focus-visible .pin__label { background: var(--sand); color: var(--sand-ink); transform: translate(var(--dx, 0), -2px); }
 .pin:focus-visible { outline: none; }
 .pin:focus-visible .pin__label { outline: 2px solid #fff; outline-offset: 2px; }
 @keyframes pin-pulse { 50% { box-shadow: 0 0 0 9px rgba(232, 201, 165, 0); } }

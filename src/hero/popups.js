@@ -116,11 +116,21 @@ export function createPopups({ scene, camera, stage, hero, hotspots, onResize })
   });
   applyToggle();
 
+  // ---------- what already covers the picture: the menu, the map buttons, the logo and the small pictures ----------
+  const covers = [document.querySelector('.nav'), ...hero.querySelectorAll('.map-controls, .shots, .hero__logo')].filter(Boolean), EDGE = 8;
+  let taken = [], measured = 0;
+  function measure() { // now and then, because the page may still be arranging itself
+    const o = stage.getBoundingClientRect(); measured = performance.now();
+    taken = covers.map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height).map((b) => ({ x: b.left - o.left, y: b.top - o.top, w: b.width, h: b.height }));
+  }
+  onResize(() => { measured = 0; });
+
   // ---------- per-frame ----------
   const tmp = new THREE.Vector3();
   const placed = [];
   function update() {
     const w = stage.clientWidth, h = stage.clientHeight;
+    if (performance.now() - measured > 1000) measure();
     placed.length = 0;
     if (cardObj.parent) { // the open card takes its place first: labels it would cover are hidden
       cardSize ||= card.offsetHeight ? { w: card.offsetWidth, h: card.offsetHeight } : null;
@@ -141,10 +151,14 @@ export function createPopups({ scene, camera, stage, hero, hotspots, onResize })
       // screen-space box of the pill; hide if it collides with a more important visible label
       tmp.project(camera);
       const lw = (l.w ||= l.el.offsetWidth || 120), lh = (l.h ||= l.el.offsetHeight || 50);
-      const x = (tmp.x + 1) / 2 * w - lw / 2, y = (1 - tmp.y) / 2 * h - lh;
-      const overlaps = placed.some((r) => x < r.x + r.w + 6 && x + lw + 6 > r.x && y < r.y + r.h && y + 34 > r.y);
-      const hidden = o <= 0.01 || l.spot.id === openId || overlaps || tmp.z > 1;
+      const at = (tmp.x + 1) / 2 * w, y = (1 - tmp.y) / 2 * h - lh;
+      // at the edge of the screen and beside the map buttons the pill moves in while its stem stays on the place
+      let right = w - EDGE; for (const r of taken) if (r.x > w / 2 && r.h > r.w && y < r.y + r.h && y + 34 > r.y) right = Math.min(right, r.x - EDGE);
+      const most = lw / 2 - 12, dx = Math.round(THREE.MathUtils.clamp(EDGE + lw / 2 - at, 0, most) || THREE.MathUtils.clamp(right - lw / 2 - at, -most, 0)), x = at - lw / 2 + dx;
+      const over = (r) => x < r.x + r.w + 6 && x + lw + 6 > r.x && y < r.y + r.h && y + 34 > r.y;
+      const hidden = o <= 0.01 || l.spot.id === openId || tmp.z > 1 || at < 4 || at > right + 4 || placed.some(over) || taken.some(over);
       if (!hidden) placed.push({ x, y, w: lw, h: 34 });
+      if (dx !== (l.dx ?? 0)) { l.dx = dx; l.el.firstElementChild.style.setProperty('--dx', `${dx}px`); }
       l.el.style.opacity = hidden ? 0 : o.toFixed(2);
       l.el.classList.toggle('is-hidden', hidden);
       l.el.tabIndex = hidden ? -1 : 0;
