@@ -46,7 +46,7 @@ def load_part(part):
 
 
 def with_rest(p):
-    """adds the small faces that step 1 missed (shell_rest.py); their light comes from the nearest places that face the same way"""
+    """adds the faces of shell_rest.py. The small ones that step 1 missed take the light of the nearest places that face the same way"""
     try:
         q = load('shell_rest')
     except FileNotFoundError:
@@ -55,8 +55,8 @@ def with_rest(p):
     n, k = len(q['P']), len(p['e'])
     yes = np.ones(n, bool)
     mat = np.array([MATS.index(m) for m in short(undump('raw_building'))])[q['mat']]
-    more = dict(P=q['P'].astype('f8'), N=q['N'], mat=mat, r=q['r'], js=q['js'], part=q['part'], flat=~yes, rest=yes, level=~yes, e=np.zeros((n * 3, 3), p['e'].dtype), hid=np.ones(n * 3, bool), inv=k + np.arange(n * 3).reshape(-1, 3))
-    log('small faces added', n)
+    more = dict(P=q['P'].astype('f8'), N=q['N'], mat=mat, r=q['r'], js=q['js'], part=q['part'], flat=~yes, rest=yes, level=~yes, e=q['light'].reshape(-1, 3).astype(p['e'].dtype), hid=np.repeat(~q['known'], 3), inv=k + np.arange(n * 3).reshape(-1, 3))
+    log('small faces added', n, 'of these with their own light', int(q['known'].sum()))
     return dict(p, **{key: np.concatenate([p[key], v]) for key, v in more.items()})
 
 

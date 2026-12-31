@@ -42,14 +42,14 @@ Run in this folder, in this order. A step can be repeated alone when nothing bef
 | 6 | `grass.py` | where grass grows, tufts, dry leaves |
 | 7 | `walkmap.py` | where visitors can walk outside |
 | 8 | `people_light.py`, `people.py` | people and their movements |
-| 9 | `rooms.py`, `shell_rest.py`, then `shell_pack.py` again | the furnished floor; small faces of the building that step 1 missed (ends of sills and railings), added to `shell.*` |
+| 9 | `rooms.py`, `shell_rest.py`, then `shell_pack.py` again | the furnished floor; small faces of the building that step 1 missed (ends of sills and railings), and the pieces of roof that the approved building leaves open; both added to `shell.*` |
 | 10 | `rooms_pictures.py` | pictures on the furniture |
 | 11 | `rooms_light.py points`, `rooms_light.py closed 192`, `rooms_light.py opened 96`, `rooms_frames.py 768` | light in the rooms, with the floor closed and opened, and on the window frames (long) |
 | 12 | `rooms_pack.py`, `walkmap.py rooms` | `rooms*`, where visitors can walk inside |
 | 13* | `windows.py` | the rooms as seen through the windows from outside |
 | 14 | `balconies.py` | balcony furniture, back stairs and lobby for every floor |
 | 15* | `stills.py` | still pictures and the small pictures on the buttons (`public/assets/images/good-hope/3d/`) |
-| last | `manifest.py` | the download list in `src/goodhope/downloads.js`; `--check` only compares |
+| last | `manifest.py` | the download list in `src/goodhope/downloads.js`, and packed copies (`.gz`) of the large files; `--check` only compares |
 
 Only some plants changed: `plants_pack.py light own <names>`, then `write`. Only one side of the surroundings changed:
 `around.py site <names>` (names in `SITE`), then `write`.

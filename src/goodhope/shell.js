@@ -126,7 +126,10 @@ export async function createShell({ file, balconies, light, lights }) {
           vec2 o_ = info.xy / 127.0; vec3 objectNormal = vec3(o_, 1.0 - abs(o_.x) - abs(o_.y)); if (objectNormal.z < 0.0) objectNormal.xy = (1.0 - abs(objectNormal.yx)) * vec2(objectNormal.x >= 0.0 ? 1.0 : -1.0, objectNormal.y >= 0.0 ? 1.0 : -1.0); objectNormal = normalize(objectNormal);`)
         .replace('#include <project_vertex>', `#include <project_vertex>
           vPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vNor = objectNormal; vId = int(info.z + 0.5); vRnd = info.w / 127.0;
-          ${kind === 'flat' ? 'vLightUv = lightUv;' : kind === 'corner' ? `vCorner = light.rgb * light.rgb * ${f(LIGHT_MAX)};` : ''} ${js ? 'vJs = js / 512.0;' : ''}`);
+          ${kind === 'flat' ? 'vLightUv = lightUv;' : kind === 'corner' ? `vCorner = light.rgb * light.rgb * ${f(LIGHT_MAX)};` : ''} ${js ? 'vJs = js / 512.0;' : ''}`)
+        // the parapets on the roof are thin walls one also sees from behind: their shadow is looked up on the side one sees, or they would shade
+        // themselves (further down, the backs of walls are only the inside of the empty building behind a window: that stays dark)
+        .replace('#include <shadowmap_vertex>', `${kind === 'flat' ? `if (vPos.y > ${f(floorHeight(5) - 0.15)} && dot(transformedNormal, mvPosition.xyz) > 0.0) transformedNormal = -transformedNormal;` : ''}\n#include <shadowmap_vertex>`);
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
           ${tables}
