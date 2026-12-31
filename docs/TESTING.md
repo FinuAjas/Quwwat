@@ -6,6 +6,40 @@ forward until they are fixed.
 
 ---
 
+## Run 6 — 2026-12-31
+
+**Build:** branch `claude/lucid-bardeen-bmotya`: WhatsApp button, real email address, logo of Good Hope.
+**Pages:** all five. **Viewports:** 27 window sizes from 1920×1080 down to 320×568, phones also held sideways.
+**Note:** scripted in headless Chromium without a graphics card, like Run 5. WhatsApp and the mail app are not in the test environment: the links were followed up to their address and text.
+
+### Changes
+
+| Change | Files |
+|---|---|
+| The logo in the header of the Good Hope page led to the Mountain Courtyard page. It now leads to the Good Hope page. | `good-hope-flats.html` |
+| WhatsApp button (+91 85939 90207) with a first sentence that names the project. On the 3D model it is the last button at the right edge; further down, and on the other pages, it stands in the bottom corner, beside "Back to top". | all pages, `src/styles/`, `src/pages/site.js` |
+| Enquiries go to finudeveloper@gmail.com. If no mail app opens, the message under the form offers to send the same text on WhatsApp. | `src/pages/site.js`, `contact.html`, `good-hope-flats.html` |
+| Mountain Courtyard: on windows lower than about 800 px (most laptops) the last buttons at the right edge lay hidden under the small pictures. They now stay above them. | `src/styles/hero.css` |
+
+### Results
+
+| | Check | Result |
+|---|---|---|
+| ✅ | Logo, WhatsApp buttons, number, email, "Back to top" clicked on all five pages, computer and phone | right page, number, text and address |
+| ✅ | Both forms: empty, then filled in | empty ones are not sent; the mail and the WhatsApp text hold everything that was typed |
+| ✅ | WhatsApp button and the buttons beside it at 27 window sizes; with the model running, while only pictures are shown, and at the end of the page | nothing lies on anything else |
+| ✅ | Good Hope with the model running at four sizes: outside, on foot, opened floor, rooms | buttons, panels and labels clear of each other |
+| ✅ | Mountain Courtyard at 1280×600 and 390×844: 9 views, 5 labels with their cards | no errors |
+| ✅ | Good Hope: outside → opened floor → flat → kitchen → walking with the keys, scrolling the page | no errors |
+
+### Open items (carry forward)
+
+1. **The forms need a mail app** — "Send enquiry" opens the visitor's mail app with everything filled in, and the visitor presses Send there. Sending without a mail app needs a form service or a server.
+2. **Mountain Courtyard's full address** — still "to be confirmed" on the site.
+3. Items 1, 2 and 4 of Run 5.
+
+---
+
 ## Run 5 — 2026-12-31
 
 **Build:** branch `claude/lucid-bardeen-bmotya`: both 3D models made faster (loading and drawing), faults in the Good Hope model removed.
