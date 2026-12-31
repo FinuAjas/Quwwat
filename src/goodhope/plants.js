@@ -12,7 +12,8 @@ import { pack } from './files.js';
  */
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const CASTERS = 5; // layer of things that are only drawn into the sun's shadow map
-const LEVELS = [{ share: 1, grow: 1, reach: 22 }, { share: 0.36, grow: 1.5, reach: 58 }, { share: 0.12, grow: 2.35, reach: Infinity }], NOTHING = new Float32Array(0);
+// share of the leaves, up to which distance (metres, in a picture 1080 pixels high), and which of the three trunks. The fewer leaves, the larger they are.
+const LEVELS = [[1, 15, 0], [0.6, 21, 0], [0.36, 30, 1], [0.21, 44, 1], [0.12, 72, 2], [0.07, Infinity, 2]].map(([share, reach, solid]) => ({ share, reach, solid, grow: share ** -0.4 })), NOTHING = new Float32Array(0);
 
 /** How wide a leaf is along its length, and the same for the long leaflets of palms, which are folded into a V. */
 const profile = (t) => Math.sin(Math.PI * t ** 0.85) ** 0.75, strap = (t) => Math.min(1, t * 8, (1 - t) * 3 + 0.05);
@@ -70,9 +71,10 @@ function build(name, meta, first, more, full) {
   });
   const attributes = { aAt: [new Int16Array(At), 4, true], aOff: [new Int16Array(Off), 4, true], aNor: [new Int8Array(Nor), 4, true], aCol: [new Uint8Array(Col), 4, true], aThr: [new Uint8Array(Thr), 4, true], aLig: [new Uint8Array(Lig), 4, true] };
   for (const key in attributes) { const [a, n, u] = attributes[key]; attributes[key] = new THREE.BufferAttribute(a, n, u); }
-  return LEVELS.map(({ share, grow }, n) => {
-    const count = leafEnd[Math.min(total, Math.ceil((k.leaves ?? 0) * share))] ?? 0, I = new Uint32Array(count + solids[n].length); I.set(solids[n]); I.set(leafIndex.slice(0, count), solids[n].length);
-    const g = new THREE.InstancedBufferGeometry(); for (const key in attributes) g.setAttribute(key, attributes[key]); g.setIndex(new THREE.BufferAttribute(At.length / 4 < 65536 ? new Uint16Array(I) : I, 1));
+  const Index = At.length / 4 < 65536 ? Uint16Array : Uint32Array, leaves = new Index(leafIndex);
+  return LEVELS.map(({ share, grow, solid }) => {
+    const trunk = solids[solid], count = leafEnd[Math.min(total, Math.ceil((k.leaves ?? 0) * share))] ?? 0, I = new Index(count + trunk.length); I.set(trunk); I.set(leaves.subarray(0, count), trunk.length);
+    const g = new THREE.InstancedBufferGeometry(); for (const key in attributes) g.setAttribute(key, attributes[key]); g.setIndex(new THREE.BufferAttribute(I, 1));
     g.userData.grow = Math.max(grow, Math.min(grow * 1.6, 0.92 / Math.sqrt(Math.min(1, total / (k.leaves || 1))))); return g;
   });
 }
@@ -181,15 +183,16 @@ export async function createPlants({ lights, trees }) {
     const c = mesh(caster, true); c.name = `${kind.name}_shadow`; c.castShadow = true; c.customDepthMaterial = depth; c.layers.set(CASTERS); for (const item of kind.items) if (Math.hypot(item.ball.center.x - 12, item.ball.center.z) < 70) put(caster, item, caster.userData.grow); kind.caster = c;
   }
 
-  const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), last = new THREE.Matrix4(), eye = new THREE.Vector3();
-  function update(time, camera, force) {
-    wind.value.x = time; camera.updateMatrixWorld(); m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); if (m4.equals(last) && !force) return; last.copy(m4); frustum.setFromProjectionMatrix(m4); eye.setFromMatrixPosition(camera.matrixWorld);
-    const zoom = 1 / camera.projectionMatrix.elements[5] / 0.36; // a long lens sees further
+  const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), last = new THREE.Matrix4(), eye = new THREE.Vector3(); let seen = 0;
+  /** `height` = how high the picture is, in pixels: the smaller a leaf appears in it, the simpler its plant can be. */
+  function update(time, camera, height = 1080) {
+    wind.value.x = time; camera.updateMatrixWorld(); m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); if (m4.equals(last) && height === seen) return; last.copy(m4); seen = height; frustum.setFromProjectionMatrix(m4); eye.setFromMatrixPosition(camera.matrixWorld);
+    const zoom = 1 / camera.projectionMatrix.elements[5] / 0.36, fine = 1080 / height; // a long lens sees further
     for (const kind of kinds) {
       for (const m of kind.meshes) m.geometry.instanceCount = 0;
       for (const item of kind.items) {
         if (!item.off && frustum.intersectsSphere(item.ball)) {
-          const d = Math.max(0, item.ball.center.distanceTo(eye) - item.ball.radius * 0.6) * zoom / Math.max(1, item.ball.radius / 1.6), i = d < LEVELS[0].reach ? 0 : d < LEVELS[1].reach ? 1 : 2; if (d > QUALITY.reach) continue;
+          const d = Math.max(0, item.ball.center.distanceTo(eye) - item.ball.radius * 0.6) * zoom / Math.max(1, item.ball.radius / 1.6); if (d > QUALITY.reach) continue; let i = 0; while (d * fine >= LEVELS[i].reach) i++;
           kind.put(kind.meshes[i].geometry, item, kind.meshes[i].geometry.userData.grow);
         }
       }

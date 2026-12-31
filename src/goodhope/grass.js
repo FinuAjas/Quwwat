@@ -78,31 +78,49 @@ const FRAG = /* glsl */`
     #include <fog_fragment>
   }`;
 
+// ---- only what is in view and really stands on grass is drawn ----
+const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), last = new THREE.Matrix4(), eye = new THREE.Vector3(), sides = new Float64Array(15);
+/** The borders of the view, for something half a metre in size that stands on the ground. */
+function look(camera) { frustum.setFromProjectionMatrix(m4); [0, 1, 2, 3, 5].forEach((k, i) => { const { normal: n, constant } = frustum.planes[k]; sides.set([n.x, n.z, n.y * 0.25 + constant + 0.5], i * 3); }); eye.setFromMatrixPosition(camera.matrixWorld); }
+const inView = (x, z) => sides[0] * x + sides[1] * z + sides[2] > 0 && sides[3] * x + sides[4] * z + sides[5] > 0 && sides[6] * x + sides[7] * z + sides[8] > 0 && sides[9] * x + sides[10] * z + sides[11] > 0 && sides[12] * x + sides[13] * z + sides[14] > 0;
+/** A mesh's list of places, filled anew for a picture: `start`, `add` (the four numbers at `i` of `from`), `done`. */
+const start = (mesh) => ({ mesh, to: mesh.geometry.attributes.aSpot.array, n: 0 });
+function add(list, from, i) { const { to } = list; let { n } = list; to[n++] = from[i]; to[n++] = from[i + 1]; to[n++] = from[i + 2]; to[n++] = from[i + 3]; list.n = n; }
+function done({ mesh, n }) { const g = mesh.geometry, a = g.attributes.aSpot; g.instanceCount = n / 4; mesh.visible = n > 0; if (n) { a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; } }
+/** The grass picture as a list: 1 where grass grows at this pixel or next to it. */
+function growing({ image }) {
+  const c = document.createElement('canvas'), { width: w, height: h } = image; c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(image, 0, 0);
+  const d = x.getImageData(0, 0, w, h).data, out = new Uint8Array(w * h); // thresholds as in the shader: 0.2 of red (lawn) or 0.12 of green (wild grass), times 1.275
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (d[(j * w + i) * 4] > 38 || d[(j * w + i) * 4 + 1] > 22) for (let b = Math.max(0, j - 1); b <= Math.min(h - 1, j + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(w - 1, i + 1); a++) out[b * w + a] = 1;
+  return { w, h, out };
+}
+
 export async function createGrass({ light, lights }) {
   const files = await pack('litter'), [x0, y0, x1, y1] = files.meta.grass.rect, map = texture(`${DIR}grass.png`, { generateMipmaps: false, minFilter: THREE.LinearFilter }), wind = { value: new THREE.Vector2(0, reducedMotion ? 0 : 1) };
   let seed = 77; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), group = new THREE.Group(); group.name = 'Grass';
-  const { sunLight } = lights;
+  const { sunLight } = lights, rings = [];
   RINGS.forEach((ring, i) => {
     const steps = i === 0 ? 3 : i === 1 ? 2 : 1, B = [], I = []; // points along a blade
     for (let b = 0; b < ring.blades; b++) { const at = B.length / 4; for (let s = 0; s < steps; s++) B.push(-1, s / steps, b, rnd(), 1, s / steps, b, rnd()); B.push(0, 1, b, rnd()); for (let s = 0; s < steps - 1; s++) I.push(at + s * 2, at + s * 2 + 1, at + s * 2 + 3, at + s * 2, at + s * 2 + 3, at + s * 2 + 2); I.push(at + steps * 2 - 2, at + steps * 2 - 1, at + steps * 2); }
     const g = new THREE.InstancedBufferGeometry(), n = Math.round((QUALITY.grass * ring.share) / ring.blades), spots = new Float32Array(n * 4), side = Math.ceil(Math.sqrt(n));
     for (let k = 0; k < n; k++) spots.set([((k % side) + rnd()) / side, (Math.floor(k / side) + rnd()) / side, rnd(), rnd()], k * 4);
-    g.setAttribute('aBlade', new THREE.Float32BufferAttribute(B, 4)); g.setAttribute('aSpot', new THREE.InstancedBufferAttribute(spots, 4)); g.setIndex(I); g.instanceCount = n;
+    g.setAttribute('aBlade', new THREE.Float32BufferAttribute(B, 4)); g.setAttribute('aSpot', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage)); g.setIndex(I); g.instanceCount = 0;
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
       name: `Grass_${i}`, vertexShader: VERT, fragmentShader: FRAG, fog: true, lights: true, side: THREE.DoubleSide,
       uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...light.uniforms, tGrass: { value: map }, uGrass: { value: new THREE.Vector4(x0, -y1, 1 / (x1 - x0), 1 / (y1 - y0)) }, uRing: { value: new THREE.Vector4(ring.side, ring.from, ring.to, 0) }, uBlade: { value: new THREE.Vector2(ring.wide, ring.spread) }, uWind: wind, uSunLight: { value: sunLight } },
     }));
-    m.name = `Grass_${i}`; m.frustumCulled = false; m.receiveShadow = true; m.layers.set(2); group.add(m);
+    m.name = `Grass_${i}`; m.frustumCulled = false; m.receiveShadow = true; m.layers.set(2); group.add(m); rings.push({ ...ring, mesh: m, spots });
   });
 
-  // ---- tufts of wild grass and their shadows ----
+  // ---- tufts of wild grass and their shadows; from far, tufts have half as many blades, but wide ones ----
+  const tufts = {};
   {
     const all = files.arrays('tufts').at.array, n = Math.round((all.length / 4) * QUALITY.tufts), spots = new Float32Array(n * 4), blades = 17, B = [], I = [];
     for (let k = 0; k < n; k++) spots.set([all[k * 4] / 200, all[k * 4 + 1] / 200, all[k * 4 + 2] / 20000, all[k * 4 + 3] / 20000], k * 4);
     for (let b = 0; b < blades; b++) { B.push(-1, 0, b, rnd(), 1, 0, b, rnd(), 0, 1, b, rnd()); I.push(b * 3, b * 3 + 1, b * 3 + 2); }
-    const spot = new THREE.InstancedBufferAttribute(spots, 4), own = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...light.uniforms, tGrass: { value: map }, uGrass: { value: new THREE.Vector4() }, uRing: { value: new THREE.Vector4(1, 0, 1, 0.00034) }, uBlade: { value: new THREE.Vector2(0.006, 0.10) }, uWind: wind, uSunLight: { value: sunLight } };
-    const geometry = (corners, attribute, index) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute(attribute, new THREE.Float32BufferAttribute(corners, attribute === 'aBlade' ? 4 : 2)); g.setAttribute('aSpot', spot); g.setIndex(index); g.instanceCount = n; return g; };
-    const tufts = new THREE.Mesh(geometry(B, 'aBlade', I), new THREE.ShaderMaterial({ name: 'Tufts', defines: { TUFT: '' }, vertexShader: VERT, fragmentShader: FRAG, fog: true, lights: true, side: THREE.DoubleSide, uniforms: own }));
+    const own = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...light.uniforms, tGrass: { value: map }, uGrass: { value: new THREE.Vector4() }, uRing: { value: new THREE.Vector4(1, 0, 1, 0.00034) }, uBlade: { value: new THREE.Vector2(0.006, 0.10) }, uWind: wind, uSunLight: { value: sunLight } };
+    const geometry = (corners, attribute, index) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute(attribute, new THREE.Float32BufferAttribute(corners, attribute === 'aBlade' ? 4 : 2)); g.setAttribute('aSpot', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage)); g.setIndex(index); g.instanceCount = 0; return g; };
+    const tuft = (count, wide) => new THREE.Mesh(geometry(B, 'aBlade', I.slice(0, count * 3)), new THREE.ShaderMaterial({ name: 'Tufts', defines: { TUFT: '' }, vertexShader: VERT, fragmentShader: FRAG, fog: true, lights: true, side: THREE.DoubleSide, uniforms: { ...own, uRing: { value: new THREE.Vector4(1, 0, 1, 0.00034 * wide) }, uBlade: { value: new THREE.Vector2(0.006 * wide, 0.10) } } }));
     const shade = new THREE.Mesh(geometry([-1, -1, 1, -1, 1, 1, -1, 1], 'aCorner', [0, 2, 1, 0, 3, 2]), new THREE.ShaderMaterial({
       name: 'Tuft_shadows', transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, uniforms: own,
       vertexShader: /* glsl */`
@@ -114,8 +132,8 @@ export async function createGrass({ light, lights }) {
         }`,
       fragmentShader: /* glsl */`varying vec2 vAt; varying float vStrong; void main() { float d = dot(vAt, vAt); gl_FragColor = vec4(vec3(1.0 - vStrong * smoothstep(1.0, 0.15, d)), 1.0); }`,
     }));
-    tufts.name = 'Tufts'; shade.name = 'Tuft_shadows'; tufts.receiveShadow = true; shade.renderOrder = -1;
-    for (const m of [tufts, shade]) { m.frustumCulled = false; m.layers.set(2); group.add(m); }
+    Object.assign(tufts, { spots, near: tuft(blades, 1), far: tuft(8, 1.8), shade }); tufts.near.name = 'Tufts'; tufts.far.name = 'Tufts_far'; shade.name = 'Tuft_shadows'; tufts.near.receiveShadow = tufts.far.receiveShadow = true; shade.renderOrder = -1;
+    for (const m of [tufts.near, tufts.far, shade]) { m.frustumCulled = false; m.layers.set(2); group.add(m); }
   }
 
   // ---- dry leaves: little folded diamonds ----
@@ -133,6 +151,24 @@ export async function createGrass({ light, lights }) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAmb;').replace('#include <lights_fragment_maps>', `irradiance += vAmb * ${(Math.PI * CONFIG.unit).toFixed(6)};`);
   };
   const leaves = new THREE.Mesh(g, dry); leaves.name = 'Litter'; leaves.receiveShadow = true; group.add(leaves);
-  return { group, ready: map.ready, update(t) { wind.value.x = t; } };
+
+  let ground = null; const ready = map.ready.then((t) => { ground = growing(t); }), kx = 1 / (x1 - x0), kz = 1 / (y1 - y0);
+  /** `height` = how high the picture is, in pixels. */
+  function update(t, camera, height = 1080) {
+    wind.value.x = t; if (!ground) return; camera.updateMatrixWorld(); m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); if (m4.equals(last)) return; last.copy(m4); look(camera);
+    const { x: ex, y: ey, z: ez } = eye, { w, h, out } = ground;
+    for (const { mesh, spots, side, from, to } of rings) {
+      if (ey > to) { mesh.visible = false; continue; } const near = (from * 0.8) ** 2 - ey * ey, far = to * to - ey * ey, list = start(mesh);
+      for (let k = 0; k < spots.length; k += 4) {
+        const a = spots[k], b = spots[k + 1], x = (a + Math.floor(ex / side - a + 0.5)) * side, z = (b + Math.floor(ez / side - b + 0.5)) * side, d = (x - ex) * (x - ex) + (z - ez) * (z - ez); if (d < near || d > far || !inView(x, z)) continue; // the place of a clump, as in the shader
+        const i = Math.floor((x - x0) * kx * w), j = Math.floor((z + y1) * kz * h); if (i >= 0 && j >= 0 && i < w && j < h && out[j * w + i]) add(list, spots, k);
+      }
+      done(list);
+    }
+    const { spots } = tufts, near = (26 * height / 1080 * camera.projectionMatrix.elements[5] * 0.36) ** 2 - ey * ey, lists = [start(tufts.near), start(tufts.far), start(tufts.shade)];
+    for (let k = 0; k < spots.length; k += 4) { const x = spots[k], z = spots[k + 1]; if (!inView(x, z)) continue; add(lists[(x - ex) * (x - ex) + (z - ez) * (z - ez) < near ? 0 : 1], spots, k); add(lists[2], spots, k); }
+    lists.forEach(done);
+  }
+  return { group, ready, update };
 }
 export { NOISE_GLSL };
