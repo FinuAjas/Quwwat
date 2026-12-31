@@ -2,7 +2,7 @@
 and every vertex stores the sky light and the bounced light that reach it (direct sun comes from the shadow map).
 usage: structures.py [spp]  -> raw/structures.npz   (structures_fix.py does the same for chosen parts)"""
 from live_paths import *
-import sys,os; from probes import *; import site_io; from arch import window_uv; from world import grain_uv
+import sys,os; from probes import *; from mathutils.bvhtree import BVHTree; import site_io; from arch import window_uv; from world import grain_uv
 D=LIVE;
 SKIP=('Trees_','Cars_','Rocks_','People_','Terrain','Road_','TurningHead','Pool_Water','Pool_Deck','Fountain_','Play_Surface','Play_Rim','Garden_Paths','Garden_Walks','Play_Swing','Play_Roundabout')
 LEN=dict(MainBuilding=.8,PrayerHall=.8,Pergola=1.2,Amphi=.9,PlotBoundary=2.2,WestGate=1.0,SouthGate=1.0,SecurityCabin=1.0,Garden=.8)
@@ -42,37 +42,52 @@ def divide(T,L):
     T[...,3:6]/=np.linalg.norm(T[...,3:6],axis=2)[...,None]; return T
 def lift(nm): return .11 if nm.endswith('_Roof') else .02 if nm.endswith('_Ridge') else .012   # the mockup's roof tiles stand up to 8 cm above the roof plane
 def edge(nm): return next((v for s,v in LEN.items() if nm.startswith(s)),1.5)   # longest edge of a part, metres
-def seen(R):
-    """{part: which of its triangles any light reaches}; the others are buried in the ground or lie inside another wall. Measured without the
-    trees: under the forest behind the prayer hall it is so dark that its real walls would count as hidden, and the hall would get holes"""
-    W=((1/3,1/3,1/3),(.8,.1,.1),(.1,.8,.1),(.1,.1,.8),(.45,.45,.1),(.1,.45,.45),(.45,.1,.45)); w=len(W); P=[];N=[];O=[]
-    for nm,(m,T) in R.items():
-        n=np.cross(T[:,1,:3]-T[:,0,:3],T[:,2,:3]-T[:,0,:3])
-        for q in W: P.append(np.einsum('nij,i->nj',T[...,:3],q)); N.append(n); O.append(np.full(len(T),lift(nm)))
+def reached(T,up,W):
+    """which of the triangles T (n, 3, 3) any light reaches, measured at the points W (shares of the three corners), `up` metres above them"""
+    P=np.einsum('nij,gi->ngj',T,W).reshape(-1,3); N=np.repeat(np.cross(T[:,1]-T[:,0],T[:,2]-T[:,0]),len(W),0); O=np.repeat(up,len(W)); L=[]
+    for a in range(0,len(P),10**6): r=light(P[a:a+10**6],N[a:a+10**6],('sky','bounce'),16,O[a:a+10**6]); L.append((r['sky']+r['bounce']).max(1))   # a million at a time: 16 GB of memory are enough
+    return np.concatenate(L).reshape(-1,len(W)).max(1)>.004
+FEW=np.array([(1,1,1),(2.4,.3,.3),(.3,2.4,.3),(.3,.3,2.4),(1.35,1.35,.3),(.3,1.35,1.35),(1.35,.3,1.35)])/3
+MANY=np.array([(i+.12,j+.12,9.12-i-j) for i in range(10) for j in range(10-i)])/9.36
+def seen(R,known=None):
+    """{part: which of its triangles can be seen}; the others are buried in the ground or lie inside another wall. Those no light reaches at FEW
+    points are hidden, but where one touches a visible one it is measured again at MANY points: above a ledge or under the eaves often only a
+    narrow strip of it shows. On roofs, ridges and beside them they all stay: the mockup's tiles cover what the flat roofs of the live scene show.
+    Measured without the trees: under the forest behind the prayer hall it is so dark that its real walls would count as hidden."""
+    n=[len(T) for m,T in R.values()]; T=np.concatenate([T[...,:3] for m,T in R.values()]); part=np.repeat(range(len(R)),n); up=np.repeat([lift(nm) for nm in R],n); tiles=np.repeat([nm.endswith(('_Roof','_Ridge')) for nm in R],n); flat=np.concatenate([np.zeros((1,3,3))]+[T[...,:3] for nm,(m,T) in R.items() if nm.endswith('_Roof')])
+    roof=BVHTree.FromPolygons(flat.reshape(-1,3).tolist(),np.arange(flat.size//3).reshape(-1,3).tolist())
     trees=[o for o in bpy.data.collections['trees'].objects if not o.hide_render]
     for o in trees: o.hide_render=True
-    P,N,O=map(np.concatenate,(P,N,O)); L=[]; k=0; out={}
-    for a in range(0,len(P),10**6): r=light(P[a:a+10**6],N[a:a+10**6],('sky','bounce'),16,O[a:a+10**6]); L.append((r['sky']+r['bounce']).max(1))   # a million at a time: 16 GB of memory are enough
-    L=np.concatenate(L)
+    s=reached(T,up,FEW) if known is None else np.concatenate([known[nm] for nm in R]); first=s.sum(); c=np.unique(np.c_[np.repeat(part,3),np.round(T.reshape(-1,3)*500)].astype(int),axis=0,return_inverse=True)[1].reshape(-1,3); new,done=s.copy(),s.copy()
+    for k in range(4):   # those that came in now have neighbours too
+        on=np.zeros(c.max()+1,bool); on[c[new]]=True; q=on[c].any(1)&~done; done|=q
+        if k==0: tiles[q]|=np.array([roof.find_nearest(p,.12)[0] is not None for p in T[q].reshape(-1,3).tolist()],bool).reshape(-1,3).any(1)
+        new=q&tiles&(k==0); q&=~tiles
+        if q.any(): new[np.where(q)[0]]=reached(T[q],np.full(q.sum(),.012),MANY)
+        print('touching visible ones',q.sum(),'of these seen',(new&q).sum(),'on roofs',(new&tiles).sum(),flush=True); s|=new
+        if not new.any(): break
     for o in trees: o.hide_render=False
-    for nm,(m,T) in R.items(): out[nm]=L[k:k+w*len(T)].reshape(w,-1).max(0)>.004; k+=w*len(T)
-    return out
+    print('triangles',len(s),'seen',first,'->',s.sum(),flush=True); return dict(zip(R,np.split(s,np.cumsum(n)[:-1])))
+def join(T):
+    """corners of the triangles T that neighbours share: points V, triangles F, and the places where the points take their light: up to 10 cm towards the middle of the triangles"""
+    key=np.concatenate([np.round(T[...,:3]*1000),np.round(T[...,3:6]*60),np.round(T[...,6:8]*400),np.round(T[...,8:9]*255),np.round(T[...,9:]*255)],-1).reshape(-1,12).astype('i8'); _,ix,inv=np.unique(key,axis=0,return_index=True,return_inverse=True); inv=inv.ravel(); V=T.reshape(-1,12)[ix]
+    c=np.repeat(T[...,:3].mean(1),3,0)-T[...,:3].reshape(-1,3); d=np.linalg.norm(c,axis=1); c*=np.minimum(.25,.10/np.maximum(d,1e-6))[:,None]; s=np.zeros((len(V),3)); np.add.at(s,inv,c); s/=np.bincount(inv,minlength=len(V))[:,None]; return V,inv.reshape(-1,3),V[:,:3]+s
+def spread(l,F,dark):
+    """points buried in the ground or another wall take the light of their neighbours"""
+    for _ in range(4):
+        if not dark.any(): break
+        s=np.zeros_like(l); c=np.zeros(len(l))
+        for i,j in((0,1),(1,2),(2,0),(1,0),(2,1),(0,2)): g=~dark[F[:,j]]; np.add.at(s,F[g,i],l[F[g,j]]); np.add.at(c,F[g,i],1)
+        f=dark&(c>0); l[f]=s[f]/c[f][:,None]*.8; dark=dark&~f
+    return l
 def bake_parts(R,spp):
     """R = {part: (material, divided triangles)}, in the opened scene -> {'part|V' points, '|F' triangles, '|L' light, '|mat'}"""
     see=seen(R); B={}; P=[];N=[];O=[]
     for nm,(m,T) in R.items():
-        n=len(T); T=T[see[nm]]; key=np.concatenate([np.round(T[...,:3]*1000),np.round(T[...,3:6]*60),np.round(T[...,6:8]*400),np.round(T[...,8:9]*255),np.round(T[...,9:]*255)],-1).reshape(-1,12).astype('i8'); _,ix,inv=np.unique(key,axis=0,return_index=True,return_inverse=True); inv=inv.ravel(); V=T.reshape(-1,12)[ix]; F=inv.reshape(-1,3)
-        c=np.repeat(T[...,:3].mean(1),3,0)-T[...,:3].reshape(-1,3); d=np.linalg.norm(c,axis=1); c*=np.minimum(.25,.10/np.maximum(d,1e-6))[:,None]; s=np.zeros((len(V),3)); np.add.at(s,inv,c); s/=np.bincount(inv,minlength=len(V))[:,None]
-        B[nm]=(m,V,F); P.append(V[:,:3]+s); N.append(V[:,3:6]); O.append(np.full(len(V),lift(nm))); print(f"{nm:24s} {m:16s} triangles {n:6d} -> {len(F):6d}, points {len(V)}",flush=True)
+        V,F,at=join(T[see[nm]]); B[nm]=(m,V,F); P.append(at); N.append(V[:,3:6]); O.append(np.full(len(V),lift(nm))); print(f"{nm:24s} {m:16s} triangles {len(T):6d} -> {len(F):6d}, points {len(V)}",flush=True)
     r=light(np.concatenate(P),np.concatenate(N),('sky','bounce'),spp,np.concatenate(O)); L=r['sky']+r['bounce']; k=0; out={}
     for nm,(m,V,F) in B.items():
-        l=L[k:k+len(V)].copy(); k+=len(V); dark=l.max(1)<.006
-        for _ in range(4):   # points buried in the ground or another wall take the light of their neighbours
-            if not dark.any(): break
-            s=np.zeros_like(l); c=np.zeros(len(V))
-            for i,j in((0,1),(1,2),(2,0),(1,0),(2,1),(0,2)): g=~dark[F[:,j]]; np.add.at(s,F[g,i],l[F[g,j]]); np.add.at(c,F[g,i],1)
-            f=dark&(c>0); l[f]=s[f]/c[f][:,None]*.8; dark&=~f
-        out[nm+'|V']=V.astype('f4'); out[nm+'|F']=F.astype('i4'); out[nm+'|L']=l.astype('f4'); out[nm+'|mat']=np.array(m)
+        l=L[k:k+len(V)].copy(); k+=len(V); l=spread(l,F,l.max(1)<.006); out[nm+'|V']=V.astype('f4'); out[nm+'|F']=F.astype('i4'); out[nm+'|L']=l.astype('f4'); out[nm+'|mat']=np.array(m)
     return out
 if __name__=='__main__':
     spp=int(sys.argv[1]) if len(sys.argv)>1 else 128; t0=time.time(); rng=np.random.default_rng(3); R={}

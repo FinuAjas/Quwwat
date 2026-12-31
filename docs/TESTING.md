@@ -36,7 +36,7 @@ four places, two visible mistakes removed, link preview and tab icon added.
 | A moving car passed a child with only 5 cm to spare. Its line runs further away now (0.5 m, and never less than 0.3 m to anybody). | `src/hero/config.js` |
 | Trees of the forest around the plot grew out of the ring road's asphalt (15 of them), out of its kerb and through the prayer hall's roof, and a boulder lay on the kerb against a parked car. The planting now keeps clear of roads, kerbs and the hall. | `src/model/vegetation.js`, `src/model/rocks.js` |
 | The fronts of outdoor steps were lit like flat ground. | `src/hero/ground.js` |
-| Parts of walls were missing: the underside of the main building's eaves (from below one saw the sky between wall and roof) and a piece of the boundary wall. | `tools/live3d/structures.py` |
+| Parts of the buildings were missing: the underside of the main building's eaves (from below one saw the sky between wall and roof), a piece of the boundary wall, and many narrow strips along roof edges, ridges and ledges. | `tools/live3d/structures.py` |
 | The sign at the south gate was nearly black and lacked a part of its post, and a thin line of soil crossed the road there. | `tools/live3d/structures.py`, `tools/live3d/build.py`, `tools/live3d/gate_road.py` |
 | "Visitor Parking" and "Prayer Hall" showed little of these places. | `src/hero/config.js` |
 | The nine site photos and both loading pictures were taken again. | `public/assets/images/` |
@@ -53,17 +53,18 @@ four places, two visible mistakes removed, link preview and tab icon added.
 | ⚠️ | The same: at a small step in the parking drive a wheel is up to 24 cm above the road for a moment | hardly visible; left as it is |
 | ✅ | Pages without 3D (`?3d=off`, About, Contact, Good Hope Flats), desktop and phone: no errors, no hidden parts, no sideways scroll | 10 of 10 |
 | ✅ | Good Hope Flats, which shares code with this scene: same pictures as before in 3 views (only the people move), tour outside and through the rooms without errors | pictures: high; tour: high, low |
+| ✅ | Gaps in the buildings: the pieces that the scene leaves out as hidden, drawn in colour and looked at from about 900 places in the open, 2 to 20 m in front of the walls | 137 tiny ones can be seen (26 of 40 pixels or more). Buildings that did not change: about 5,100 before, 131 now |
 | ✅ | `tools/validate-model.html`: 27 passed | 1 warning: 43 materials, budget 40 |
 | ✅ | Gzipped copies: same bytes as the originals; also when the host unpacks or refuses them, when a copy is damaged and in browsers that cannot unpack them | 6 situations, 9 files each |
-| ✅ | `python tools/build_assets.py --report` | desktop 10.5 MB of 10.7, phone 6.6 MB of 6.8 |
+| ✅ | `python tools/build_assets.py --report` | desktop 10.6 MB of 10.7, phone 6.7 MB of 6.8 |
 
 #### Quality tiers
 
 | Tier | draw calls | triangles | scene files |
 |---|---|---|---|
 | low (phone 390×844) | 101–155 | 0.37–0.69 M | 5.8 MB |
-| high (1440×900) | 120–178 | 0.60–1.02 M | 9.5 MB, then 2.8 MB of people for close views |
-| ultra (1440×900) | 119–182 | 0.60–1.05 M | the same |
+| high (1440×900) | 120–179 | 0.60–1.03 M | 9.6 MB, then 2.8 MB of people for close views |
+| ultra (1440×900) | 120–181 | 0.61–1.06 M | the same |
 
 Range over six camera presets.
 
