@@ -20,7 +20,7 @@ blue sports car.
 | `mockup-4-wedding.jpg` | `wed` |
 | `mockup-5-hillside.jpg` | `hill` |
 
-`mockup-before-after.jpg` puts today's live view next to `home`. `mockup-home-page.jpg` shows `home` inside the real home
+`mockup-before-after.jpg` puts the live view of that time next to `home`. `mockup-home-page.jpg` shows `home` inside the real home
 page, with the other pictures (and a small `play` render of the playground) in the tour buttons.
 
 ### Make a picture again

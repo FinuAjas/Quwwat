@@ -165,7 +165,7 @@ export function createSurfaces(sunDir, ground) {
           if (bn != vec3(0.0)) normal = normalize((viewMatrix * vec4(bn, 0.0)).xyz);
           else if (bump != 0.0) { // relief, from the height of the surface
             vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
-            normal = normalize(abs(det) * normal - sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2) * (1.0 - smoothstep(0.02, 0.06, length(sx))));
+            normal = normalize(abs(det) * normal - sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2) * (1.0 - smoothstep(0.007, 0.032, length(sx))) * (0.2 + 0.8 * smoothstep(0.04, 0.40, dot(normalize(vNor), uSun)))); // fades with distance and where the sun only grazes: there it turns into grain
           }`)
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = emissive * (0.35 + diffuseColor.rgb) + glow;')
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= spec; material.specularF90 *= spec;') // fired clay hardly shines
@@ -177,7 +177,7 @@ export function createSurfaces(sunDir, ground) {
           radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * mix(open, 1.0, ${k === 'glass' ? '0.6' : '0.0'});`
           : '#include <lights_fragment_maps>');
     };
-    m.customProgramCacheKey = () => `surface-8-${k}-${baked}-${tops}-${!!recipe.algae}`;
+    m.customProgramCacheKey = () => `surface-9-${k}-${baked}-${tops}-${!!recipe.algae}`;
     made.set(key, m);
     return m;
   }

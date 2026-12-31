@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { CONFIG, QUALITY } from './config.js';
-import { SITE_LIGHT_GLSL } from './forest.js';
 
 /**
  * The cars: three bodies (sedan, SUV, hatchback), each in three levels of detail, in eight paints.
@@ -107,34 +106,14 @@ function carMaterial(uniforms, paint, roll) {
   return m;
 }
 
-/** Shadow under a moving car, worked out in the shader: a ray towards the sun against two boxes (body and cabin), plus soft contact shade. */
-function shadowMaterial(site, sunDir) {
-  return new THREE.ShaderMaterial({
-    name: 'CarShadow', transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
-    uniforms: { ...site.uniforms, uSunDir: { value: sunDir } },
-    vertexShader: /* glsl */`varying vec3 vP, vSun, vW; uniform vec3 uSunDir; void main() { vP = position; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vSun = transpose(mat3(modelMatrix)) * uSunDir; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: /* glsl */`
-      varying vec3 vP, vSun, vW; ${SITE_LIGHT_GLSL}
-      float box(vec3 p, vec3 d, vec3 c, vec3 h, float soft) { // length of the ray inside the box, softened
-        vec3 k = 1.0 / d, a = (c - h - p) * k, b = (c + h - p) * k, lo = min(a, b), hi = max(a, b);
-        return smoothstep(-soft, soft, min(hi.x, min(hi.y, hi.z)) - max(max(lo.x, max(lo.y, lo.z)), 0.0));
-      }
-      void main() {
-        vec3 d = normalize(vSun + vec3(1e-4)), p = vec3(vP.x, 0.0, vP.z);
-        float sun = max(box(p, d, vec3(0.0, 0.58, 0.0), vec3(0.88, 0.30, 2.15), 0.10), box(p, d, vec3(0.0, 1.12, -0.25), vec3(0.66, 0.30, 1.15), 0.14));
-        vec2 e = max(abs(vP.xz) - vec2(0.70, 1.95), 0.0); float contact = exp(-dot(e, e) * 9.0) * 0.8;
-        vec4 around = siteLight(vW.xz); float lit = smoothstep(-2.0, 2.0, vW.y - around.x);
-        gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0 - (1.0 - sun * 0.72 * lit) * (1.0 - contact));
-      }`,
-  });
-}
-
 /**
- * `model` is the loaded cars.glb scene, `places` the list in cars.json, `site` the light grid from the forest.
- * Returns { group, pick, update(camera), moving(kind, paint) }: `pick` = shapes for the pointer; `moving` makes a car with its shadow for the traffic, whose
- * `userData.drive(metres)` turns the wheels, and `shape(kind, lod)` the body in another level of detail. `open` = light from six sides for the moving cars (default: the average of the parked ones).
+/**
+ * `model` is the loaded cars.glb scene, `places` the list in cars.json.
+ * Returns { group, pick, update(camera), moving(kind, paint), shape(kind, lod) }: `pick` = shapes for the pointer; `moving` makes a car for the traffic, whose
+ * `userData.drive(metres)` turns the wheels (its shadow on the road is up to the page, see ground.js and goodhope/vehicles.js); `shape` = the body in another
+ * level of detail. `open` = light from six sides for the moving cars (default: the average of the parked ones).
  */
-export function createCars({ model, places, site, sunDir, open }) {
+export function createCars({ model, places, open }) {
   const geometry = {};
   model.updateMatrixWorld(true);
   model.traverse((o) => { if (o.isMesh) geometry[o.name] = plainGeometry(o); });
@@ -181,14 +160,12 @@ export function createCars({ model, places, site, sunDir, open }) {
   cars.forEach((c, i) => pick.setMatrixAt(i, c.matrix));
   pick.name = 'Cars_Pick'; pick.visible = false; pick.userData.highlight = [material];
 
-  const shade = shadowMaterial(site, sunDir), sheet = new THREE.PlaneGeometry(13, 13).rotateX(-Math.PI / 2);
   function moving(kind, paint, lod = QUALITY.bloom ? 1 : 2) {
     const wheel = { value: new THREE.Vector3(...WHEELS[kind], 0) };
     const car = new THREE.Group(), body = new THREE.Mesh(geometry[KINDS[kind] + lod], carMaterial(uniforms, PAINTS[paint], { uWheel: wheel }));
     car.userData.drive = (metres) => { wheel.value.z = (metres / WHEELS[kind][1]) % (2 * Math.PI); };
     body.receiveShadow = true; // passes through the shadows of trees and buildings
-    const shadow = new THREE.Mesh(sheet, shade); shadow.position.y = 0.03; shadow.renderOrder = 2;
-    car.add(body, shadow);
+    car.add(body);
     return car;
   }
   return { group, pick, update, moving, shape: (kind, lod) => geometry[KINDS[kind] + lod] };

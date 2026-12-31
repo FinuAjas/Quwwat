@@ -32,7 +32,8 @@ def lists():
     for kind, names in TOO.items():
         for name in names:
             for path in sorted(SHARED.glob(name)):
-                out[kind]['live3d/' + path.relative_to(SHARED).as_posix()] = kb(path)
+                copy = path.with_name(path.name + '.gz')  # the packed copy, if there is one, is what visitors download (tools/live3d/manifest.py)
+                out[kind]['live3d/' + path.relative_to(SHARED).as_posix()] = kb(copy if copy.exists() else path)
     return out
 
 

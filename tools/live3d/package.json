@@ -1,0 +1,13 @@
+{
+  "name": "quwwat-live3d-tools",
+  "private": true,
+  "type": "module",
+  "description": "Packages for the .mjs steps in this folder. The website itself needs none of them.",
+  "dependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "meshoptimizer": "1.3.0",
+    "sharp": "0.35.6"
+  }
+}

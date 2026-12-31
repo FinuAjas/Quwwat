@@ -3,16 +3,14 @@ import { CONFIG, QUALITY } from './config.js';
 import { texture } from './assets.js';
 import { LIVE } from './prefetch.js';
 
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SKY = CONFIG.sky.path ?? `${LIVE}sky/`;
 
 /**
- * Outdoor lighting for the active look:
+ * Outdoor lighting:
  *  - the sun: a directional light with soft shadows (fitted to the site once the model is loaded)
  *  - the sky: ray-marched clouds, computed offline (tools/live3d), used as the visible background and, pre-filtered, as
  *    the light and reflections on everything, so glass, water and car paint mirror the same clouds the visitor sees
  *  - haze that thins with height and glows towards the sun
- *  - slow cloud shadows drifting over the land (sunlight only; see installAtmosphere)
  * `ready` resolves once the sky pictures have arrived and the light from them has been worked out.
  */
 export function setupLighting(scene, renderer) {
@@ -40,9 +38,7 @@ export function setupLighting(scene, renderer) {
 
   const sky = createSky(sunDir);
   scene.add(sky.dome);
-  // The atmosphere shader has no use for the fog distances, so `near` / `far` carry the cloud-shadow drift instead:
-  // they are the only values three.js already sends to every fogged material each frame.
-  scene.fog = new THREE.Fog(0xffffff, 0, 0);
+  scene.fog = new THREE.Fog(0xffffff, 0, 0); // switches the haze on; its distances are not used, its colour darkens the outside (see installAtmosphere)
 
   /** Light and reflections from the sky, pre-filtered for every roughness. */
   function bakeEnvironment() {
@@ -86,15 +82,7 @@ export function setupLighting(scene, renderer) {
     return { width: b.max.x - b.min.x, height: b.max.y - b.min.y, texel };
   }
 
-  /** Per-frame: move the cloud shadows with the wind. */
-  const cl = CONFIG.clouds;
-  function update(t) {
-    if (reducedMotion) return;
-    scene.fog.near = (t * cl.wind[0]) / cl.size;
-    scene.fog.far = (t * cl.wind[1]) / cl.size;
-  }
-
-  return { sun, sunDir, sky, ready, fitShadows, update };
+  return { sun, sunDir, sky, ready, fitShadows };
 }
 
 /** A colour given as 0xrrggbb, or as linear [r, g, b] (which may go above 1). */
@@ -106,14 +94,14 @@ export const colour = (c) => (Array.isArray(c) ? new THREE.Color().setRGB(...c) 
  * stored as a cube root (1 = 36), so the dark blue and the bright cloud edges both keep fine steps.
  * What cars, windows and water mirror is a third picture, `around`: the full panorama seen from the middle of the site,
  * with the buildings and trees in it.
- * Until they arrive, and for looks without `image`, it is a plain gradient with a glow around the sun.
+ * Until they arrive it is a plain gradient with a glow around the sun.
  */
 function createSky(sunDir) {
   const [low, high] = (CONFIG.sky.strip ?? [-1, 24]).map((v) => v.toFixed(1)); // elevations between which `sky-horizon` lies
   const k = CONFIG.sky, sun = colour(CONFIG.sun.color).multiplyScalar(CONFIG.sun.intensity);
   const uniforms = {
     top: { value: colour(k.top) }, horizon: { value: colour(k.horizon) }, ground: { value: colour(k.ground) },
-    tint: { value: colour(k.tint ?? [1, 1, 1]) }, gain: { value: k.gain }, sunDir: { value: sunDir.clone() }, sun: { value: sun },
+    gain: { value: k.gain }, sunDir: { value: sunDir.clone() }, sun: { value: sun },
     tDome: { value: null }, tHorizon: { value: null }, tAround: { value: null }, unit: { value: CONFIG.unit },
   };
   const material = (environment) => new THREE.ShaderMaterial({
@@ -123,7 +111,7 @@ function createSky(sunDir) {
       varying vec3 vDir;
       void main() { vDir = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position.z = gl_Position.w * 0.999999; }`,
     fragmentShader: /* glsl */`
-      uniform vec3 top, horizon, ground, tint, sunDir, sun; uniform float gain, unit; uniform sampler2D tDome, tHorizon, tAround; varying vec3 vDir;
+      uniform vec3 top, horizon, ground, sunDir, sun; uniform float gain, unit; uniform sampler2D tDome, tHorizon, tAround; varying vec3 vDir;
       vec3 decode(vec4 c) { return c.rgb * c.rgb * c.rgb * 36.0; }
       void main() {
         vec3 d = normalize(vDir); float el = degrees(asin(clamp(d.y, -1.0, 1.0))), s = max(dot(d, sunDir), 0.0);
@@ -137,7 +125,6 @@ function createSky(sunDir) {
             vec3 low = decode(textureLod(tHorizon, vec2(u, clamp((${high} - el) / (${high} - (${low})), 0.004, 0.99)), 0.0));
             c = mix(low, c, smoothstep(${high} - 6.0, ${high} - 1.0, el));
           #endif
-          c *= tint;
         #else
           vec3 c = mix(horizon, top, pow(smoothstep(0.0, 0.6, d.y), 0.8)) + sun * (pow(s, 48.0) * 0.2 + pow(s, 6.0) * 0.05);
         #endif
@@ -158,11 +145,10 @@ function createSky(sunDir) {
   dome.frustumCulled = environment.frustumCulled = false;
 
   async function load() {
-    if (!k.image) return false;
     try {
       const [a, b, around] = await Promise.all(['sky-dome.webp', 'sky-horizon.webp', 'around.webp'].map((f) => texture(SKY + f, { generateMipmaps: false, minFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping }).ready));
       uniforms.tDome.value = a; uniforms.tHorizon.value = b; uniforms.tAround.value = around;
-      if (k.around) environment.material.defines.AROUND = '';
+      environment.material.defines.AROUND = '';
       for (const m of [dome.material, environment.material]) { m.defines.PICTURE = ''; m.needsUpdate = true; }
       return true;
     } catch (err) { console.warn('The sky pictures could not be loaded; using a plain gradient', err); return false; }
@@ -174,8 +160,8 @@ function createSky(sunDir) {
  * Distance-based soft shadows (PCSS): for each lit point, find the average depth of whatever blocks the sun
  * nearby, then blur the shadow edge in proportion to the gap between blocker and receiver — crisp under a
  * car or at the foot of a wall, soft where a treetop's shadow lands far below.
- * Replaces the fixed-width filter inside three.js' getShadow() for directional and spot lights. Sample
- * positions are rotated per pixel, so the blur shows as fine grain (hidden by the film grain) instead of bands.
+ * Replaces the fixed-width filter inside three.js' getShadow() for directional and spot lights. Fully lit points and points
+ * in full shade stop after the first few samples; only the half shade in between takes them all.
  * The two numbers the shader needs arrive packed in the light's `shadow.radius` (see setSoftness).
  */
 function installSoftShadows() {
@@ -186,10 +172,63 @@ function installSoftShadows() {
     console.warn('Distance-based soft shadows are off: this three.js version has a different shadow shader.');
     return;
   }
-  // Optional (CONFIG.shadows.steady): four neighbouring pixels work as a team. Each takes every fourth point of one large
-  // pattern and all four get the same mean, on graphics chips with coarse as well as with fine derivatives.
-  const steady = !!CONFIG.shadows.steady;
-  const functions = /* glsl */`
+  const shared = /* glsl */`
+	float softNoise( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) ); }
+	// The pixels of a 2 x 2 block share what they find: three or four times the samples, far less grain. A graphics card works out
+	// differences between pixels either for each pixel or once per block, from three of the four. cell.z = 1: for each pixel;
+	// cell.xy = place in the block, counted from the corner the card measures from.
+	vec3 softCell() {
+		vec2 c = mod( floor( gl_FragCoord.xy ), 2.0 );
+		float corner = c.x * c.y, dx = dFdx( corner ), dy = dFdy( corner );
+		return abs( dFdy( dx ) ) > 0.5 ? vec3( c, 1.0 ) : vec3( abs( c - abs( vec2( dy, dx ) ) ), 0.0 );
+	}
+	float softShare( float v, vec3 cell ) {
+		float three = ( abs( dFdx( v * ( 1.0 - cell.x ) ) ) + abs( dFdx( v * cell.x ) ) + abs( dFdy( v * cell.y ) ) ) / 3.0;
+		float four = v + dFdx( v ) * dFdx( cell.x ) * ( 0.5 - cell.x );
+		four += dFdy( four ) * dFdy( cell.y ) * ( 0.5 - cell.y );
+		return mix( three, four, cell.z );
+	}
+	vec2 softDisk( float i, float count, float turn ) { float a = floor( i ) * 2.39996323 + turn; return vec2( cos( a ), sin( a ) ) * sqrt( ( i + 0.125 ) / count ); }
+	float softShadow( sampler2D map, vec2 mapSize, float packed, vec3 coord ) {
+		float maxR = floor( packed ) / 16384.0; // widest blur, in shadow-map UV
+		float spread = fract( packed );           // UV of blur per unit of depth between blocker and receiver
+		float texel = 1.0 / mapSize.x;
+		// each pixel of a block turns the pattern and shifts it, so together they cover the disk evenly; from block to block it turns
+		// only a little: neighbours then make the same small error, which shows as a smooth change instead of grain
+		vec3 cell = softCell(); float k = ( cell.x + 2.0 * cell.y ) / ( 3.0 + cell.z );
+		float turn = softNoise( floor( gl_FragCoord.xy * 0.5 ) ) * 0.12 + k * 6.2831853;
+		// Depth slope of the surface being shaded, so a wide filter on a hillside does not shadow itself.
+		vec3 dx = dFdx( coord ), dy = dFdy( coord );
+		float det = dx.x * dy.y - dx.y * dy.x;
+		vec2 slope = abs( det ) > 1e-12 ? vec2( dy.y * dx.z - dx.y * dy.z, dx.x * dy.z - dy.x * dx.z ) / det : vec2( 0.0 );
+		// room for the steps of the shadow map on surfaces the sun only grazes: they must not shade themselves
+		float margin = 0.0004 + ( abs( slope.x ) + abs( slope.y ) ) * texel;
+		float sum = 0.0, hits = 0.0;
+		for ( int i = 0; i < ${blockers}; i ++ ) {
+			vec2 o = softDisk( float( i ) + k, ${blockers}.0, turn ) * maxR * 0.6;
+			float d = unpackRGBAToDepth( textureLod( map, coord.xy + o, 0.0 ) ); // explicit LOD: no screen-space gradients inside a loop
+			if ( d < coord.z + clamp( dot( slope, o ), -0.02, 0.02 ) - margin ) { sum += d; hits += 1.0; }
+		}
+		sum = softShare( sum, cell ); hits = softShare( hits, cell );
+		float lit = 1.0;
+		if ( hits > 0.1 ) {
+			float radius = clamp( ( coord.z - sum / hits ) * spread, texel * 1.25, maxR );
+			lit = 0.0; // everything near is blocked: full shade, no need to look closer
+			if ( hits < ${blockers}.0 - 0.1 || radius > maxR * 0.6 ) {
+				for ( int i = 0; i < ${taps}; i ++ ) {
+					vec2 o = softDisk( float( i ) + k, ${taps}.0, turn + 0.7 ) * radius;
+					lit += step( coord.z + clamp( dot( slope, o ), -0.02, 0.02 ) - margin + 0.0004, unpackRGBAToDepth( textureLod( map, coord.xy + o, 0.0 ) ) );
+				}
+				lit /= ${taps}.0;
+			}
+		}
+		return clamp( softShare( lit, cell ), 0.0, 1.0 );
+	}
+
+`;
+  // Optional (CONFIG.shadows.steady), tuned for crisp shadows seen from close by (Good Hope): the four pixels of a block each take every
+  // fourth point of one large pattern and all get the same mean, on graphics chips with coarse as well as with fine derivatives.
+  const steady = /* glsl */`
 	vec2 softTeam( vec2 v ) { // mean of a value over the 2 x 2 pixels
 		vec2 s = mod( floor( gl_FragCoord.xy ), 2.0 ) * 2.0 - 1.0;
 		return ( dFdy( dFdx( v * s.x ) * s.y ) + dFdx( dFdy( v * s.y ) * s.x ) ) * 0.125;
@@ -203,36 +242,36 @@ function installSoftShadows() {
 		float maxR = floor( packed ) / 16384.0; // widest blur, in shadow-map UV
 		float spread = fract( packed );           // UV of blur per unit of depth between blocker and receiver
 		float texel = 1.0 / mapSize.x;
-		${steady ? 'vec2 team = mod( floor( gl_FragCoord.xy ), 2.0 ); int own = int( team.x + 2.0 * team.y ); float turn = softNoise( floor( gl_FragCoord.xy * 0.5 ) ) * 6.2831853;' : 'float turn = softNoise( gl_FragCoord.xy ) * 6.2831853;'}
+		vec2 team = mod( floor( gl_FragCoord.xy ), 2.0 ); int own = int( team.x + 2.0 * team.y ); float turn = softNoise( floor( gl_FragCoord.xy * 0.5 ) ) * 6.2831853;
 		// Depth slope of the surface being shaded, so a wide filter on a hillside does not shadow itself.
 		vec3 dx = dFdx( coord ), dy = dFdy( coord );
 		float det = dx.x * dy.y - dx.y * dy.x;
 		vec2 slope = abs( det ) > 1e-12 ? vec2( dy.y * dx.z - dx.y * dy.z, dx.x * dy.z - dy.x * dx.z ) / det : vec2( 0.0 );
 		float sum = 0.0, hits = 0.0;
 		for ( int i = 0; i < ${blockers}; i ++ ) {
-			vec2 o = ${steady ? `softDisk( i * 4 + own, ${blockers * 4}.0, turn )` : `softDisk( i, ${blockers}.0, turn )`} * maxR * 0.6;
+			vec2 o = softDisk( i * 4 + own, ${blockers * 4}.0, turn ) * maxR * 0.6;
 			float d = unpackRGBAToDepth( textureLod( map, coord.xy + o, 0.0 ) ); // explicit LOD: no screen-space gradients inside a loop
 			float ref = coord.z + clamp( dot( slope, o ), -0.004, 0.004 );
 			if ( d < ref - ${(CONFIG.shadows.gap ?? 0.0004).toFixed(6)} ) { sum += d; hits += 1.0; }
 		}
-		float lit = 1.0;${steady ? ' vec2 team2 = softTeam( vec2( sum, hits ) ); sum = team2.x; hits = team2.y;' : ''}
-		if ( hits > ${steady ? '0.01' : '0.5'} ) {
+		float lit = 1.0; vec2 team2 = softTeam( vec2( sum, hits ) ); sum = team2.x; hits = team2.y;
+		if ( hits > 0.01 ) {
 			float radius = clamp( ( coord.z - sum / hits ) * spread, texel * 1.25, maxR );
 			lit = 0.0;
 			for ( int i = 0; i < ${taps}; i ++ ) {
-				vec2 o = ${steady ? `softDisk( i * 4 + own, ${taps * 4}.0, turn + 1.7 )` : `softDisk( i, ${taps}.0, turn + 1.7 )`} * radius;
+				vec2 o = softDisk( i * 4 + own, ${taps * 4}.0, turn + 1.7 ) * radius;
 				lit += step( coord.z + clamp( dot( slope, o ), -0.004, 0.004 ), unpackRGBAToDepth( textureLod( map, coord.xy + o, 0.0 ) ) );
 			}
 			lit /= ${taps}.0;
 		}
 		// share the result with the three pixels next to this one: four times the samples, a quarter of the grain
-		${steady ? 'lit = softTeam( vec2( lit ) ).x;' : 'vec2 even = mod( floor( gl_FragCoord.xy ), 2.0 ) * 2.0 - 1.0; lit -= dFdx( lit ) * even.x * 0.5; lit -= dFdy( lit ) * even.y * 0.5;'}
+		lit = softTeam( vec2( lit ) ).x;
 		return clamp( lit, 0.0, 1.0 );
 	}
 
 `;
   THREE.ShaderChunk.shadowmap_pars_fragment = chunk
-    .replace(fnHook, functions + fnHook)
+    .replace(fnHook, (CONFIG.shadows.steady ? steady : shared) + fnHook)
     .replace(bodyHook, `#if 1
 			shadow = softShadow( shadowMap, shadowMapSize, shadowRadius, shadowCoord.xyz );
 		#elif defined( SHADOWMAP_TYPE_PCF )`);
@@ -257,15 +296,12 @@ let atmosphereInstalled = false;
  * (standard, instanced foliage, water, sprites) by patching the shared fog shader chunks: haze that thins with height,
  * takes a little more blue than red out of what lies behind it, and adds the light it scatters towards the viewer
  * (strongest when looking towards the sun).
- * It also adds cloud shadows: two layers of soft noise, projected along the sun's rays, dim the direct
- * sunlight (never the sky light, so shaded ground keeps its colour). The pattern drifts with `scene.fog.near/far`.
- * Constants are baked from the active look; `scene.fog` supplies the drift, and enables fog.
+ * Its numbers come from CONFIG.haze; `scene.fog` only switches it on.
  */
 function installAtmosphere() {
   if (atmosphereInstalled) return;
   atmosphereInstalled = true;
-  const hz = CONFIG.haze, cl = CONFIG.clouds;
-  const edge = 0.5 + (0.5 - cl.cover) * 0.55 - cl.soft / 2; // noise level where shade starts (noise is centred on 0.5)
+  const hz = CONFIG.haze;
   const f = (n) => Number(n).toFixed(6);
   const v3 = (c) => { const k = colour(c); return `vec3(${f(k.r)}, ${f(k.g)}, ${f(k.b)})`; };
   const sun = new THREE.Vector3().fromArray(CONFIG.sun.position).normalize();
@@ -285,20 +321,6 @@ function installAtmosphere() {
       uniform vec3 fogColor;
       varying float vFogDepth;
       varying vec3 vFogWorld;
-      uniform float fogNear; // cloud drift x (in noise cells)
-      uniform float fogFar;  // cloud drift z
-      float hzHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float hzNoise(vec2 p) {
-        vec2 i = floor(p), f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hzHash(i), hzHash(i + vec2(1.0, 0.0)), f.x), mix(hzHash(i + vec2(0.0, 1.0)), hzHash(i + vec2(1.0, 1.0)), f.x), f.y);
-      }
-      // Share of direct sunlight reaching this point (1 = clear sky above, lower under a drifting cloud).
-      float cloudShade() {
-        vec2 p = (vFogWorld.xz - vFogWorld.y * ${`vec2(${f(sun.x / sun.y)}, ${f(sun.z / sun.y)})`}) / ${f(cl.size)} - vec2(fogNear, fogFar);
-        float n = hzNoise(p) * 0.65 + hzNoise(p * 2.7 + 31.0) * 0.35;
-        return 1.0 - ${f(CONFIG.cloudShadow ?? 0)} * smoothstep(${f(edge)}, ${f(edge + cl.soft)}, n);
-      }
       vec3 haze(vec3 c, vec3 world) {
         vec3 ray = world - cameraPosition; float dist = length(ray); ray /= max(dist, 1e-3);
         float t = ray.y * dist / ${f(hz.height)}; // rise along the ray, in heights over which the haze thins
@@ -308,15 +330,6 @@ function installAtmosphere() {
         return c * keep + (${v3(hz.sun)} * (0.02683 / (g * sqrt(g)) + 0.02387) + ${v3(hz.sky)}) * (1.0 - keep);
       }
     #endif`;
-  if (CONFIG.cloudShadow > 0) {
-    const hook = 'getDirectionalLightInfo( directionalLight, directLight );';
-    const chunk = THREE.ShaderChunk.lights_fragment_begin;
-    if (chunk.includes(hook)) THREE.ShaderChunk.lights_fragment_begin = chunk.replace(hook, `${hook}
-		#ifdef USE_FOG
-		directLight.color *= cloudShade();
-		#endif`);
-    else console.warn('Cloud shadows are off: this three.js version has a different light shader.');
-  }
   THREE.ShaderChunk.fog_fragment = /* glsl */`
     #ifdef USE_FOG
       gl_FragColor.rgb = haze(gl_FragColor.rgb, vFogWorld) * fogColor; // white, unless the outside is to look darker (Good Hope, seen from a room)

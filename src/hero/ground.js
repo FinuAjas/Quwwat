@@ -28,6 +28,30 @@ export const LIGHT_GLSL = /* glsl */`
   vec3 groundLight(vec2 p) { vec3 l = texture2D(tLight, (p - uRect.xy) * uRect.zw).rgb; return l * l * l * ${G.brightest.toFixed(1)}; }
   float sunShare(vec3 l) { return clamp((l.r - 1.0) / 2.4, 0.0, 1.0); } // 1 in full sun, 0 in the shade`;
 
+/**
+ * The picture cannot hold the shadows of cars on the move. Each pixel looks towards the sun itself: is one of the two boxes
+ * (body and cabin) of a car in the way? Then only the light of the sky is left, as in the open shade of the picture. Right under
+ * a car there is hardly any light at all.
+ */
+const CARS = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : CONFIG.traffic?.count ?? 0;
+const CAR_SHADE = CARS ? /* glsl */`
+  uniform mat4 uCars[${CARS}]; // from the world into each car's own frame: x its left, y up, z ahead
+  float hides(vec3 p, vec3 d, vec3 c, vec3 h, float soft) { // length of the ray p + d inside the box c +- h, softened
+    vec3 k = 1.0 / d, a = (c - h - p) * k, b = (c + h - p) * k, lo = min(a, b), hi = max(a, b);
+    return smoothstep(-soft, soft, min(hi.x, min(hi.y, hi.z)) - max(max(lo.x, max(lo.y, lo.z)), 0.0));
+  }
+  vec3 carShade(vec3 l, vec3 at) {
+    float shadow = 0.0, under = 0.0;
+    for (int i = 0; i < ${CARS}; i++) {
+      vec3 p = (uCars[i] * vec4(at, 1.0)).xyz; if (dot(p, p) > 60.0) continue;
+      vec3 d = normalize(mat3(uCars[i]) * uSun + 1e-4), e = max(abs(p) - vec3(0.70, 0.0, 1.95), 0.0);
+      shadow = max(shadow, max(hides(p, d, vec3(0.0, 0.58, 0.0), vec3(0.88, 0.30, 2.15), 0.10), hides(p, d, vec3(0.0, 1.12, -0.25), vec3(0.66, 0.30, 1.15), 0.14)));
+      under = max(under, exp(-dot(e, e) * 9.0) * 0.8);
+    }
+    return mix(l, min(l, vec3(0.80, 0.76, 0.72)), shadow) * (1.0 - under);
+  }` : /* glsl */`
+  vec3 carShade(vec3 l, vec3 at) { return l; }`;
+
 /** Paving: `f` = position inside a stone, returns how much of the pixel is joint. size = [length, width], j = joint width. */
 const PAVING = /* glsl */`
   vec2 stoneId; 
@@ -98,18 +122,21 @@ const FRAG = (surface) => /* glsl */`
   #include <fog_pars_fragment>
   uniform sampler2D tValley, tDetail; uniform vec4 uValley; uniform float uHighlight; uniform vec3 uGlow, uSun;
   varying vec3 vN; varying vec3 vCol;
-  ${NOISE_GLSL}${LIGHT_GLSL}${PAVING}
+  ${NOISE_GLSL}${LIGHT_GLSL}${CAR_SHADE}${PAVING}
   void main() {
     vec2 g = vFogWorld.xz, b = (g - uValley.xy) * uValley.zw, a = (g - uRect.xy) * uRect.zw, edge = min(a, 1.0 - a);
     float inside = smoothstep(0.0, 0.02, min(edge.x, edge.y)); vec3 radiance = vec3(0.0);
-    if (inside < 1.0) { vec3 far = texture2D(tValley, b).rgb; radiance = far * far * far * ${G.brightestValley.toFixed(1)}; }
+    if (inside < 1.0) { // the picture of the valley is coarse: leaves and twigs on top make up for it
+      vec3 far = texture2D(tValley, b).rgb, d = texture2D(tDetail, g * 0.625).rgb - 0.5, e = texture2D(tDetail, vec2(g.x * 0.8 - g.y * 0.6, g.x * 0.6 + g.y * 0.8) * 0.17).rgb - 0.5;
+      radiance = far * far * far * ${G.brightestValley.toFixed(1)} * exp2(d.g * 1.9 + e.g * 1.6 + (nB(g, 0.9) - 0.5) * 1.5);
+    }
     if (inside > 0.0) {
       vec3 n0 = normalize(vN), c = vec3(0.5); vec2 xz = g;
       if (abs(n0.y) < 0.5) g = vec2(dot(xz, normalize(vec2(-n0.z, n0.x))), vFogWorld.y); // upright faces: along the wall and up it
       vec3 e = texture2D(tDetail, vec2(g.x * 0.8 - g.y * 0.6, g.x * 0.6 + g.y * 0.8) * 0.17).rgb - 0.5, d = texture2D(tDetail, g * 0.625).rgb - 0.5; // once more turned and larger, against repetition
       float h = 0.0, wet = 0.0, px = length(fwidth(xz));
       ${surface}
-      vec3 l = groundLight(xz + n0.xz * 0.05); // the side of a kerb takes the light of the ground at its foot
+      vec3 l = carShade(groundLight(xz + n0.xz * 0.05), vFogWorld); // the side of a kerb takes the light of the ground at its foot
       float sun = sunShare(l) * (1.0 - smoothstep(0.02, 0.10, px));
       if (sun > 0.0) { // the low sun picks out every bump
         vec3 sx = dFdx(vFogWorld), sy = dFdy(vFogWorld), r1 = cross(sy, n0), r2 = cross(n0, sx); float det = dot(sx, r1);
@@ -130,7 +157,7 @@ export function createGround(sunDir) {
     tDetail: { value: texture(`${LIVE}surface/ground-detail.webp`, { repeat: true, anisotropy: 8 }) }, tNoise: { value: texture(`${LIVE}surface/noise.webp`, { repeat: true, anisotropy: 8 }) },
     tLight: { value: texture(`${LIVE}ground-light${QUALITY.fullPictures ? '' : '-small'}.webp`, { anisotropy: 4 }) }, tValley: { value: texture(`${LIVE}ground-valley.webp`, { anisotropy: 4 }) },
     uRect: { value: new THREE.Vector4(x0, -y1, 1 / (x1 - x0), 1 / (y1 - y0)) }, uValley: { value: new THREE.Vector4(u0, -v1, 1 / (u1 - u0), 1 / (v1 - v0)) },
-    uGlow: { value: new THREE.Color(1, 0.7, 0.4) }, uSun: { value: sunDir },
+    uGlow: { value: new THREE.Color(1, 0.7, 0.4) }, uSun: { value: sunDir }, uCars: { value: Array.from({ length: CARS }, () => new THREE.Matrix4().makeTranslation(1e5, 0, 0)) },
   };
   const made = new Map();
   function material(name, colours) {
@@ -148,5 +175,5 @@ export function createGround(sunDir) {
     });
   }
   const ready = Promise.all([uniforms.tLight, uniforms.tValley, uniforms.tDetail, uniforms.tNoise].map((u) => u.value.ready));
-  return { apply, uniforms, ready };
+  return { apply, uniforms, ready, cars: uniforms.uCars.value };
 }

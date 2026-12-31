@@ -54,7 +54,7 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
   const forest = await createForest({ renderer, scene, lights, heightAt });
   const trees = await createNearTrees({ renderer, forest, sun: lights.sun });
   scene.add(forest.group, trees.group);
-  const [plants, grass, vehicles, birds] = await Promise.all([createPlants({ lights, trees }), createGrass({ light, lights }), createVehicles({ renderer, lights, forest }), createBirds(scene, lights.sunDir)]);
+  const [plants, grass, vehicles, birds] = await Promise.all([createPlants({ lights, trees }), createGrass({ light, lights }), createVehicles({ renderer }), createBirds(scene, lights.sunDir)]);
   const map = await loadMap('walk'), people = await createPeople({ light, lights, map, traffic: vehicles.traffic });
   scene.add(plants.group, grass.group, vehicles.group, people.group);
   const rig = createRig({ camera, dom: renderer.domElement, size: () => ({ w: stage.clientWidth || innerWidth, h: stage.clientHeight || innerHeight }) });
@@ -96,7 +96,7 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
   vehicles.traffic.guest = people.guest = () => (tour.state.mode === 'walk' ? rig.eye.at : null); // cars and people heed a visitor on foot
   const clock = new THREE.Clock(); let now = 0;
   function draw(t = now, dt = 0) {
-    renderer.info.reset(); rig.update(dt); tour.update(dt); lights.update(t); trees.update(t, camera); plants.update(t, camera); grass.update(t); vehicles.traffic.update(dt); vehicles.update(camera); people.update(dt, camera); birds.update(t, camera); ui?.update(dt);
+    renderer.info.reset(); rig.update(dt); tour.update(dt); trees.update(t, camera); plants.update(t, camera); grass.update(t); vehicles.traffic.update(dt); vehicles.update(camera); people.update(dt, camera); birds.update(t, camera); ui?.update(dt);
     light.drawMoving([...vehicles.moving, ...people.moving]); post.update(t); post.render();
   }
   function frame() { const dt = Math.min(clock.getDelta(), 0.1); now += dt; if (perf.tick()) draw(now, dt); }

@@ -74,11 +74,16 @@ export function createHills({ scene, lights, forest, heightAt }) {
       #include <common>
       #include <fog_pars_fragment>
       uniform vec3 uSun, uSky, uSunDir; uniform float uTrees; varying vec3 vNormalW; varying float vSun;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
       void main() {
         vec3 n = normalize(vNormalW); vec2 p = vFogWorld.xz, s = normalize(uSunDir.xz); float px = length(fwidth(p));
         // crowns: bumps of 9 to 20 m, bright on the side of the sun
-        float a = hzNoise(p / 13.0), b = hzNoise((p + s * 5.0) / 13.0), c = hzNoise(p / 6.1), d = hzNoise((p + s * 2.4) / 6.1), show = 1.0 - smoothstep(5.0, 16.0, px);
-        float crowns = mix(0.55, clamp(0.55 + (a - b) * 1.7 + (c - d) * 0.8, 0.0, 1.6) * (0.35 + 0.9 * a), show), patches = hzNoise(p / 90.0) * 0.6 + hzNoise(p / 37.0) * 0.4;
+        float a = noise(p / 13.0), b = noise((p + s * 5.0) / 13.0), c = noise(p / 6.1), d = noise((p + s * 2.4) / 6.1), show = 1.0 - smoothstep(5.0, 16.0, px);
+        float crowns = mix(0.55, clamp(0.55 + (a - b) * 1.7 + (c - d) * 0.8, 0.0, 1.6) * (0.35 + 0.9 * a), show), patches = noise(p / 90.0) * 0.6 + noise(p / 37.0) * 0.4;
         float bare = smoothstep(uTrees * 0.75, uTrees, vFogDepth); // where the trees end
         vec3 leaf = mix(vec3(0.0052, 0.0088, 0.0024), vec3(0.0085, 0.0108, 0.0032), patches) * mix(0.30, 1.0, bare);
         float sunlit = vSun * clamp(dot(n, uSunDir) * 1.7 + 0.12, 0.0, 1.0);

@@ -211,7 +211,7 @@ async function run() {
 
   const manifest = {
     set: SET, created: new Date().toISOString(), commit: params.get('commit') ?? null,
-    capture: { tier: 'high', look: configModule.LOOK_NAME, time: T, hidden: HIDE, postProcessing: false },
+    capture: { tier: 'high', time: T, hidden: HIDE, postProcessing: false },
     layout: { pxToMetres: PX, originPx: [800, 600], frame: LAYOUT, note: 'top.png: 1 image pixel = 1 layout pixel; top-wide.png: 1 image pixel = 2 layout pixels, same centre' },
     areaPx: PLAN3_AREA_PX,
     views: records, models, groups, meshes,

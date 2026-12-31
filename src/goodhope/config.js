@@ -40,10 +40,9 @@ export const CONFIG = {
 
   // sun, sky and haze are the ones of the design pictures (tools/mockups/good-hope/shots_gh.py)
   sun: { color: [1, 0.824, 0.604], intensity: 2.918, position: [-127.7, 101.7, 189.3], shadowExtent: 60, shadowFar: 500 },
-  sky: { image: true, around: true, halo: !QUALITY.bloom, path: `./public/goodhope3d/sky/${QUALITY.fullPictures ? '' : 'small/'}`, strip: [-1, 48], gain: UNIT, ground: [0.05, 0.05, 0.03], top: [0.03, 0.055, 0.1], horizon: [0.22, 0.2, 0.17] },
+  sky: { halo: !QUALITY.bloom, path: `./public/goodhope3d/sky/${QUALITY.fullPictures ? '' : 'small/'}`, strip: [-1, 48], gain: UNIT, ground: [0.05, 0.05, 0.03], top: [0.03, 0.055, 0.1], horizon: [0.22, 0.2, 0.17] },
   haze: { density: 0.00022, height: 60, tint: [0.86, 1, 1.22], sun: [0.817, 0.673, 0.494], sky: [0.0282, 0.0507, 0.0926] },
   ground: { brightest: 5 }, // only read by the shared ground module when it loads
-  clouds: { size: 210, wind: [5.5, 2.2], cover: 0.4, soft: 0.2 }, cloudShadow: 0,
   // the sun for the opened building stands higher, so that it shines into the rooms
   highSun: { color: [1, 0.897, 0.755], intensity: 2.7, position: [-90.4, 182.8, 144.6] },
   exposure: 2 ** -0.85 / UNIT,
@@ -60,6 +59,7 @@ export const CONFIG = {
   shadows: { softness: 0.014, maxBlur: 0.8, gap: 0.00022, steady: true }, roomShadows: { softness: 0.01, maxBlur: 0.35 },
 
   // light on the trees; turn = angle in degrees by which the tree pictures (lit from 238 degrees) are turned towards this sun (214)
-  forest: { list: './public/goodhope3d/trees.bin', sun: 0.80, sky: [0.80, 0.83, 0.49], deepSky: 0.35, deepSun: 0.2, bark: [0.57, 0.50, 0.54], fronds: [0.24, 0.55], hotspot: 0.85, sunMap: true, turn: 24, solid: SOLID },
+  // tooClose: visitors on foot stand right next to trees, so these never dissolve
+  forest: { list: './public/goodhope3d/trees.bin', sun: 0.80, sky: [0.80, 0.83, 0.49], deepSky: 0.35, deepSun: 0.2, bark: [0.57, 0.50, 0.54], fronds: [0.24, 0.55], hotspot: 0.85, sunMap: true, turn: 24, tooClose: [0, 0.01], solid: SOLID },
   birds: { count: 11, flocks: [7, 4], centre: [20, -18], radius: [44, 30], wander: 12, height: 28, speed: 8.5, size: 1.45, spread: 0.55, gap: 1.7 }, // two flocks of egrets on opposite sides of a circle around the building
 };
