@@ -79,7 +79,7 @@ What was done:
 ### Open items (carry forward)
 
 1. **Real devices** — how fast and how sharp the models are on an ordinary phone and an office computer can only be seen there. `?debug` shows the numbers.
-2. **Link preview** — as in Run 4 item 3; it also needs https://quwwatgroup.com to work (GitHub → Settings → Pages → "Enforce HTTPS").
+2. **Link preview** — checked on the published site: https works, and all five pages hand out their title, text, picture (1200×630, under 280 KB) and tab icon. The card itself can only be seen in WhatsApp, which may keep the old one of links that were shared before.
 3. **Placeholder contact details and address** — the enquiry forms still use `enquiries@mountaincourtyard.example`, which does not exist.
 4. The points of Run 4 that concern Mountain Courtyard.
 
