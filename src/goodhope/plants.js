@@ -152,9 +152,9 @@ const FRAG = /* glsl */`
   float sunHere() {
     #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
       vec3 c = vDirectionalShadowCoord[0].xyz / vDirectionalShadowCoord[0].w; vec2 e = min(c.xy, 1.0 - c.xy); float k = smoothstep(0.0, 0.03, min(e.x, e.y)); if (k <= 0.0) return vShare * 0.55;
-      vec2 t = 1.0 / directionalLightShadows[0].shadowMapSize; float a = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853; vec2 x = vec2(cos(a), sin(a)) * t * 1.6, y = vec2(-x.y, x.x);
-      float s = texture2DCompare(directionalShadowMap[0], c.xy + x, c.z) + texture2DCompare(directionalShadowMap[0], c.xy - x, c.z) + texture2DCompare(directionalShadowMap[0], c.xy + y * 0.6, c.z) + texture2DCompare(directionalShadowMap[0], c.xy - y * 0.6, c.z);
-      return mix(vShare * 0.55, s * 0.25, k);
+      vec2 m = directionalLightShadows[0].shadowMapSize, q = c.xy * m - 0.5, f = fract(q), a = (floor(q) + 0.5) / m, b = a + 1.0 / m; // the four nearest dots of the map, blended: no grain, however close one looks
+      float s = mix(mix(texture2DCompare(directionalShadowMap[0], a, c.z), texture2DCompare(directionalShadowMap[0], vec2(b.x, a.y), c.z), f.x), mix(texture2DCompare(directionalShadowMap[0], vec2(a.x, b.y), c.z), texture2DCompare(directionalShadowMap[0], b, c.z), f.x), f.y);
+      return mix(vShare * 0.55, s, k);
     #else
       return vShare * 0.55;
     #endif
