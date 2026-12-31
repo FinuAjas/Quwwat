@@ -207,6 +207,31 @@ def ground_pictures():
     return out
 
 
+def bars(p):
+    """dark bars behind the joints between the blue panes (marked by a slat / glass coordinate of -9): through the open
+    joints one saw pieces of the yellow and white walls in the stairs, and from the stairs they were bright lines"""
+    q = p['mat'] == MATS.index('blueglass')
+    P, out = p['P'][q], []
+    for y in np.unique(np.round(P[..., 1], 3)):
+        f = P[(np.abs(P[..., 1] - y) < .001).all(1)]
+        front = 1 if y < 8 else -1
+        y += .004 * front
+        for a, lo, hi in ((0, f[..., 2].min(), f[..., 2].max()), (2, f[..., 0].min(), f[..., 0].max())):
+            e = np.unique(np.round(f[..., a], 3))
+            for g0, g1 in zip(e[1:-1:2], e[2::2]):
+                assert g1 - g0 < .03, (y, a, g0, g1)
+                c = [(g0 - .012, lo), (g1 + .012, lo), (g1 + .012, hi), (g0 - .012, hi)]
+                c = np.array([(u, y, v) if a == 0 else (v, y, u) for u, v in c])
+                c = c if (np.cross(c[1] - c[0], c[2] - c[0])[1] < 0) == (front > 0) else c[::-1]
+                out += [(c[[0, 1, 2]], -front), (c[[0, 2, 3]], -front)]
+    n, no = len(out), np.zeros(len(out), bool)
+    N = np.zeros((n, 3, 3))
+    N[..., 1] = np.array([d for _, d in out])[:, None]
+    log('bars behind the joints of the blue front', n // 2)
+    p.update({k: np.concatenate([p[k], v]) for k, v in dict(P=np.array([c for c, _ in out]), N=N, js=np.full((n, 3, 2), -9.), mat=np.full(n, MATS.index('blueglass')), storey=np.full(n, -1), r=np.zeros(n), flat=no, rest=no, level=no).items()})
+    return n
+
+
 def main():
     os.makedirs(PUBLIC, exist_ok=True)
     b, g = load_part('building'), load_part('ground')
@@ -239,6 +264,7 @@ def main():
         n = int(lamp.sum())
         yes = np.ones(n, bool)
         p.update({k: np.concatenate([p[k], v]) for k, v in dict(P=raw['P'][lamp].astype('f8'), N=raw['N'][lamp], js=raw['js'][lamp], mat=np.full(n, MATS.index('lamp')), storey=np.full(n, -1), r=raw['r'][lamp], flat=~yes, rest=yes, level=~yes).items()})
+        n += bars(p) if name == 'building' else 0
         uv, e = np.concatenate([uv, np.zeros((n, 3, 4))]), np.concatenate([e, np.zeros((n, 3, 3))])
         c = p['P'].mean(1)
         near = (np.abs(p['P'][..., 0] - 11.5) < 27).all(1) & (np.abs(p['P'][..., 1] - 8) < 30).all(1)
