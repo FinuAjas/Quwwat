@@ -14,7 +14,7 @@ Blender's Cycles engine, and the result is stored:
 | In the scene | Where its light comes from |
 |---|---|
 | Buildings, walls, pergolas, cars, people, low plants, rocks | sky light and bounced light are stored per point or per object; direct sun is real time, with a real-time shadow |
-| Ground, roads, lawns, valley floor | a picture of the light seen from above (`ground-light*.webp`, `ground-valley.webp`) |
+| Ground, roads, lawns, valley floor | a picture of the light seen from above (`ground-light*.webp`, `ground-valley*.webp`) |
 | Trees in the distance | photographs of each tree from 64 directions (`trees/`), on cards cut along the outline of the tree (`tree_outlines.py`) |
 | Trees close by, palms, shrubs, grass | modelled branches with photographed leaves (`plants/`) |
 | Paint, glass and water | a panorama from the middle of the site (`sky/`) |

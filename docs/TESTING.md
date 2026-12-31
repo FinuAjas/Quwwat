@@ -6,6 +6,85 @@ forward until they are fixed.
 
 ---
 
+## Run 5 — 2026-12-31
+
+**Build:** branch `claude/quirky-faraday-ml6415`: visitors can zoom right up to everything, and the children's play area and the
+amphitheatre are modelled down to bolts, chains and cushions.
+**Pages:** `index.html`, `mountain-courtyard.html`, `good-hope-flats.html`; without 3D also `about.html`, `contact.html`.
+**Viewports:** 1440×900, 1280×720, 1280×800, 390×844 (phone, with touch). **Tiers:** ultra, high, low; low and high also with "reduce motion".
+**Note:** as in Runs 3 and 4, scripted in headless Chromium **without a graphics card**: no frame rates.
+
+### New
+
+| What | Details | Files |
+|---|---|---|
+| Zoom | Up to 6 m from everything (before: 35 m), towards what is under the cursor or between two fingers. The camera climbs over walls, roofs, steps and parked cars; trees and people right in front of it make way; the view close up is lower, and it no longer begins to turn by itself. | `src/hero/controls.js`, `src/hero/obstacles.js`, `src/hero/forest.js`, `src/hero/trees.js`, `src/hero/popups.js` |
+| Children's play area | Play tower with roof and flag, two slides, a tunnel slide and a climbing ramp; swings on chains; carousel with a striped roof; see-saw; climbing dome; spring riders; toadstools; soft floor in several colours with safety zones and hopscotch; crayon posts and an arch at the entrance; scooter, pushchair, school bags, balloons | `tools/live3d/details_play.py`, `src/hero/ground.js`, `src/model/play.js` |
+| Amphitheatre | Marble stage with carpet, sofa, brass lamps, umbrellas, flower carpet (pookalam), cake and gift tables, loudspeakers, microphone and film camera; carved and gilded timber frame with mango leaves; on the steps a red runner, seat cushions, lanterns, flower pots, small lights and handrails with garlands; welcome board | `tools/live3d/details_stage.py` |
+| Garlands | Close up every marigold and rose has petals | `src/hero/blossoms.js`, `tools/live3d/blossoms.py` |
+| Light | Worked out again for both places, for every point of the new things and three times as fine on the ground | `tools/live3d/details.py`, `src/hero/details.js` |
+| Loading | A plain version of both places comes with the first picture. Desktops fetch the detailed one afterwards, phones a lighter one when the camera comes near. Phones also get a smaller picture of the valley floor. | `src/hero/details.js`, `src/hero/packed.js` |
+| Views | "Recreation Zone" shows the play area itself, with its entrance in front; choosing "Amphitheatre" shows the stage from the seats' side instead of the back of the wall, "Children's Play Area" shows the whole place | `src/hero/config.js`, `src/hero/hotspots.js` |
+
+The arch, the coloured posts, the toadstools and everything for the wedding are ideas; the site plan does not show them.
+
+### Fixes made in this run
+
+| Fix | Files |
+|---|---|
+| Close up, faces had holes instead of eyes, some shoes were missing and one looked through the gap between headscarf and face. | `tools/live3d/people_prep.py`, `src/hero/people.js` |
+| Guests in the amphitheatre sat 10 to 30 cm too far back, with their calves inside the stone. | `tools/live3d/world2.py` |
+| The dress of a clapping guest broke into pieces while she clapped. | `tools/live3d/people_pack.py` |
+| The slopes of the south gate's roof did not reach its edges. | `src/model/structures.js` |
+| Soil and lawn looked grainy close up. | `src/hero/ground.js` |
+| Black and blue dots in the garlands on phones. | `src/hero/people.js`, `src/hero/surfaces.js` |
+| Clothes had flaws that show now that visitors come this close: the bride's skirt was open at the back, sarees had frayed sleeves and holes at neck and hem, the hands of girls with bent arms were wrapped in cloth, their tights lay on top of the shoes, and narrow folds were black slits. | `tools/mockups/lib/drape.py`, `tools/live3d/people_prep.py`, `tools/live3d/people_pack.py`, `tools/live3d/world2.py` |
+| The joints between wall stones looked like small stairs close up. | `src/hero/surfaces.js` |
+| The inside of bushes and potted plants was a blur close up, and some bushes were bald on one side (the large one behind the amphitheatre, for example). | `src/hero/garden.js`, `tools/live3d/pack_near.py` |
+| Grain in the shade of trees, on things right in front of the camera (less of it now). | `src/hero/lighting.js` |
+| The size report counts what is loaded later for close views. | `tools/build_assets.py` |
+| The nine site photos, both loading pictures and the picture for shared links were taken again. | `public/assets/images/` |
+
+### Results
+
+| | Check | Result |
+|---|---|---|
+| ✅ | 3D scene loads, card opens, tour runs, all 9 pictures of the strip are there; no errors or warnings in the console | home page: ultra, high, low, high and low with "reduce motion"; Mountain Courtyard: high, low |
+| ✅ | The + button brings the camera to 6.0 m at the amphitheatre and at the play area, and the detailed version is shown there | the same seven visits |
+| ✅ | Phone: the detailed versions are fetched when the camera comes near, not before | aerial view: none; main building: amphitheatre; play area: both |
+| ✅ | All 8 places: the camera ends where the place can be seen, starting from the aerial view, the main building and a low angle | 24 of 24 on a desktop, 24 of 24 on a phone |
+| ✅ | No label covers the open card and the card stays clear of the menu bar (1280×720) | 8 of 8 |
+| ✅ | Labels and the places themselves react to a click (1280×800) and to a tap (390×844); a place under the mouse or a chosen one lights up in its own colours | 8 of 8 each |
+| ✅ | Moving cars, one full lap (984 m, 144.4 s), measured with the page's own code: never closer to the play area's things than 1.04 m, to the amphitheatre's than 1.52 m, to a person than 0.42 m; wheels at most 3 cm below the road | |
+| ⚠️ | The same: at a small step in the parking drive a wheel is up to 24 cm above the road for a moment | as in Run 4 |
+| ✅ | Pages without 3D (`?3d=off`, About, Contact, Good Hope Flats), desktop and phone: no errors, no hidden parts, no sideways scroll | 10 of 10 |
+| ✅ | Good Hope Flats, which shares the light and surface code: same pictures as before in 3 views (0.2 % of the pixels differ slightly), tour outside and through the rooms without errors | pictures: high; tour: high, low |
+| ✅ | `tools/validate-model.html`: 27 passed | 1 warning: 43 materials, budget 40 |
+| ✅ | Gzipped copies: same bytes as the originals; also when the host unpacks or refuses them, when a copy is damaged and in browsers that cannot unpack them | 6 situations, 9 files each |
+| ✅ | `python tools/build_assets.py --report` | desktop 8.4 MB of 11, phone 6.8 MB of 7; later, for close views: desktop 8.5 MB, phone 0.8 MB |
+| ⚠️ | On phones, and on computers so slow that the scene drops to "low", trees right in front of the camera are soft photographs | as before; real leaves there would cost too much |
+
+#### Quality tiers
+
+| Tier | draw calls | triangles | the same on Run 4's version | right up close (6 m) | scene files |
+|---|---|---|---|---|---|
+| low (phone 390×844) | 81–272 | 0.41–0.96 M | 107–277, 0.41–0.92 M | 129–232, 0.84–1.37 M | 5.7 MB, then 0.8 MB when the camera comes near |
+| mid (1440×900) | 98–259 | 0.60–1.31 M | 98–264, 0.59–1.04 M | 174–265, 1.41–2.08 M | 7.2 MB, then 8.3 MB for close views |
+| high (1440×900) | 114–271 | 0.76–1.38 M | 118–276, 0.75–1.08 M | 187–281, 1.48–2.15 M | the same |
+| ultra (1440×900) | 116–273 | 0.93–1.40 M | 118–278, 0.92–1.11 M | 187–278, 1.54–2.31 M | the same |
+
+Range over six camera presets, and over four close views of the two places. Counted with `?still`, which keeps full detail; without a
+graphics card the scene lowers its detail by itself, so the numbers in Run 4 are smaller than those measured here for the same version.
+
+### Open items (carry forward)
+
+1. **Frame rate on real devices** — as in Run 3 item 1. The two places are heavier close up now, so this matters more than before.
+2. **What still differs from the plan** — as in Run 4 item 2.
+3. **Link preview** — as in Run 4 item 3.
+4. **Road outside the south gate, placeholder contact details, map pin, long cache headers** — as in Run 3 items 2 to 5.
+
+---
+
 ## Run 4 — 2026-12-31
 
 **Build:** branch `claude/quirky-faraday-ml6415`: the 3D model matched with the site plan (`public/assets/images/site-render.webp`) in
