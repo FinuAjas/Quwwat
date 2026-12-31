@@ -11,3 +11,6 @@ __pycache__/
 # packages for tools/live3d/*.mjs (npm install --prefix tools/live3d)
 node_modules/
 package-lock.json
+
+# photographs kept by tools/share/make.py
+tools/share/work/
