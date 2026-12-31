@@ -108,7 +108,7 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
   }
   function frame() { const dt = Math.min(clock.getDelta(), 0.1); now += dt; if (perf.tick()) perf.frame(() => draw(now, dt)); }
   const app = { THREE, CONFIG, QUALITY, OUTSIDE, renderer, scene, camera, lights, light, shell, glass, windows, forest, trees, plants, grass, vehicles, people, map, birds, post, perf, rig, tour, draw, drawShadows, fit, fitSun, get rooms() { return rooms; }, get ui() { return ui; } };
-  if (dock) ui = createUi({ hero, stage, app, dock });
+  if (dock) { ui = createUi({ hero, stage, app, dock }); prepare.order([ui.rings.mesh]); }
   if (!still) app.slow = !(await perf.calibrate(() => draw(0, 0))); // the first pictures are drawn behind the loading screen
   /** What nobody needs for the first look follows while the model is on screen: large pictures of the trees, all leaves of plants close by, people in full detail. */
   async function finer() { for (const part of [forest, plants, people]) await part.finer(breathe).catch((err) => console.warn('A part for close views could not be loaded', err)); }

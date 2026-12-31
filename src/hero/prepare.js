@@ -78,7 +78,7 @@ export function createPreparation({ renderer, scene, camera, post }) {
 
   const api = {
     /** `objects`: groups or meshes. `within`: the scene they are drawn in, if it is not the main one. */
-    order(objects, { cut = false, target = post.picture, within = scene } = {}) { const list = parts(objects); compile(cut ? list.filter(cutting) : list, target, within, cut); return api; },
+    order(objects, { cut = false, target = post.picture, within = scene } = {}) { const list = parts(objects); if (cut) { compile(list.filter(cutting), target, within, true); compile(list.filter((o) => !cutting(o)), target, within, false); } else compile(list, target, within, false); return api; },
     orderShadows(objects, { cut = false } = {}) {
       const { fog } = scene; scene.fog = null; // shadow maps know no haze
       try {

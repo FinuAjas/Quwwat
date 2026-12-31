@@ -67,7 +67,8 @@ function leafMaterial(uniforms) {
           r.directDiffuse += max(-dot(n, l.direction), 0.0) * l.color * RECIPROCAL_PI * leafThrough;
         }
         #undef RE_Direct
-        #define RE_Direct RE_Direct_Leaf`)
+        #define RE_Direct RE_Direct_Leaf
+        #define LIGHT_THROUGH`)
       .replace('#include <lights_fragment_maps>', `
         vec3 skyFront = around(normalize(leafN + N * front * 0.6)), skyBack = around(-normalize(leafN + N * front * 0.6)); float shut = clamp(open * 2.4, 0.0, 1.0);
         irradiance += skyFront * shut * ${(Math.PI * K).toFixed(6)}; reflectedLight.indirectDiffuse += leafThrough * skyBack * shut * ${K.toFixed(6)};
