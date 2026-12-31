@@ -289,7 +289,8 @@ function installSoftShadows() {
 		vec2 lit = vec2( 1.0 ); float radius = texel, slit = 0.0; vec2 team2 = softTeam( vec2( sum, hits ) ); sum = team2.x; hits = team2.y; // lit = the sun that comes through, out of how much
 		vec3 cell = softCell(), mid = coord + dx * ( 0.5 - team.x ) + dy * ( 0.5 - team.y ); // the middle of the four pixels
 		bool blocked = hits > 0.01, crisp = false, all = false;
-		if ( blocked ) { lit.x = 0.0; radius = clamp( ( mid.z - sum / hits ) * spread, texel * 2.2, maxR ); crisp = radius < texel * 2.3; all = ! crisp && hits > ${blockers}.0 - 0.01 && radius <= maxR * 0.6; }
+		bool wide = softTeam( vec2( max( dot( dx.xy, dx.xy ), dot( dy.xy, dy.xy ) ) ) ).x > texel * texel * 6.0; // far away one pixel covers many dots of the map: the points are spread over all of it, or thin stripes of shade turn into a flickering pattern
+		if ( blocked ) { lit.x = 0.0; radius = clamp( ( mid.z - sum / hits ) * spread, texel * 2.2, maxR ); crisp = radius < texel * 2.3 && ! wide; all = ! crisp && hits > ${blockers}.0 - 0.01 && radius <= maxR * 0.6; }
 		// everything near seems to be blocked: full shade, no need to look closer. Unless a first look with the fine pattern finds a slit that the sun shines through
 		if ( all ) for ( int i = 0; i < ${taps}; i += ${Math.ceil(taps / 5)} ) {
 			vec2 o = softDisk( i * 4 + own, ${taps * 4}.0, turn + 1.7 ) * radius;
@@ -305,7 +306,7 @@ function installSoftShadows() {
 				}
 			} else {
 				for ( int i = 0; i < ${taps}; i ++ ) {
-					vec2 o = softDisk( i * 4 + own, ${taps * 4}.0, turn + 1.7 ) * radius;
+					vec2 q = fract( float( i * 4 + own ) * vec2( 0.7548777, 0.5698403 ) ) - 0.5, o = softDisk( i * 4 + own, ${taps * 4}.0, turn + 1.7 ) * radius + dx.xy * q.x + dy.xy * q.y;
 					lit.x += step( coord.z + clamp( dot( slope, o ), -0.004, 0.004 ), unpackRGBAToDepth( textureLod( map, coord.xy + o, 0.0 ) ) );
 				}
 				lit.y = ${taps}.0;
