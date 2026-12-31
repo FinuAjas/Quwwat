@@ -236,6 +236,40 @@ def _fill(img, ok, w, h, off):
                 good[q] = True
 
 
+def apart(L, isl, width, rim=2):
+    """The same areas in another arrangement: each begins at an even place and has a rim of its own on every side, so nothing
+    from its neighbours mixes in when the picture is made half as large or is stored with losses. isl: area number of every
+    triangle in L['corner']"""
+    even = lambda n: -(-n // 2) * 2
+    at, H = pack([(min(even(int(w) + 2 * rim), width), even(int(h) + 2 * rim)) for w, h in L['size']], width)
+    at = at + np.minimum(rim, (width - L['size']) // 2)
+    move = at - L['at']
+    tri = L['corner'] - L['at'][isl][:, None] - .5
+    mid = tri.mean(1)
+    assert ((mid > -1) & (mid < L['size'][isl])).all(1).mean() > .8, 'these are the numbers of other areas'
+    return dict(L, at=at, height=int(H), corner=L['corner'] + move[isl][:, None], x=L['x'] + move[L['own'], 0], y=L['y'] + move[L['own'], 1])
+
+
+def small(L, isl, values, weight, times, width):
+    """Something that changes slowly, such as the colour of the light, `times` smaller in a picture with an arrangement of its
+    own. values: (pixels, channels), weight: how much each pixel counts. Returns the picture and the places of the triangles' corners"""
+    from scipy.ndimage import gaussian_filter, map_coordinates
+    w, h, off = L['size'][:, 0].astype(int), L['size'][:, 1].astype(int), L['off']
+    w2, h2 = (np.where(s > 1, np.maximum(2, np.ceil((s - 1) / times).astype(int) + 1), 1) for s in (w, h))
+    at, H = pack([(int(a) + 2, int(b) + 2) for a, b in zip(w2, h2)], width)
+    at, im, s = at + 1, np.zeros((int(H), width, values.shape[1])), times * .45
+    for i in range(len(w)):
+        o = slice(off[i], off[i + 1])
+        v, m = values[o].reshape(h[i], w[i], -1), weight[o].reshape(h[i], w[i], 1) + 1e-6
+        v = gaussian_filter(v * m, (s, s, 0), mode='nearest') / gaussian_filter(m, (s, s, 0), mode='nearest')
+        q = np.meshgrid(np.linspace(0, h[i] - 1, h2[i]), np.linspace(0, w[i] - 1, w2[i]), indexing='ij')
+        v = np.stack([map_coordinates(v[..., c], q, order=1) for c in range(v.shape[2])], -1)
+        x, y = at[i]
+        im[y - 1:y + h2[i] + 1, x - 1:x + w2[i] + 1] = np.pad(v, ((1, 1), (1, 1), (0, 0)), 'edge')
+    scale = (np.stack([w2, h2], 1) - 1) / np.maximum(L['size'] - 1, 1)
+    return im, at[isl][:, None] + (L['corner'] - L['at'][isl][:, None] - .5) * scale[isl][:, None] + .5
+
+
 def finish(L, light, ok, rad=2, tight=.35, passes=2):
     """light of every pixel (all areas one after the other) -> one picture (height, width, 3)"""
     w, h, off = L['size'][:, 0], L['size'][:, 1], L['off']
@@ -300,3 +334,39 @@ def inside(corner, width, height, *more):
         return out, np.zeros(0, int), *(np.zeros((0, 3, b - a)) for a, b in zip(k, k[1:]))
     r = np.array(rows)
     return out, np.array(of), *(r[..., a:b] for a, b in zip(k, k[1:]))
+
+
+def within(L, isl, *more):
+    """Large faces reach beyond the part of them that can be seen, for which alone there is light. They are cut along the border
+    of their area, and all that lies beyond takes the light at this border: through a hairline gap in a corner one would see
+    the light of other places there. more: (n, 3, k) arrays that are cut the same way. Returns the numbers of the faces that
+    were replaced, and for the new ones: number of the old face, L['corner'], more"""
+    lo = L['at'][isl] + .5
+    hi = lo + L['size'][isl] - 1
+    out = np.flatnonzero(np.maximum(lo[:, None] - L['corner'], L['corner'] - hi[:, None]).max((1, 2)) > .6)
+    of, rows = [], []
+    k = np.cumsum([0, 2] + [m.shape[-1] for m in more])
+    for i in out:
+        pieces = [np.concatenate([L['corner'][i]] + [m[i] for m in more], -1).astype('f8')]
+        for axis, limit in ((0, lo[i, 0]), (0, hi[i, 0]), (1, lo[i, 1]), (1, hi[i, 1])):
+            cut = []
+            for poly in pieces:
+                d = poly[:, axis] - limit
+                for sign in (1, -1):
+                    new = []
+                    for a in range(len(poly)):
+                        b = (a + 1) % len(poly)
+                        if d[a] * sign >= 0:
+                            new.append(poly[a])
+                        if d[a] * d[b] < 0:
+                            new.append(poly[a] + (poly[b] - poly[a]) * d[a] / (d[a] - d[b]))
+                    if len(new) > 2 and np.ptp([v[axis] for v in new]) > 1e-6:
+                        cut.append(np.array(new))
+            pieces = cut
+        for poly in pieces:
+            poly[:, :2] = np.clip(poly[:, :2], lo[i], hi[i])
+            for a in range(1, len(poly) - 1):
+                of.append(i)
+                rows.append(poly[[0, a, a + 1]])
+    r = np.array(rows).reshape(-1, 3, k[-1])
+    return out, np.array(of, int), *(r[..., a:b] for a, b in zip(k, k[1:]))

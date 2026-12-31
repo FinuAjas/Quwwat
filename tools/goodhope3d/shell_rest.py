@@ -29,9 +29,13 @@ def tree(P):
 def turned(rays=24):
     """Larger faces of the walls that are still missing, the right way round. The materials of the approved building have two
     sides, so nobody noticed that the edges of its openings face into the wall; step 1 took them for hidden. The furnished
-    floor has its own edges round windows and doors: `storey` says which floor they stand on, -1 = none of these."""
+    floor has its own edges round windows and doors: `storey` says which floor they stand on, -1 = none of these. Last: do they
+    get light of their own? The others continue a wall that is there, and take its light."""
     raw, names = load('raw_building'), np.array([m.replace('gh_', '') for m in undump('raw_building')])
-    kept = [load('shell_building')['P'], load('shell_rest')['P'][~load('shell_rest')['known']]] if len(sys.argv) > 1 else [load('shell_building')['P']]
+    kept = [load('shell_building')['P']]
+    if len(sys.argv) > 1:
+        q = load('shell_rest')
+        kept.append(q['P'][~q['known'] & ~q['turned']])
     P, K, mat = raw['P'].astype('f8'), np.concatenate(kept).astype('f8'), names[raw['mat']]
     (n, a), kn = face_normals(P), face_normals(K)[0]
     R = load('rooms')['P'].astype('f8')
@@ -58,7 +62,7 @@ def turned(rays=24):
     d['N'][back] *= -1
     edge = back & np.isin(mat[i], ('greywall', 'white', 'tan'))
     log('faces turned round', int(back.sum()), 'others', int((~back).sum()), {m: int((mat[i] == m).sum()) for m in np.unique(mat[i])}, 'edges of openings', int(edge.sum()))
-    return d, np.where(edge, np.floor((P[i][..., 2].mean(1) - .59) / 3.05).astype(int), -1)
+    return d, np.where(edge, np.floor((P[i][..., 2].mean(1) - .59) / 3.05).astype(int), -1), back
 
 
 def missed():
@@ -147,9 +151,13 @@ if __name__ == '__main__':
     old = load('shell_rest') if only else None
     before = lambda q: {k: old[k][q] for k in KEYS}
     small = before(~old['known'] & ~old['turned']) if only else missed()
-    wrong, storey = (before(old['turned']), old['storey'][old['turned']]) if only and 'turned' not in only else turned()
+    if only and 'turned' not in only:
+        q = old['turned']
+        wrong, storey, own = before(q), old['storey'][q], old['known'][q]
+    else:
+        wrong, storey, own = turned()
     more = roof()
     light = list(lit(more, wrong, more))
     a, b, c = len(small['P']), len(wrong['P']), len(more['P'])
     save('shell_rest', **{k: np.concatenate([small[k], wrong[k], more[k]]) for k in KEYS}, light=np.concatenate([np.zeros((a, 3, 3), 'f4'), *light]),
-         known=np.repeat([False, True, True], [a, b, c]), turned=np.repeat([False, True, False], [a, b, c]), storey=np.r_[np.full(a, -1), storey, np.full(c, -1)])
+         known=np.r_[np.zeros(a, bool), own, np.ones(c, bool)], turned=np.repeat([False, True, False], [a, b, c]), storey=np.r_[np.full(a, -1), storey, np.full(c, -1)])

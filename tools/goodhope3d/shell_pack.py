@@ -8,7 +8,9 @@ import charts
 from common import *
 from webfile import WebFile, oct8, to_three
 
-LMAX = 3.  # brightest light that is stored (as a square root)
+LMAX = 3.  # brightest light that is stored (at the corners of small parts and on the ground as a square root)
+SHADE = .02  # the light picture stores brightness on a curve that has as many steps for the shade as for the sunny side
+TONES = 1.5  # shares of red and blue are stored this many times larger
 WIDTH = 2048
 MATS = ['white', 'ochre', 'slate', 'greywall', 'soffit', 'tan', 'concrete', 'coping', 'kerb', 'bwall', 'house', 'brick', 'floor', 'path', 'nameplate',  # flat, painted or tiled
         'slat', 'batten', 'black', 'frame', 'plastic', 'darkglass', 'steel', 'alloy', 'gold', 'chrome', 'letters', 'fabric', 'pot', 'terra', 'rubber', 'lamp',  # small parts
@@ -21,10 +23,10 @@ def short(names):
     return [n.replace('gh_', '').split('.')[0] for n in names]
 
 
-def picture(path, light, quality=86):
-    y = np.sqrt(np.clip(light / LMAX, 0, 1))
-    Image.fromarray((y * 255 + .5).astype('u1')).save(path, quality=quality, method=6)
-    log(os.path.basename(path), light.shape[1], 'x', light.shape[0], os.path.getsize(path) // 1024, 'KB')
+def picture(name, im, quality):
+    path = os.path.join(PUBLIC, name + '.webp')
+    Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype('u1')).convert('RGB').save(path, quality=quality, method=6)
+    log(name, im.shape[1], 'x', im.shape[0], os.path.getsize(path) // 1024, 'KB')
 
 
 def load_part(part):
@@ -37,11 +39,22 @@ def load_part(part):
     E[L['used']] = b['light']
     ok[L['used']] &= ~b['hid']
     light = denoise.clean(L, E, ok, dark=(.06, .03))
+    area = np.unique(charts.islands(d['P'].astype('f8'))[a['flat']], return_inverse=True)[1].ravel()  # as in shell_light.py
+    L = charts.apart(L, area, WIDTH)
+    w = np.flatnonzero(a['flat'])
+    over, of, corner, *cut = charts.within(L, area, d['P'][w], d['N'][w], d['js'][w])
+    log(part, len(over), 'faces cut along the border of what can be seen of them, into', len(of))
+    stay = np.setdiff1d(np.arange(len(w)), over)
+    L['corner'], area = np.concatenate([L['corner'][stay], corner]), np.r_[area[stay], area[of]]
+    keep, more = np.r_[w[stay], w[of]], [np.concatenate([d[k][w[stay]], v.astype(d[k].dtype)]) for k, v in zip(('P', 'N', 'js'), cut)]
+    other = np.flatnonzero(~a['flat'])  # the flat faces first
+    d = dict({k: d[k][np.r_[keep, other]] for k in ('mat', 'r', 'part')}, **{k: np.concatenate([v, d[k][other]]) for k, v in zip(('P', 'N', 'js'), more)})
+    kind = {k: np.r_[np.full(len(keep), k == 'flat'), a[k][other]] for k in ('flat', 'rest', 'level')}
     # corners inside a wall take the light of the open corners of the same part, or of the triangle's others
     e, hid = c['light'].astype('f8'), c['hid']
     inv = a['inv'].reshape(-1, 3)
     mat = np.array([MATS.index(n) for n in names])[d['mat']]
-    p = dict(storey=np.full(len(mat), -1), P=d['P'].astype('f8'), N=d['N'], mat=mat, r=d['r'], js=d['js'], part=d['part'], flat=a['flat'], rest=a['rest'], level=a['level'], L=L, light=light, e=e, hid=hid, inv=inv)
+    p = dict(storey=np.full(len(mat), -1), P=d['P'].astype('f8'), N=d['N'], mat=mat, r=d['r'], js=d['js'], part=d['part'], **kind, L=L, area=area, light=light, e=e, hid=hid, inv=inv)
     return with_rest(p) if part == 'building' else p
 
 
@@ -54,8 +67,9 @@ def with_rest(p):
         return p
     n, k = len(q['P']), len(p['e'])
     yes = np.ones(n, bool)
+    closed = q['light'].max(2) < .004  # a corner inside a wall
     mat = np.array([MATS.index(m) for m in short(undump('raw_building'))])[q['mat']]
-    more = dict(storey=q['storey'], P=q['P'].astype('f8'), N=q['N'], mat=mat, r=q['r'], js=q['js'], part=q['part'], flat=~yes, rest=yes, level=~yes, e=q['light'].reshape(-1, 3).astype(p['e'].dtype), hid=np.repeat(~q['known'], 3), inv=k + np.arange(n * 3).reshape(-1, 3))
+    more = dict(storey=q['storey'], P=q['P'].astype('f8'), N=q['N'], mat=mat, r=q['r'], js=q['js'], part=q['part'], flat=~yes, rest=yes, level=~yes, e=q['light'].reshape(-1, 3).astype(p['e'].dtype), hid=(closed | ~q['known'][:, None]).ravel(), inv=k + np.arange(n * 3).reshape(-1, 3))
     log('small faces added', n, 'of these with their own light', int(q['known'].sum()))
     return dict(p, **{key: np.concatenate([p[key], v]) for key, v in more.items()})
 
@@ -149,36 +163,34 @@ def ground_pictures():
 def main():
     os.makedirs(PUBLIC, exist_ok=True)
     b, g = load_part('building'), load_part('ground')
-    # one light picture: the building on top, the ground's upright faces below
-    for file, times, q in (('shell-light-small', 1, 82), ('shell-light', 0, 86)):
-        ims = [charts.picture(p['L'], p['light'], WIDTH, None, times) for p in (b, g)]
-        picture(os.path.join(PUBLIC, file + '.webp'), np.concatenate(ims), q)
+    # one light picture: the building on top, the ground's upright faces below. It only holds the brightness (mean of the three
+    # colours); colour changes slowly and lies in a small picture: the share of red on its left half, of blue on the right.
+    # Together in one picture with losses, the shade was full of coloured blotches, and corners had glowing lines.
+    curve = lambda v: np.log2(1 + np.clip(v, 0, LMAX) / SHADE) / np.log2(1 + LMAX / SHADE)
+    for file, times, q in (('shell-light-small', 1, 88), ('shell-light', 0, 90)):
+        ims = [charts.picture(p['L'], curve(p['light'].mean(1, keepdims=True)), WIDTH, None, times)[..., 0] for p in (b, g)]
+        picture(file, np.concatenate(ims), q)
     H, below = sum(len(im) for im in ims), len(ims[0])
+    tones = [charts.small(p['L'], p['area'], p['light'][:, [0, 2]] / np.maximum(p['light'].sum(1), 1e-6)[:, None], p['light'].sum(1), 4, WIDTH // 4) for p in (b, g)]
+    tone = np.concatenate([im for im, _ in tones])
+    tone = np.concatenate([tone, np.zeros((-len(tone) % 4, *tone.shape[1:]))])
+    picture('shell-tone', np.concatenate([tone[..., 0], tone[..., 1]], 1) * TONES, 90)
     out = WebFile('shell')
-    out.meta = dict(materials=MATS, lightMax=LMAX, picture=[WIDTH, H], ground=ground_pictures())
-    top = {'building': 0, 'ground': below}
-    for name, p in (('building', b), ('ground', g)):
-        uv = np.zeros((len(p['P']), 3, 2))
-        uv[p['flat']] = p['L']['corner'] + [0, top[name]]
+    out.meta = dict(materials=MATS, lightMax=LMAX, shade=SHADE, tones=TONES, picture=[WIDTH, H], ground=ground_pictures())
+    top = {'building': (0, 0), 'ground': (below, len(tones[0][0]))}
+    for name, p, (_, small) in (('building', b, tones[0]), ('ground', g, tones[1])):
+        uv = np.zeros((len(p['P']), 3, 4))  # places in the light picture and in the one with the colours
+        uv[p['flat']] = np.concatenate([p['L']['corner'] + [0, top[name][0]], small + [0, top[name][1]]], -1)
         e = np.zeros((len(p['P']), 3, 3))
         e[p['rest']] = corner_light(p)
-        # faces that reach beyond the picture end at its border
-        w = np.flatnonzero(p['flat'])
-        over, of, c2, P2, N2, js2 = charts.inside(uv[w], WIDTH, H, p['P'][w], p['N'][w], p['js'][w])
-        p['flat'] = p['flat'].copy()
-        p['flat'][w[over]] = False
-        of = w[of]
-        yes = np.ones(len(of), bool)
-        p.update({k: np.concatenate([p[k], v]) for k, v in dict(P=P2, N=N2, js=js2, mat=p['mat'][of], storey=p['storey'][of], r=p['r'][of], flat=yes, rest=~yes, level=~yes).items()})
-        uv, e = np.concatenate([uv, c2]) / [WIDTH, H], np.concatenate([e, np.zeros((len(of), 3, 3))])
-        log(name, len(over), 'faces cut at the border of the light picture')
+        uv = uv / [WIDTH, H, WIDTH // 2, len(tone)]
         # lanterns and ceiling lamps shine by themselves: no light is stored for them
         raw = load('raw_' + name)
         lamp = raw['mat'] == short(undump('raw_' + name)).index('lamp')
         n = int(lamp.sum())
         yes = np.ones(n, bool)
         p.update({k: np.concatenate([p[k], v]) for k, v in dict(P=raw['P'][lamp].astype('f8'), N=raw['N'][lamp], js=raw['js'][lamp], mat=np.full(n, MATS.index('lamp')), storey=np.full(n, -1), r=raw['r'][lamp], flat=~yes, rest=yes, level=~yes).items()})
-        uv, e = np.concatenate([uv, np.zeros((n, 3, 2))]), np.concatenate([e, np.zeros((n, 3, 3))])
+        uv, e = np.concatenate([uv, np.zeros((n, 3, 4))]), np.concatenate([e, np.zeros((n, 3, 3))])
         c = p['P'].mean(1)
         near = (np.abs(p['P'][..., 0] - 11.5) < 27).all(1) & (np.abs(p['P'][..., 1] - 8) < 30).all(1)
         glass = np.isin(p['mat'], [MATS.index(m) for m in GLASS])
@@ -198,7 +210,7 @@ def main():
             s = dict(position=(np.round((P - mid) / step), 'i2'), info=(np.c_[oct8(N), ids], 'i1'))
             assert np.abs(P - mid).max() / scale < 32767, (key, np.abs(P - mid).max())
             if kind == 'flat':
-                s['lightUv'] = (np.round(uv[q].reshape(-1, 2) * 65535), 'u2', True)
+                s['lightUv'] = (np.round(uv[q].reshape(-1, 4) * 65535), 'u2', True)
             elif kind == 'corner':
                 s['light'] = (np.c_[np.round(np.sqrt(np.clip(e[q].reshape(-1, 3) / LMAX, 0, 1)) * 255), np.zeros(q.sum() * 3)], 'u1', True)
             if kind != 'level' and (kind == 'glass' or np.isin(p['mat'][q], [MATS.index('slat'), MATS.index('batten')]).any()):

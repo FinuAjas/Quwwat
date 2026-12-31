@@ -110,9 +110,10 @@ export async function createShell({ file, balconies, light, lights }) {
     const vec4 LOOK[${n}] = vec4[${n}](${mats.map((m) => vec(of(m).slice(2))).join(', ')});
     const int KIND[${n}] = int[${n}](${mats.map((m) => of(m)[0]).join(', ')});`;
   const picture = texture(`${DIR}shell-light${QUALITY.fullPictures ? '' : '-small'}.webp`, { generateMipmaps: false, minFilter: THREE.LinearFilter });
+  const tone = texture(`${DIR}shell-tone.webp`, { generateMipmaps: false, minFilter: THREE.LinearFilter }); // colour of the stored light: share of red on the left half, of blue on the right
   const road = texture(`${DIR}road.webp`, { repeat: true, anisotropy: 8 });
   const cut = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000); // everything above it is left out ("Look inside")
-  const uniforms = { ...light.uniforms, tLight: { value: picture }, tRoad: { value: road }, uLamps: { value: 1 }, uLawn: { value: new THREE.Vector3(1, 1, 1) }, uStorey: { value: new THREE.Vector2(-9, -8) }, uCutLight: { value: 0 } }; // uStorey: heights between which the rooms can be seen; uCutLight: brightness of cut walls, 0 = not cut
+  const uniforms = { ...light.uniforms, tLight: { value: picture }, tTone: { value: tone }, tRoad: { value: road }, uLamps: { value: 1 }, uLawn: { value: new THREE.Vector3(1, 1, 1) }, uStorey: { value: new THREE.Vector2(-9, -8) }, uCutLight: { value: 0 } }; // uStorey: heights between which the rooms can be seen; uCutLight: brightness of cut walls, 0 = not cut
 
   /** What is only needed once the building is opened or a room is entered is left out as long as nothing can be cut (`renderer.localClippingEnabled`): there is a second set of programs for that. */
   const inside = (code) => `\n#if NUM_CLIPPING_PLANES > 0\n${code}\n#endif\n`;
@@ -124,7 +125,7 @@ export async function createShell({ file, balconies, light, lights }) {
       Object.assign(shader.uniforms, uniforms);
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
-          attribute vec4 info; ${kind === 'flat' ? 'attribute vec2 lightUv; centroid varying vec2 vLightUv;' : kind === 'corner' ? 'attribute vec4 light; centroid varying vec3 vCorner;' : ''} attribute vec2 js; varying vec2 vJs; // js: place on the board or plank, for some parts (0 without)
+          attribute vec4 info; ${kind === 'flat' ? 'attribute vec4 lightUv; centroid varying vec4 vLightUv;' : kind === 'corner' ? 'attribute vec4 light; centroid varying vec3 vCorner;' : ''} attribute vec2 js; varying vec2 vJs; // js: place on the board or plank, for some parts (0 without)
           varying vec3 vPos, vNor; varying float vRnd, vId;`)
         .replace('#include <beginnormal_vertex>', `
           vec2 o_ = info.xy; vec3 objectNormal = vec3(o_, 1.0 - abs(o_.x) - abs(o_.y)); if (objectNormal.z < 0.0) objectNormal.xy = (1.0 - abs(objectNormal.yx)) * vec2(objectNormal.x >= 0.0 ? 1.0 : -1.0, objectNormal.y >= 0.0 ? 1.0 : -1.0); objectNormal = normalize(objectNormal);`)
@@ -138,7 +139,7 @@ export async function createShell({ file, balconies, light, lights }) {
         .replace('#include <common>', `#include <common>
           ${tables}
           #define UNIT ${f(CONFIG.unit)}
-          varying vec3 vPos, vNor; varying float vRnd, vId; ${kind === 'flat' ? 'centroid varying vec2 vLightUv; uniform sampler2D tLight;' : kind === 'corner' ? 'centroid varying vec3 vCorner;' : ''} varying vec2 vJs;
+          varying vec3 vPos, vNor; varying float vRnd, vId; ${kind === 'flat' ? 'centroid varying vec4 vLightUv; uniform sampler2D tLight, tTone;' : kind === 'corner' ? 'centroid varying vec3 vCorner;' : ''} varying vec2 vJs;
           uniform sampler2D tDetail, tWood, tRoad; uniform vec3 uSun, uLawn; uniform float uLamps, uCutLight; uniform vec2 uStorey;
           ${NOISE_GLSL}${MOVING_GLSL}${level ? '' : PLAN_GLSL}${level ? GROUND_LIGHT_GLSL + FINE_GLSL : ''}${JOINTS_GLSL}
           float rough = 0.7, metal = 0.0, spec = 1.0, bump = 0.0, sunlit = 1.0; vec2 beyond = vec2(1.0); vec3 glow = vec3(0.0), still = vec3(0.0);`)
@@ -148,7 +149,8 @@ export async function createShell({ file, balconies, light, lights }) {
           {
             vec3 p = vPos, gn = normalize(vNor), c = vec3(0.5); int id = int(vId + 0.5); float rnd = vRnd;
             ${level ? LEVEL : WALLS}
-            ${kind === 'flat' ? `still = textureLod(tLight, vLightUv, 0.0).rgb; still *= still * ${f(LIGHT_MAX)};` : kind === 'corner' ? 'still = vCorner;' : 'vec4 g = groundLight(p.xz); still = g.rgb; beyond = vec2(g.a, inShadowMap());'}
+            ${kind === 'flat' ? `float all_ = (exp2(textureLod(tLight, vLightUv.xy, 0.0).r * ${f(Math.log2(1 + LIGHT_MAX / file.meta.shade))}) - 1.0) * ${f(3 * file.meta.shade)}, red_ = textureLod(tTone, vLightUv.zw, 0.0).r * ${f(1 / file.meta.tones)}, blue_ = textureLod(tTone, vLightUv.zw + vec2(0.5, 0.0), 0.0).r * ${f(1 / file.meta.tones)};
+              still = max(all_ * vec3(red_, 1.0 - red_ - blue_, blue_), 0.0);` : kind === 'corner' ? 'still = vCorner;' : 'vec4 g = groundLight(p.xz); still = g.rgb; beyond = vec2(g.a, inShadowMap());'}
             diffuseColor.rgb = c;
           }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rough, 0.03, 1.0);')
@@ -185,5 +187,5 @@ export async function createShell({ file, balconies, light, lights }) {
   // The building is empty until its rooms are loaded. A wall through its middle, which only the sun sees, keeps the sunshine that comes in through the glass front from coming out behind the building.
   const middleWall = new THREE.Mesh(new THREE.PlaneGeometry(28.6, 16.4), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); middleWall.name = 'Middle_shade'; middleWall.position.set(14.5, 8.4, -7.95); middleWall.castShadow = true; middleWall.layers.set(CASTERS); group.add(middleWall);
   const furnish = (level) => { storeys.forEach((s, n) => { s.visible = parts[`building.edges.${n}`].visible = n !== level; }); middleWall.visible = level === null; }; // the furnished floor has its own edges round windows and doors
-  return { group, parts, cut, uniforms, materials: made, furnish, ready: Promise.all([picture.ready, road.ready]) };
+  return { group, parts, cut, uniforms, materials: made, furnish, ready: Promise.all([picture.ready, tone.ready, road.ready]) };
 }
