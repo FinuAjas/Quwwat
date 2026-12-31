@@ -164,43 +164,17 @@ button { font: inherit; color: inherit; }
   pointer-events: auto; transition: opacity .25s; color: var(--ink); font: 500 13px/1 var(--font-ui); }
 .pin.is-hidden { pointer-events: none; }
 .pin__label { padding: 8px 13px; border-radius: 999px; background: rgba(14, 22, 16, .7); border: 1px solid rgba(255, 255, 255, .35);
-  backdrop-filter: blur(8px); white-space: nowrap; box-shadow: 0 4px 16px rgba(0, 0, 0, .25); transition: background .2s, color .2s, transform .2s; transform: translateX(var(--dx, 0)); }
+  backdrop-filter: blur(8px); white-space: nowrap; box-shadow: 0 4px 16px rgba(0, 0, 0, .25); transition: background .2s, color .2s, transform .2s; transform: translate(var(--dx, 0px), var(--dy, 0px)); }
 .pin__stem { width: 1.5px; height: 26px; background: linear-gradient(rgba(255, 255, 255, .8), rgba(255, 255, 255, .2)); }
 .pin__dot { width: 10px; height: 10px; border-radius: 50%; background: var(--sand); box-shadow: 0 0 0 4px rgba(232, 201, 165, .35); animation: pin-pulse 2.4s ease-in-out infinite; }
-.pin:hover .pin__label, .pin:focus-visible .pin__label { background: var(--sand); color: var(--sand-ink); transform: translate(var(--dx, 0), -2px); }
+.pin:focus-visible .pin__label, .pin.is-selected .pin__label { background: var(--sand); color: var(--sand-ink); transform: translate(var(--dx, 0px), calc(var(--dy, 0px) - 2px)); }
+@media (hover: hover) { .pin:hover .pin__label { background: var(--sand); color: var(--sand-ink); transform: translate(var(--dx, 0px), calc(var(--dy, 0px) - 2px)); } } /* a touch screen would keep this after a tap */
 .pin:focus-visible { outline: none; }
 .pin:focus-visible .pin__label { outline: 2px solid #fff; outline-offset: 2px; }
 @keyframes pin-pulse { 50% { box-shadow: 0 0 0 9px rgba(232, 201, 165, 0); } }
 
-/* ---------- detail card ---------- */
-.card { position: relative; width: 320px; border-radius: 16px; overflow: hidden; pointer-events: auto;
-  background: rgba(250, 246, 240, .97); color: #1f2a20; box-shadow: 0 18px 50px rgba(0, 0, 0, .35);
-  opacity: 0; transition: opacity .25s ease; font-family: var(--font-ui); }
-.card.is-open { opacity: 1; }
-.card::after { content: ""; position: absolute; left: -7px; top: var(--tip, 50%); width: 14px; height: 14px; background: inherit; transform: translateY(-50%) rotate(45deg); }
-.card { overflow: visible; } .card__img { border-radius: 16px 16px 0 0; }
-.card__img { display: block; width: 100%; height: 150px; object-fit: cover; }
-.card__body { padding: 18px 20px 20px; }
-.card__eyebrow { margin: 0 0 6px; font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: #7a6a52; }
-.card__title { margin: 0 0 8px; font: 400 26px/1.1 var(--font-display); }
-.card__text { margin: 0 0 12px; font-size: 14px; line-height: 1.5; color: #3d4a3e; }
-.card__tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; padding: 0; list-style: none; }
-.card__tags li { padding: 4px 10px; border-radius: 999px; background: #e9efe3; color: #35502c; font-size: 12px; }
-.card__actions { display: flex; gap: 8px; }
-.btn--sm { padding: 9px 16px; font-size: 14px; }
-.card__close { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border: 0; border-radius: 50%;
-  background: rgba(0, 0, 0, .07); color: #1f2a20; font-size: 20px; line-height: 1; cursor: pointer; }
-.card__close:hover { background: rgba(0, 0, 0, .14); }
-.card:focus { outline: none; }
-
-/* mobile: bottom sheet */
-.card--sheet { position: absolute; z-index: 4; left: 12px; right: 12px; bottom: 12px; width: auto; margin: 0; transform: translateY(16px);
-  transition: opacity .25s ease, transform .25s ease; }
-.card--sheet.is-open { transform: none; }
-.card--sheet::after { display: none; }
 @media (max-width: 760px) { .pin__label { padding: 6px 10px; font-size: 12px; } .pin__stem { height: 16px; } }
 .hero__copy, .views { transition: opacity .3s ease; }
-@media (max-width: 760px) { .hero.has-selection .hero__copy, .hero.has-selection .views { opacity: 0; pointer-events: none; } }
 
 /* ===================== Phase 7 polish ===================== */
 .views__tab { display: inline-flex; align-items: center; gap: 8px; }
@@ -345,7 +319,7 @@ html:not(.js) .nav__dropdown:hover .nav__menu, html:not(.js) .nav__dropdown:focu
 .ctl { transition: background .2s, transform .2s var(--ease); }
 .ctl:hover { transform: scale(1.05); }
 .ctl-group .ctl:hover { transform: none; }
-.pin__label, .card { will-change: transform; }
+.pin__label { will-change: transform; }
 
 @media (prefers-reduced-motion: reduce) {
   .hero__copy > *, .nav, .shots { animation: none !important; }

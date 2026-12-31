@@ -141,7 +141,7 @@ export function createPost(renderer, scene, camera) {
       const before = renderer.getRenderTarget(); renderer.setRenderTarget(picture); renderer.render(scene, camera);
       if (glows) glow.draw(picture.texture); u.tPicture.value = picture.texture; grade.draw(null); renderer.setRenderTarget(before);
     },
-    /** Per-frame: the exposure (popups and tools may change it) and the grain's seed. */
+    /** Per-frame: the exposure (tools may change it) and the grain's seed. */
     update(t) {
       if (!reducedMotion) u.uTime.value = t;
       u.uExposure.value = renderer.toneMappingExposure;

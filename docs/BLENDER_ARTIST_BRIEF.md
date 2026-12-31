@@ -22,7 +22,7 @@ follows the contract below.
 
 ## 2. Scene setup
 - **Units:** metres, scale 1.0. **Blender axes:** +X = east, +Y = north, +Z = up (the glTF exporter converts to Y-up).
-- **Origin:** keep the blockout's origin (centre of the layout image). Do not move or rotate the site — camera presets, pan limits and pop-up positions depend on it.
+- **Origin:** keep the blockout's origin (centre of the layout image). Do not move or rotate the site — camera presets, pan limits and label positions depend on it.
 - **Footprint:** site ≈ 210 m × 160 m; terrain mesh extends to ≈ ±700 m for the surrounding forest and hills.
 - **Heights:** the blockout uses the survey levels compressed to 60 % (real fall ≈ 54 m → 32 m in the model, zero at the 85 m contour). Keep building pads and road levels within ±1 m of the blockout, or tell the developer so camera presets can be re-tuned.
 - Apply all transforms (Ctrl+A → All Transforms) before export. No negative scales.
@@ -42,7 +42,7 @@ Names are case-sensitive. Set custom properties in *Object Properties → Custom
 | `EntranceGate_South` | `gate-south` | Entrance Gate — Nellankandi |
 | `EntranceGate_West` | `gate-west` | Pergola Gate — West |
 
-New zones can be added freely: any object with a `hotspotId` becomes clickable (tell the developer the id so pop-up text can be written).
+New zones can be added freely: any object with a `hotspotId` becomes clickable (tell the developer the id so that its label gets its name).
 
 ### Label anchors — Empties under a parent Empty named `Hotspots`
 One Empty per zone named `Hotspot_<hotspotId>` (e.g. `Hotspot_main-building`), placed **above** the zone where its label should float (≈ 4–15 m above the roof/ground), with the same `hotspotId` property.
@@ -126,7 +126,7 @@ note at the top), so simple stand-ins at the right place and size are enough for
 0. `tools/validate-model.html` shows no FAIL rows.
 1. Replace `public/models/mountain-courtyard.glb`, then make the live files again: `tools/live3d/README.md`, table "What depends on what".
 2. Run `python serve.py`, open `http://localhost:5173/?debug`.
-3. All 8 labels appear at their anchors; clicking each zone selects it and opens its card.
+3. All 8 labels appear at their anchors; clicking each zone lights it up and flies there.
 4. Camera cannot go below the terrain anywhere; presets (Aerial / Main Building / Recreation) frame correctly.
 5. Debug HUD: ≥ 60 fps on a desktop with a graphics card, draw calls ≤ 260, triangles ≤ 2.2 M.
 6. Pool water moves; shadows present; no missing textures (no black/pink surfaces).

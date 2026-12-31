@@ -11,7 +11,7 @@ import { createObstacles } from './obstacles.js';
 import { createCameraRig } from './controls.js';
 import { bindUI } from './ui.js';
 import { createHotspots } from './hotspots.js';
-import { createPopups } from './popups.js';
+import { createLabels } from './labels.js';
 import { capturePresets, savePosters, saveThumbs } from './capture.js';
 import { ORDER, createForest } from './forest.js';
 import { createNearTrees } from './trees.js';
@@ -89,7 +89,7 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   bindUI(rig, { hero });
   const hotspots = createHotspots({ camera, dom: renderer.domElement, hero, site, rig, heightAt, treeTopAt: forest.site.topAt });
   hotspots.addParts(people.group); // clicking somebody opens the hotspot they belong to
-  const popups = createPopups({ scene, camera, stage, hero, hotspots, onResize });
+  const labels = createLabels({ scene, camera, stage, hero, hotspots, onResize });
 
   onStatus('Preparing scene…');
   onProgress(0.88);
@@ -151,7 +151,7 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
     post.update(t);
     perf.look();
     post.render();
-    popups.update();
+    labels.update();
   }
   function frame() {
     if (!perf.tick()) return;
@@ -169,6 +169,6 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   onProgress(1);
   const begin = () => { rig.intro(); if (!still) renderer.setAnimationLoop(frame); };
   if (!slow) begin();
-  window.__hero = { obstacles, cars, people, details, forest, hills, trees, garden, ground, renderer, scene, camera, rig, lights, site, perf, heightAt, hotspots, popups, page, post, traffic, birds, fountain, water, motion, detail, partsReady };
+  window.__hero = { obstacles, cars, people, details, forest, hills, trees, garden, ground, renderer, scene, camera, rig, lights, site, perf, heightAt, hotspots, labels, page, post, traffic, birds, fountain, water, motion, detail, partsReady };
   return { onViewChange, slow, begin };
 }

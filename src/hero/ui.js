@@ -12,7 +12,7 @@ export function bindUI(rig, { hero }) {
     reset: () => { setActiveShot('aerial'); return rig.goTo('aerial'); },
     'zoom-in': () => rig.zoom(0.62),
     'zoom-out': () => rig.zoom(1.6),
-    layers: () => hero.dispatchEvent(new CustomEvent('labels:toggle')), // handled by pop-ups (Phase 6)
+    layers: () => hero.dispatchEvent(new CustomEvent('labels:toggle')), // handled by labels.js
   };
   $$('.map-controls [data-action]').forEach((btn) => btn.addEventListener('click', () => actions[btn.dataset.action]?.()));
 

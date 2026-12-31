@@ -14,7 +14,7 @@ import { buildPeople } from './people.js';
  * Builds the complete Mountain Courtyard site as a THREE.Group named "MountainCourtyard".
  * Node contract used by the hero runtime:
  *  - Groups with userData.hotspotId are clickable (MainBuilding, SwimmingPool, Amphitheater, ...).
- *  - Empty nodes "Hotspot_<id>" mark where CSS2D pop-ups are pinned.
+ *  - Empty nodes "Hotspot_<id>" mark where the labels are pinned.
  *  - userData.castShadow / receiveShadow flags tell the runtime how to configure shadows.
  *  - Mesh "Terrain" (userData.ground) is the ground used for camera collision.
  *  - Group "People" (Plan 4): children at the play area and a wedding in the amphitheatre (src/model/people.js).

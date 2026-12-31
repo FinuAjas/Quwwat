@@ -23,7 +23,7 @@ Mountain Courtyard/
 │  │  └─ buildSite.js             # assembles everything + hotspot anchor nodes
 │  ├─ hero/                       # Phase 2+ — runtime hero scene
 │  │  ├─ main.js  scene.js  lighting.js  loader.js  controls.js
-│  │  ├─ hotspots.js  popups.js  ui.js  config.js
+│  │  ├─ hotspots.js  labels.js  ui.js  config.js
 │  └─ styles/hero.css
 └─ tools/model-builder.html       # preview the procedural model, export/save the .glb
 ```
@@ -63,9 +63,9 @@ Mountain Courtyard/
 5.1 Collect clickable groups by `userData.hotspotId`; raycast on pointerup (ignore drags); hover highlight + cursor.
 5.2 Camera focus tween to clicked hotspot.
 
-## Phase 6 — CSS2D pop-ups ✅ (copy in src/hero/content.js is placeholder — replace with approved text)
-6.1 CSS2DRenderer layer; pin labels at `Hotspot_*` anchors; click → detail card (title, text, image, CTA).
-6.2 Occlusion/fade by distance; close on outside click / Esc.
+## Phase 6 — CSS2D labels ✅
+6.1 CSS2DRenderer layer; pin labels at `Hotspot_*` anchors; click → fly to the place. (The detail card with title, text and button that opened as well was taken out on 2026-12-31.)
+6.2 Occlusion/fade by distance.
 
 ## Phase 7 — Hero UI & polish ✅ (Lighthouse not run — needs Node/Chrome DevTools)
 7.1 Nav, logo lockup, “Introducing Mountain Courtyard” copy, view switcher (3D Model / Site Images), thumbnail carousel jumping to camera presets.
