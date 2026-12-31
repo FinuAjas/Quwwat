@@ -23,12 +23,12 @@ class Per(B.Person):
         m=B.cat('outfits',o); f=None
         if above is not None: f=lambda q,V:np.array([V[q.fv[a:a+n]][:,1].mean()*.1>above for a,n in zip(np.r_[0,np.cumsum(q.fs)[:-1]],q.fs)])
         s.proxy(m['file'],B.m_cloth(m['material'],tint,dye,**k),filt=f); return s
-    def shell(s,extra=None): s.sh=D.Shell(H.zup(s.V),extra=extra); return s.sh
+    def shell(s,extra=None,pad=.17): s.sh=D.Shell(H.zup(s.V),pad=pad,extra=extra); return s.sh
     def cloth(s,v,f,m,uvs=1,uv=None): vv,ff=D.solid(v,f); s.raw(vv,[ff],D.cyl_uv(vv,uvs) if uv is None else np.r_[uv,uv],m)
     def waist(s): return D.joint(s,'spine05')[2]
     def salwar(s,m,ease=.022,hem=.092): _,v,f=D.robe(s,hem,shell=s.shell(),top=s.waist(),trousers=True,ease=ease); s.cloth(v,f,m); s.leg=(v,f); return s
     def robe(s,hem,m,edge=None,**k):
-        leg=getattr(s,'leg',None); sh=s.shell(leg) if leg or s.sh is None else s.sh; _,v,f=D.robe(s,hem,shell=sh,coll=[leg] if leg else None,**k); s.over=(v,f)
+        leg=getattr(s,'leg',None); room=D.reach(s,hem,**k); sh=s.shell(leg,room) if leg or s.sh is None or room>.17 else s.sh; _,v,f=D.robe(s,hem,shell=sh,coll=[leg] if leg else None,**k); s.over=(v,f)
         vv,ff=D.solid(v,f); uv=D.cyl_uv(vv); lo,hi=vv[:,2].min(),vv[:,2].max(); uv[:,1]=(vv[:,2]-lo)/(hi-lo)*.94+.0 if edge else uv[:,1]; s.raw(vv,[ff],uv,m); return s
     def mundu(s,m,hem=.05): w=s.waist(); _,v,f=D.robe(s,hem,flare=.015,top=w+.05,skirt_ease=.022,ease=.022); s.cloth(v,f,m); return s
     def hijab(s,m,**k): _,v,f,uv=D.scarf(s,over=s.over,seed=int(s.rng.integers(99)),**k); s.cloth(v,f,m,uv=uv); return s
@@ -44,7 +44,7 @@ class Per(B.Person):
     def save(s,hide=None): OUT.append(s.finish(B.m_skin(s.sex,s.age,*B.TONES[s.tone]),hide=hide)); print(s.name,round(time.time()-t0,1),flush=True)
 cov=D.covered; SH=lambda c:tuple(c)
 def saree(n,ps,seed,c,gold=(.62,.40,.11),tone='wheat',hair='elvs_reverse_french_braid_bun',**b):
-    p=Per(n,'female',ps,seed,tone,**b).head(hair,shoe='shoes03',low=True); sit='s_' in n; p.robe(.035,F('silk'+n,c,None,'silk',rough=.42,sheen=.1,metal=gold),edge=True,flare=.045,sleeve=.42,neck=.0,ease=.010,seated=sit); p.pallu(F('pal'+n,tuple(x*.9 for x in c),None,'silk',rough=.40,sheen=.1,metal=gold)); p.save(cov(p,arms=False))
+    p=Per(n,'female',ps,seed,tone,**b).head(hair,shoe='shoes03',low=True); sit='s_' in n; p.robe(.035,F('silk'+n,c,None,'silk',rough=.42,sheen=.1,metal=gold),edge=True,flare=.045,sleeve=.42,neck=.0,ease=.010,seated=sit,fitted=True); p.pallu(F('pal'+n,tuple(x*.9 for x in c),None,'silk',rough=.40,sheen=.1,metal=gold)); p.save(cov(p,arms=False,low=-.12))
 def abaya(n,ps,seed,c,sc,tone='wheat',flare=.07,**b): p=Per(n,'female',ps,seed,tone,**b).head(shoe='shoes03',low=True); p.robe(.03,F('ab'+n,c,rough=.72),flare=flare,sl_ease=.022,bell=.012,seated='s_' in n); p.hijab(F('hj'+n,sc,rough=.75)); p.save(cov(p,neck=True))
 def kurta(n,ps,seed,c,c2,leg,sc=None,hair='long01',tone='wheat',hem=.42,**b):
     p=Per(n,'female',ps,seed,tone,**b).head(None if sc else hair,shoe='shoes03',low=True); p.salwar(F('sl'+n,leg)); p.robe(hem,F('ku'+n,c,c2,'print' if c2 else 'plain'),flare=.10,sleeve=.86,seated='s_' in n); 
@@ -55,7 +55,7 @@ ARMS.update(chain=dict(uaL=(.62,-.50,.60),faL=(.02,1,.06),uaR=(.62,-.50,.60),faR
 LEGS.update(swing=dict(thL=(.10,-.08,1),shL=(.03,-.80,.60),thR=(.10,-.08,1),shR=(.04,-.86,.50)),slide=dict(thL=(.12,-.42,1),shL=(.05,-.46,1),thR=(.14,-.40,1),shR=(.05,-.48,1)),ride=dict(thL=(.55,-.42,.72),shL=(.08,-1,-.10),thR=(.55,-.42,.72),shR=(.08,-1,-.10)),run=dict(thL=(.03,-.72,.70),shL=(.02,-1,-.28),foL=-6,thR=(.03,-1,-.34),shR=(.02,-.50,-.86),foR=30))
 FIST=dict(curl=(68,68)); OPEN=dict(curl=(6,6))
 def boy(n,ps,seed,tint,hair='short02',tone='brown',h=.3,outfit='male_casualsuit04',shoe='shoes04'): p=Per(n,'male',ps,seed,tone,'child',beard=0,height=h,weight=.5).head(hair,shoe=shoe).wear(outfit,tint,True); p.save()
-def girl(n,ps,seed,c,c2,leg,tone='wheat',h=.25,hair='ponytail01',seated=False): p=Per(n,'female',ps,seed,tone,'child',height=h,weight=.5).head(hair,shoe='shoes02'); p.salwar(F('sl'+n,leg),ease=.014,hem=.10); p.robe(.22 if seated else .42,F('frock'+n,c,c2,'print',scale=1.4),flare=.26 if seated else .36,sleeve=.45,seated=seated); p.save(cov(p,arms=False))
+def girl(n,ps,seed,c,c2,leg,tone='wheat',h=.25,hair='ponytail01',seated=False): p=Per(n,'female',ps,seed,tone,'child',height=h,weight=.5).head(hair,shoe='shoes02'); p.salwar(F('sl'+n,leg),ease=.014,hem=.10); p.robe(.22 if seated else .42,F('frock'+n,c,c2,'print',scale=1.4),flare=.26 if seated else .36,sleeve=.45,seated=seated,smooth=True); p.save(cov(p,arms=False))
 if grp=='la': boy('k_swing_b',pose('chain','swing',neck=(-6,0,8),spine=(-7,0,0),**FIST),81,(.95,.35,.25)); boy('k_slide',pose('up','slide',neck=(10,0,0),spine=(-20,0,0),**OPEN),82,(.35,.62,.95),tone='wheat',h=.24); boy('k_ride_b',pose('handle','ride',neck=(-6,0,-10),spine=(4,0,0),**FIST),83,(.95,.80,.25),h=.12); boy('k_run_b',pose('runs','run',neck=(-10,0,6),spine=(10,0,0),curl=(50,50)),84,(.30,.80,.45),h=.38); boy('k_sit_b',pose('seat','swing',neck=(-4,0,-14)),94,(.62,.82,.98),h=.22,tone='wheat'); boy('k_cheer_b',pose('up','wide',neck=(-14,0,8),**OPEN),85,(1.,.55,.20),h=.3,tone='wheat')
 if grp=='lb': girl('k_swing_g',pose('chain','swing',neck=(-6,0,-8),spine=(-7,0,0),**FIST),86,(.62,.05,.20),(.85,.70,.60),(.70,.62,.55),seated=True); girl('k_ride_g',pose('handle','ride',neck=(-4,0,12),spine=(4,0,0),**FIST),87,(.05,.30,.42),(.85,.80,.65),(.72,.70,.66),h=.14,seated=True)
 if grp=='lc': girl('k_run_g',pose('runs','run',neck=(-8,0,-8),spine=(8,0,0),curl=(50,50)),88,(.70,.42,.04),(.80,.20,.12),(.62,.12,.10),h=.32); girl('k_sit_g',pose('seat','swing',neck=(-4,0,14)),89,(.30,.10,.42),(.85,.75,.80),(.70,.66,.62),seated=True); girl('k_cheer_g',pose('up','stand',neck=(-12,0,-8),**OPEN),90,(.75,.62,.05),(.10,.35,.30),(.60,.56,.50),h=.28)

@@ -75,8 +75,13 @@ for b in bases:
         s,share=next((v for k,v in PRINT.items() if str(l).startswith(k)),(0,0)) if str(l)!='cloth' else (.018,.8) if b in STRIPED else (0,0)
         if s:
             i=np.unique(tri[mat==q])
-            for c in C: c[i]=c[i]*(1-share)+blur(pos[i],c[i],s)*share
-    open_=ao>.015; keep=np.isin(kind,[0,1,5,6])&(open_[tri].any(1))&~inner[tri].any(1); keep&=~((kind==1)&(al[tri].mean(1)<.45)); T=tri[keep]; K=kind[keep]
+            share=np.full(len(i),share)
+            if str(l).startswith('pal'): t=tri[(mat==q)&~inner[tri].any(1)]; e=np.sort(np.r_[t[:,:2],t[:,1:],t[:,[2,0]]],1); e,ct=np.unique(e,axis=0,return_counts=True); share[cKDTree(pos[np.unique(e[ct==1])]).query(pos[i])[0]<.022]=0   # the gold border of a saree end keeps its edge
+            for c in C: c[i]=c[i]*(1-share)[:,None]+blur(pos[i],c[i],s)*share[:,None]
+    open_=ao>.015
+    under=np.isin(mat,[q for q,l in enumerate(lab) if str(l).startswith('silk')])   # the blouse under the loose end of a saree
+    for k in range(9): m=open_[tri].any(1)&(under|(k<2)); open_[tri[m]]=True   # what lies just behind an edge can be seen through the gap
+    keep=np.isin(kind,[0,1,5,6])&(open_[tri].any(1))&~inner[tri].any(1); keep&=~((kind==1)&(al[tri].mean(1)<.45)); T=tri[keep]; K=kind[keep]
     # close the eye sockets behind the eyeballs, so simpler levels can drop the eyes
     ey=np.unique(tri[kind==2]); 
     if len(ey):

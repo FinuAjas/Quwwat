@@ -86,12 +86,12 @@ def tower():
     out.append(side('e', plate(wave_, [star(.10, x=-.38, y=1.08), circle(.075, 20, 0, 1.085), star(.10, x=.38, y=1.08)], .019, .004, 2, GREEN, 'plastic'), [bolt((s * .58, y, .012), (0, 0, 1), .011) for s in (-1, 1) for y in (.95, 1.17)]))
     out.append(side('n', plate(wave_, [heart(.09, x=-.38, y=1.08), circle(.075, 20, 0, 1.085), heart(.09, x=.38, y=1.08)], .019, .004, 2, ORANGE, 'plastic'), [bolt((s * .58, y, .012), (0, 0, 1), .011) for s in (-1, 1) for y in (.95, 1.17)]))
     ring = circle(.41, 40, 0, .39); out.append(side('w', plate([(-w, -.10), (w, -.10), *[(x, y) for x, y in crown]], [ring], .019, .004, 2, YELLOW, 'plastic'), plate(circle(.50, 40, 0, .39), [ring], .02, .006, 1, NAVY, 'plastic').move(0, 0, .016), [bolt((.455 * math.cos(a), .39 + .455 * math.sin(a), .026), (0, 0, 1), .011) for a in np.arange(10) * math.pi / 5]))
-    # noughts and crosses under the deck, on the west side
+    # noughts and crosses under the deck, on the west side; white, because yellow drums cannot be told from the yellow floor behind them
     xo = [rbox(1.24, .05, .05, .01, 1, BLUE).move(0, y, 0) for y in (-1.12, -.44)] + [tube([(-.60, y, 0), (.60, y, 0)], .011, 8, c=STEEL) for y in (-.96, -.78, -.60)]
-    if shapes.LEVEL == 0: xo.append(rbox(1.02, .15, .50, .01, 0, YELLOW, 'plastic').turn(90, 'X').move(0, -.78, 0))
+    if shapes.LEVEL == 0: xo.append(rbox(1.02, .15, .50, .01, 0, WHITE, 'plastic').turn(90, 'X').move(0, -.78, 0))
     for i in range(3 if shapes.LEVEL else 0):
         for j in range(3):
-            x, y, a = -.36 + i * .36, -.96 + j * .18, ((i * 2 + j) % 3) * 120 + 15; q = [lathe([(.0, 0), (.076, 0), (.082, .006), (.082, .254), (.076, .26), (0, .26)], 20, YELLOW, 'plastic').move(0, 0, -.13)]
+            x, y, a = -.36 + i * .36, -.96 + j * .18, ((i * 2 + j) % 3) * 120 + 15; q = [lathe([(.0, 0), (.076, 0), (.082, .006), (.082, .254), (.076, .26), (0, .26)], 20, WHITE, 'plastic').move(0, 0, -.13)]
             q.append(only(1, lambda: tube(np.c_[circle(.045, 18), np.zeros(18)], .009, 6, True, c=NAVY, kind='plastic').turn(90, 'X').move(0, -.083, 0) if (i + j) % 2 else [tube([(-.04, -.084, -.045), (.04, -.084, .045)], .009, 6, c=RED, kind='plastic'), tube([(-.04, -.084, .045), (.04, -.084, -.045)], .009, 6, c=RED, kind='plastic')]))
             xo += each(q, lambda p: p.turn(a - 90).turn(90, 'Y').move(x, y, 0))
     out.append(side('w', xo))

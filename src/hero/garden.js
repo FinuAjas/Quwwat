@@ -45,7 +45,7 @@ function leafMaterial(uniforms) {
         vPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D tLeaf, tFacing, tFlecks; uniform vec2 uSheet; uniform float uColour; uniform vec3 uSunWay; varying vec3 vN, vT, vB, vPos; varying vec2 vLeaf, vOpen; varying float vPart; vec3 leafThrough, leafN; float leafSun;
+        uniform sampler2D tLeaf, tFacing, tFlecks; uniform vec2 uSheet; uniform float uColour; uniform vec3 uSunWay; varying vec3 vN, vT, vB, vPos; varying vec2 vLeaf, vOpen; varying float vPart; vec3 leafThrough, leafN; float leafSun, near = 0.0;
         ${AROUND_GLSL} ${COVER_GLSL}`)
       .replace('#include <map_fragment>', `
         int vKind = int(vPart + 0.5); vec3 N = normalize(vN); leafN = N; leafThrough = vec3(0.0); float front = dot(N, cameraPosition - vPos) < 0.0 ? -1.0 : 1.0, open = front > 0.0 ? vOpen.x : vOpen.y;
@@ -57,9 +57,11 @@ function leafMaterial(uniforms) {
         } else { // the dark inside of the plant, seen between the bunches: painted with leaves as well
           if (distance(cameraPosition, vPos) < 1.4) discard;
           vec3 w = N * N; float a = texture2D(tFlecks, vPos.zy * 1.9).r * w.x + texture2D(tFlecks, vPos.xz * 1.9).r * w.y + texture2D(tFlecks, vPos.xy * 1.9).r * w.z, b = texture2D(tFlecks, vPos.xy * 0.7 + vPos.z * 0.9).r;
+          near = 1.0 - smoothstep(5.0, 13.0, distance(cameraPosition, vPos)); // close by the leaves of that painting are smaller and have edges
+          if (near > 0.0) { float fine = texture2D(tFlecks, vPos.zy * 7.3 + 0.3).r * w.x + texture2D(tFlecks, vPos.xz * 7.3 + 0.3).r * w.y + texture2D(tFlecks, vPos.xy * 7.3 + 0.3).r * w.z; a = mix(a, smoothstep(0.25, 0.75, fine) * (0.35 + 0.65 * a), near); b = mix(b, fine, near); }
           diffuseColor.rgb = mix(vec3(0.010, 0.017, 0.005), vec3(0.052, 0.088, 0.020), a * a); leafN = normalize(N + (vec3(a, b, 1.0 - a) - 0.5) * 1.6); open = 0.10 + 0.32 * a;
         }
-        vec3 fx = normalize(vec3(uSunWay.z, 0.0, -uSunWay.x)), fy = cross(uSunWay, fx); vec2 fq = vec2(dot(vPos, fx), dot(vPos, fy)) * 0.9; float soft = clamp(length(fwidth(fq)) * 14.0, 0.12, 1.0), share = clamp(open * 1.9, 0.0, 1.0);
+        vec3 fx = normalize(vec3(uSunWay.z, 0.0, -uSunWay.x)), fy = cross(uSunWay, fx); vec2 fq = vec2(dot(vPos, fx), dot(vPos, fy)) * mix(0.9, 3.7, near); float soft = clamp(length(fwidth(fq)) * 14.0, 0.12, 1.0), share = clamp(open * 1.9, 0.0, 1.0);
         leafSun = mix(clamp((share - texture2D(tFlecks, fq).r) / soft + 0.5, 0.0, 1.0), share, smoothstep(0.55, 1.0, soft));`)
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(leafN, 0.0)).xyz);')
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
@@ -75,7 +77,7 @@ function leafMaterial(uniforms) {
         irradiance += skyFront * shut * ${(Math.PI * K).toFixed(6)}; reflectedLight.indirectDiffuse += leafThrough * skyBack * shut * ${K.toFixed(6)};
         radiance += skyFront * shut * 0.5 * ${K.toFixed(6)};`);
   };
-  m.customProgramCacheKey = () => 'garden-leaves-3';
+  m.customProgramCacheKey = () => 'garden-leaves-4';
   return m;
 }
 

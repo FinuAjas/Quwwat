@@ -18,6 +18,11 @@ def smooth(x,t,nr,it):
     e=np.r_[t[:,[0,1]],t[:,[1,2]],t[:,[2,0]]]; e=np.r_[e,e[:,::-1]]; w=np.maximum((nr[e[:,0]]*nr[e[:,1]]).sum(1),0)**2+1e-3; n=len(x); W=np.bincount(e[:,0],w,n)+1.
     for _ in range(it): x=(x+np.stack([np.bincount(e[:,0],w*x[e[:,1],k],n) for k in range(3)],1))/W[:,None]
     return x
+def folds(E,v,k):
+    """the inside of narrow folds: cloth lets some of the light around it through, so it is never quite black"""
+    i=np.nonzero(k==6)[0]
+    if len(i)<32: return E
+    d,n=cKDTree(v[i]).query(v[i],k=32,distance_upper_bound=.09); ok=np.isfinite(d); g=np.where(ok[...,None],E[i][np.where(ok,n,0)],0).sum(1)/ok.sum(1)[:,None]; E=E.copy(); E[i]=np.maximum(E[i],.22*g); return E
 def group(q):
     """about ten people per mesh, so each mesh can choose its own detail"""
     p=np.array(q['M'])[:2,3]; z=q['zone']
@@ -41,7 +46,7 @@ for b in use:
     j=J[b]; v=f4(j['pos']); n0,n1,n2=j['verts']; bodies[b]=dict(pos=mid.put(pos(v[:n1]),'v'),idx=[mid.put(idx(u4(j['idx'][1]),n1),'i'),mid.put(idx(u4(j['idx'][2]),n1),'i')],n=[n1,n2]); nb[b]=dict(pos=near.put(pos(v),'v'),idx=near.put(idx(u4(j['idx'][0]),n0),'i'))
 for i,q in enumerate(L):
     b=q['body']
-    j=J[b]; v=f4(j['pos']); nr=f4(j['nor']); out={o['name']:o for o in j['outfits']}; a=f4(out[q['mesh']]['col']).copy(); t=u4(j['idx'][0]).reshape(-1,3); s0,s1=start[i],start[i+1]; so=smooth(soft_[s0:s1],t,nr,4); su=smooth(sun_[s0:s1],t,nr,1); k=u4(j['kind']); E=so+su
+    j=J[b]; v=f4(j['pos']); nr=f4(j['nor']); out={o['name']:o for o in j['outfits']}; a=f4(out[q['mesh']]['col']).copy(); t=u4(j['idx'][0]).reshape(-1,3); s0,s1=start[i],start[i+1]; so=smooth(soft_[s0:s1],t,nr,4); su=smooth(sun_[s0:s1],t,nr,1); k=u4(j['kind']); E=folds(so+su,v,k)
     c=a*E; mean.append(c.mean(0)); M=np.array(q['M'])[:3]; p=dict(body=b,M=[round(float(x),5) for x in M.ravel()],group=group(q)); e=dict(col=near.put(col(c),'v')); p['col']=[]
     for lv in(1,2):
         m=j['verts'][lv]; w=cKDTree(v[:m]).query(v)[1]; p['col'].append(mid.put(col(np.stack([np.bincount(w,c[:,h],m) for h in range(3)],1)/np.maximum(np.bincount(w,minlength=m),1)[:,None]),'v'))

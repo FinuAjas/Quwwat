@@ -26,7 +26,22 @@ def place(n,p,yaw,zone,hip=None,pitch=0.,k=1.,outfit=None,**extra):
     for a,b in extra.items(): o[a]=b
     return o
 rel=lambda x,y,z:AT+[x,y,z]; look=lambda p,t:math.atan2(t[0]-p[0],-(t[1]-p[1]))
-# ---- who is already there
+# ---- who is already there; world.blend may be older than the bodies in cast_*.blend
+def renew():
+    """exchanges every body that has been made anew since; everybody keeps the colours of their clothes"""
+    have={}; [have.setdefault(o.data.name.split('.')[0],set()).add(o.data.name) for o in C.objects]; new=[]
+    for f in sorted(glob.glob(world.HERE+'/cast_*.blend')):
+        with bpy.data.libraries.load(f,link=False) as (a,b): names=[m for m in a.meshes if m in have]; b.meshes=names[:]
+        for name,me in zip(names,b.meshes):
+            me=world.tidy(me); v,w=verts(me),verts(bpy.data.meshes[name])
+            if len(v)==len(w) and np.abs(v-w).max()<1e-3: bpy.data.meshes.remove(me); continue
+            for q in sorted(have[name],key=lambda q:(q!=name,q)):     # the body itself first, then its copies in other colours
+                old=bpy.data.meshes.get(q); c=me if q==name else me.copy(); ms={}; [ms.setdefault(m.name.split('.')[0],[]).append(m) for m in old.materials]
+                for i,m in enumerate(c.materials): k=ms.get(m.name.split('.')[0]); c.materials[i]=k.pop(0) if k else m
+                old.user_remap(c); bpy.data.meshes.remove(old); c.name=q
+            new.append(name)
+    print('new bodies',new,flush=True)
+renew()
 for o in C.objects: 
     q=o.matrix_world.translation; o['zone']='play' if np.hypot(q.x-AT[0],q.y-AT[1])<12 else 'wedding' if np.hypot(q.x+32.05,q.y+10.65)<11.5 else 'pool' if q.y>25 else 'drive'
 # ---- playground: everybody on or beside the equipment of details_play.py (x east, y north of the middle; looking direction in degrees from east)

@@ -75,7 +75,10 @@ const RECIPE = {
     t = mix(vec3(max(t.r, max(t.g, t.b))), t, uStone.x) * uStone.y;
     c = t * uColor * mix(0.70, 1.35, r); c = mix(c, uJoint, joint);
     c = mix(c, vec3(0.055, 0.06, 0.03), smoothstep(0.52, 0.72, nA(q + 9.0, 1.4)) * 0.45);
-    rough = uStone.z; bump = (1.0 - joint) * 0.006 + l * 0.010; occ = 1.0 - joint * 0.35;`,
+    rough = uStone.z; bump = l * 0.010; occ = 1.0 - joint * 0.35;
+    // the edges of the blocks slope into the joints; worked out here, because from the difference between neighbouring pixels such a narrow edge looks like stairs
+    float inner = uBrick.z - w * 0.5, wide = max(0.008, w * 2.5), k = clamp((d - inner) / wide, 0.0, 1.0); vec2 toEdge = vec2(min(f.x, uBrick.x - f.x), min(f.y, uBrick.y - f.y));
+    slope = (toEdge.x < toEdge.y ? vec2(f.x < uBrick.x * 0.5 ? 1.0 : -1.0, 0.0) : vec2(0.0, f.y < uBrick.y * 0.5 ? 1.0 : -1.0)) * 0.036 * k * (1.0 - k) / wide * min(1.0, uBrick.z * 2.5 / w);`,
   wood: /* glsl */`
     vec3 t = pow(texture2D(tWood, q * 0.9).rgb, vec3(2.2)); float wear = smoothstep(0.56, 0.78, nB(vec2(q.x * 0.10, q.y) + 0.37, 7.0)) * uDirt; // worn along the grain
     c = mix(t * uColor * uStone.y, vec3(0.205, 0.149, 0.099), wear); rough = uStone.z + wear * 0.35; bump = dot(t, vec3(1.0)) * 0.006;`,
@@ -152,7 +155,7 @@ export function createSurfaces(sunDir, ground) {
           ${PICTURE[k] ? `uniform sampler2D ${PICTURE[k]};` : ''}
           ${NOISE_GLSL}${tops === 'stage' ? FINE_LIGHT_GLSL : tops ? LIGHT_GLSL : ''}
           float level = 0.0; vec3 levelLight = vec3(0.0); // level surfaces: light from the ground picture
-          float rough = 0.7, metal = 0.0, spec = 1.0, bump = 0.0, occ = 1.0, sunlit = 1.0; vec3 glow = vec3(0.0), bn = vec3(0.0);`)
+          float rough = 0.7, metal = 0.0, spec = 1.0, bump = 0.0, occ = 1.0, sunlit = 1.0; vec2 slope = vec2(0.0); vec3 glow = vec3(0.0), bn = vec3(0.0); // slope = rise of the surface along vTile`)
         .replace('#include <color_fragment>', `{
             vec3 p = vPos, gn = normalize(vNor) * (gl_FrontFacing ? 1.0 : -1.0), c = vec3(0.5); vec2 q = vTile;
             ${RECIPE[k]}
@@ -165,7 +168,7 @@ export function createSurfaces(sunDir, ground) {
           if (bn != vec3(0.0)) normal = normalize((viewMatrix * vec4(bn, 0.0)).xyz);
           else if (bump != 0.0) { // relief, from the height of the surface
             vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
-            normal = normalize(abs(det) * normal - sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2) * (1.0 - smoothstep(0.007, 0.032, length(sx))) * (0.2 + 0.8 * smoothstep(0.04, 0.40, dot(normalize(vNor), uSun)))); // fades with distance and where the sun only grazes: there it turns into grain
+            normal = normalize(abs(det) * normal - sign(det) * ((dFdx(bump) + dot(slope, dFdx(vTile))) * r1 + (dFdy(bump) + dot(slope, dFdy(vTile))) * r2) * (1.0 - smoothstep(0.007, 0.032, length(sx))) * (0.2 + 0.8 * smoothstep(0.04, 0.40, dot(normalize(vNor), uSun)))); // fades with distance and where the sun only grazes: there it turns into grain
           }`)
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = emissive * (0.35 + diffuseColor.rgb) + glow;')
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= spec; material.specularF90 *= spec;') // fired clay hardly shines
@@ -177,7 +180,7 @@ export function createSurfaces(sunDir, ground) {
           radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * mix(open, 1.0, ${k === 'glass' ? '0.6' : '0.0'});`
           : '#include <lights_fragment_maps>');
     };
-    m.customProgramCacheKey = () => `surface-10-${k}-${baked}-${tops}-${!!recipe.algae}`;
+    m.customProgramCacheKey = () => `surface-11-${k}-${baked}-${tops}-${!!recipe.algae}`;
     made.set(key, m);
     return m;
   }

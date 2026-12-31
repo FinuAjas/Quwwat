@@ -75,7 +75,7 @@ function material({ print, moving, light, ground, prints, fine }) {
           vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
           normal = normalize(abs(det) * normal - sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2) * (1.0 - smoothstep(0.004, 0.015, length(sx))));
         }`)
-      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance = emissive * (0.35 + diffuseColor.rgb) + glow * ${CONFIG.unit.toFixed(6)};`)
+      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance = emissive * (0.10 + 1.3 * diffuseColor.rgb) + glow * ${CONFIG.unit.toFixed(6)};`)
       .replace('#include <lights_fragment_begin>', `${THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= sunlit;')}
         #if NUM_DIR_LIGHTS > 0
           if (thin) reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * directionalLights[0].color * (sunlit * 0.35 * max(-dot(normal, directionalLights[0].direction), 0.0)); // the sun shines through cloth and petals

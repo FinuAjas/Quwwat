@@ -93,7 +93,7 @@ export const CONFIG = {
   presets: {
     aerial: closer({ target: [-27.3, 8, -21.75], position: [-47, 165, 145], mobile: { target: [-27.3, 8, -21.75], position: [-33.9, 166.4, 120.8] } }),
     'main-building': closer({ target: [-28, 8, -22], position: [8, 46, 32], mobile: { target: [-28, 8, -10], position: [-5.6, 61.6, 46] } }),
-    recreation: closer({ target: [-66, 7, -33], position: [-57.2, 33.4, 3.3], mobile: { target: [-72, 7, -33], position: [-63, 34, 1.5] } }), // the whole play area, the pool beside it
+    recreation: closer({ target: [-75.5, 7.5, -32], position: [-55.7, 26.75, -10.55], mobile: { target: [-75, 7.5, -31.8], position: [-60, 29.5, -7.8] } }), // the whole play area, with its entrance in front
     // One framing per hotspot (the carousel at the bottom right lists them all, in the order of index.html).
     'swimming-pool': closer({ target: [-40, 8, -38], position: [-24, 44, -88] }),
     amphitheater: closer({ target: [-34, 5, 7], position: [-61.5, 32.5, 8], mobile: { target: [-33.5, 5, 7.5], position: [-64.5, 37, 8.5] } }), // from the seats' side, over the garden

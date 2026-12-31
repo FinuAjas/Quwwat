@@ -128,7 +128,7 @@ STEPS = [
      'finer: where wall piers were removed, the garden of the prayer hall, the garden of the long pergola and the roads around it, '
      'the play area, the amphitheatre'),
     ('ground', 'pack_light', 'pack_light.py', 'ground-light*.webp'),
-    ('ground', 'pack_valley', 'pack_valley.py', 'ground-valley.webp'),
+    ('ground', 'pack_valley', 'pack_valley.py', 'ground-valley*.webp'),
     ('birds', 'birds_src', 'birds_src.py', 'egret and kite'),
     ('birds', 'birds_bin', 'birds_bin.py', 'birds.bin'),
     ('birds', 'birds_lod', 'birds_lod.mjs 1500', 'fewer triangles'),
