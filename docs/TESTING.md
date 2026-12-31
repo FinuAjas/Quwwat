@@ -16,7 +16,7 @@ forward until they are fixed.
 | Change | Files |
 |---|---|
 | The info card that opened at a click on a place (name, text, tags, "Enquire") is gone. A click still flies there. The place and its label light up for five seconds. | `src/hero/labels.js` (was `popups.js`), `src/hero/hotspots.js`, `src/hero/content.js` (deleted), `src/styles/` |
-| Labels could reach into the menu bar or into each other, because their size was only guessed. Near the menu a label now slides down along its stem, and the label of the chosen place comes before the others. | `src/hero/labels.js`, `src/styles/hero.css` |
+| Labels could reach into the menu bar or into each other, because their size was only guessed. Near the menu a label now slides down along its stem, neighbours move apart, and the label of the chosen place comes before the others. | `src/hero/labels.js`, `src/styles/hero.css` |
 | Faces were too coarse for close views, on phones hardly more than a patch of skin. They now get far more triangles than the clothes. In the sun, dark hair looked fair on phones. | `tools/live3d/people_lod.mjs`, `tools/live3d/people_pack.py` |
 | Clothes: prints and checks on shirts were smeared, the boys' trousers all looked the same, and raised sleeves and a girl's dress had torn edges. | `tools/live3d/people_prep.py`, `tools/live3d/cast_live.py`, `tools/mockups/lib/drape.py` |
 | Hedges and bushes grew through five benches. They now step back or aside. | `tools/live3d/benches.py` |
@@ -32,11 +32,11 @@ forward until they are fixed.
 |---|---|---|
 | ✅ | 3D scene loads, a click on a place flies there without a card, its light goes out by itself, tour runs, all 9 pictures of the strip are there; the + button brings the camera to 6.0 m at both places and the detailed version is shown there; no errors or warnings in the console | home page: ultra, high, low, high and low with "reduce motion"; Mountain Courtyard: high, low |
 | ✅ | All 8 places: the camera ends where the place can be seen, starting from the aerial view, the main building and a low angle | 24 of 24 on a desktop, 24 of 24 on a phone |
-| ✅ | After a click on each place: no card, no label covers another one, the menu, the map buttons, the logo or the small pictures (1280×720, 390×844) | 8 of 8 each |
+| ✅ | After a click on each place: no card, no label covers another one, the menu, the map buttons, the logo or the small pictures (1280×720, 390×844, 844×390) | 8 of 8 each |
 | ✅ | Labels and places react to a click and to a tap; a place under the mouse lights up | 8 of 8 each |
 | ✅ | Moving cars, one full lap: distances and wheels as in Run 7 | |
 | ✅ | Pages without 3D, desktop and phone: no errors, no hidden parts, no sideways scroll | 10 of 10 |
-| ✅ | Good Hope Flats, which shares the code for light, surfaces and cars: same pictures as before in 3 views, except for darker tyres (0.4 % of the pixels) and people who walk; tour outside and through the rooms without errors | pictures: high; tour: high, low |
+| ✅ | Good Hope Flats, which shares the code for light, surfaces and cars: same pictures as before in 3 views, except for darker tyres (0.3 % of the pixels) and people who walk; tour outside and through the rooms without errors | pictures: high; tour: high, low |
 | ✅ | `tools/validate-model.html`: 27 passed | 1 warning: 43 materials, budget 40 |
 | ✅ | Gzipped copies: same bytes as the originals in every situation of Run 7 | 6 situations, 9 files each |
 | ✅ | `python tools/build_assets.py --report` | desktop 8.4 MB of 11, phone 6.8 MB of 7; later, for close views: desktop 8.8 MB, phone 0.8 MB |
