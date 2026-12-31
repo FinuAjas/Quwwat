@@ -57,11 +57,3 @@ export function bindPage(hero, { onViewChange = () => {} } = {}) {
     addImages(items) { gallery.push(...items); showImage(gi); },
   };
 }
-
-/** Use captured renders as the preset thumbnail backgrounds. */
-export function applyThumbnails(hero, captures) {
-  hero.querySelectorAll('.shot').forEach((s) => {
-    const c = captures[s.dataset.preset];
-    if (c) s.style.backgroundImage = `url("${c.thumb}")`;
-  });
-}

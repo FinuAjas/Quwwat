@@ -201,6 +201,16 @@ button { font: inherit; color: inherit; }
 .shot:hover { transform: translateY(-2px); }
 .shot::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 55%, rgba(0, 0, 0, .55)); }
 .shot span { z-index: 1; }
+/* Mountain Courtyard: the small pictures of the views (made anew by opening the page with ?poster=thumbs). Fetched once the scene is on screen; not at all where the bar is hidden */
+.hero:not(.is-loading):not(.is-static) .shot[data-preset="aerial"] { background-image: url("../../public/assets/images/mountain-courtyard/thumb-aerial.webp"); }
+.hero:not(.is-loading):not(.is-static) .shot[data-preset="main-building"] { background-image: url("../../public/assets/images/mountain-courtyard/thumb-main-building.webp"); }
+.hero:not(.is-loading):not(.is-static) .shot[data-preset="recreation"] { background-image: url("../../public/assets/images/mountain-courtyard/thumb-recreation.webp"); }
+.hero:not(.is-loading):not(.is-static) .shot[data-preset="swimming-pool"] { background-image: url("../../public/assets/images/mountain-courtyard/thumb-swimming-pool.webp"); }
+.hero:not(.is-loading):not(.is-static) .shot[data-preset="amphitheater"] { background-image: url("../../public/assets/images/mountain-courtyard/thumb-amphitheater.webp"); }
+.hero:not(.is-loading):not(.is-static) .shot[data-preset="prayer-hall"] { background-image: url("../../public/assets/images/mountain-courtyard/thumb-prayer-hall.webp"); }
+.hero:not(.is-loading):not(.is-static) .shot[data-preset="parking"] { background-image: url("../../public/assets/images/mountain-courtyard/thumb-parking.webp"); }
+.hero:not(.is-loading):not(.is-static) .shot[data-preset="gate-south"] { background-image: url("../../public/assets/images/mountain-courtyard/thumb-gate-south.webp"); }
+.hero:not(.is-loading):not(.is-static) .shot[data-preset="gate-west"] { background-image: url("../../public/assets/images/mountain-courtyard/thumb-gate-west.webp"); }
 
 /* mobile menu */
 .nav__toggle { display: none; width: 42px; height: 42px; border: 1px solid var(--line); border-radius: 50%; background: var(--glass-strong);

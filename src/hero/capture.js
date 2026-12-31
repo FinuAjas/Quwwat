@@ -3,8 +3,8 @@ import { CONFIG } from './config.js';
 import { frameCamera } from './scene.js';
 
 /**
- * Renders still images of the 3D scene from the camera presets (desktop framing), used as the
- * thumbnail backgrounds and, with `large`, as extra "Site Images".
+ * Renders still images of the 3D scene from the camera presets (desktop framing): the small pictures of the views
+ * (see saveThumbs) and, with `large`, extra "Site Images".
  *
  * Safe to call while the scene is live: the camera is moved, rendered and put back in one synchronous
  * step (before this function first yields), so the animation loop and the orbit controls never see the
@@ -24,7 +24,7 @@ export async function capturePresets(renderer, scene, camera, names, { thumb = [
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const sw = canvas.width, sh = canvas.height, a = w / h;
     let cw = sw, ch = sw / a; if (ch > sh) { ch = sh; cw = sh * a; }
-    c.getContext('2d').drawImage(canvas, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, w, h);
+    const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(canvas, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, w, h);
     return c;
   };
 
@@ -53,6 +53,20 @@ export async function capturePresets(renderer, scene, camera, names, { thumb = [
   for (const s of stills) {
     const [t, l] = await Promise.all([encode(s.thumb), s.large && encode(s.large)]);
     if (t) out[s.name] = { thumb: t, large: l };
+  }
+  return out;
+}
+
+/**
+ * Developer tool (page opened with ?poster or ?poster=thumbs): writes the small pictures of the views, which hero.css shows,
+ * into public/assets/images/mountain-courtyard/ (needs serve.py). Returns [{ file, kb, ok }].
+ */
+export async function saveThumbs(names, capture) {
+  const stills = await capture(names), out = [];
+  for (const [name, { thumb }] of Object.entries(stills)) {
+    const file = `mountain-courtyard/thumb-${name}.webp`, blob = await (await fetch(thumb)).blob();
+    const res = await fetch(`/api/save-image?name=${file}`, { method: 'POST', body: blob, headers: { 'Content-Type': 'image/webp' } });
+    out.push({ file, kb: Math.round(blob.size / 1024), ok: res.ok });
   }
   return out;
 }

@@ -124,7 +124,8 @@ def store(c, name, quality):
     path = os.path.join(PUBLIC, 'sky', name + '.webp')
     os.makedirs(os.path.dirname(path), exist_ok=True)
     v = np.clip(np.maximum(c, 0) / 36, 0, 1) ** (1 / 3) * 255
-    Image.fromarray((v + np.random.default_rng(1).uniform(0, 1, v.shape)).clip(0, 255).astype('u1')).save(path, quality=quality, method=6)
+    # no noise against bands here: at any useful size the compression turns it into small squares
+    Image.fromarray((v + .5).clip(0, 255).astype('u1')).save(path, quality=quality, method=6, use_sharp_yuv=True)
     log(name, c.shape, os.path.getsize(path) // 1024, 'KB')
 
 
@@ -142,11 +143,11 @@ def write():
     if r0 + n < H:
         sky[r0 + n:] = sky[r0 + n - 1]
     save('sky_full', sky=sky.astype('f2'))
-    store(sky, 'sky-horizon', 82)
-    store(resize(sky, W // 2, H // 2), 'small/sky-horizon', 78)
+    store(sky, 'sky-horizon', 88)
+    store(resize(sky, 4096, round(H * 4096 / W)), 'small/sky-horizon', 88)  # 4096 = the widest picture every phone takes
     dm = dome['sky'].astype('f4')
-    store(dm, 'sky-dome', 82)
-    store(resize(dm, 1024, 256), 'small/sky-dome', 78)
+    store(dm, 'sky-dome', 88)
+    store(resize(dm, 2048, 512), 'small/sky-dome', 88)
     # ---- the panorama
     W, H = SITE_WIDTH, SITE_WIDTH // 2
     whole = np.zeros((H, W, 3), 'f4')
@@ -176,8 +177,8 @@ def write():
     if last < H:  # straight down: the road
         full[last:] = full[last - 1:last].mean(1, keepdims=True)
     save('around', c=full.astype('f2'))
-    store(full, 'around', 80)
-    store(resize(full, W // 2, H // 2), 'small/around', 76)
+    store(full, 'around', 86)
+    store(resize(full, W // 2, H // 2), 'small/around', 86)
 
 
 if __name__ == '__main__':

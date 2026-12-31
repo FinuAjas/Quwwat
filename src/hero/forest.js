@@ -63,6 +63,17 @@ function readTrees(buffer) {
   return list;
 }
 
+/** The trees of the list stand in a circle, the land is a square: its corners get trees like those at the rim of the circle. */
+function plantCorners(trees, heightAt, reach, gap = 10.5) {
+  const { minX, maxX, minZ, maxZ } = heightAt.bounds, rim = trees.filter((t) => Math.hypot(t.x, t.z) > reach - 150), key = (x, z) => Math.round(x / gap) * 4096 + Math.round(z / gap), taken = new Set();
+  for (const t of rim) for (const dx of [-0.8, 0, 0.8]) for (const dz of [-0.8, 0, 0.8]) taken.add(key(t.x + dx * gap, t.z + dz * gap));
+  let seed = 41; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let gx = minX + 3; gx < maxX - 3; gx += gap) for (let gz = minZ + 3; gz < maxZ - 3; gz += gap) {
+    const x = gx + rnd() * gap * 0.7, z = gz + rnd() * gap * 0.7; if (Math.hypot(x, z) < reach || taken.has(key(x, z)) || rnd() > 0.95) continue;
+    trees.push({ ...rim[(rnd() * rim.length) | 0], x, y: heightAt(x, z), z });
+  }
+}
+
 /**
  * Light around the trees, worked out on a grid over the whole terrain: for every cell the height below which the
  * surrounding trees and hills hide the sun, the height of the canopy, and how closed it is.
@@ -220,6 +231,7 @@ export async function createForest({ renderer, scene, lights, heightAt }) {
   const meta = await json(`${PATH}${FIRST}/trees.json`), T = meta.trees, N = T[0].N;
   const [buffer, shadowBitmap] = await Promise.all([bytes(CONFIG.forest.list ?? `${PATH}trees.bin`), bitmap(`${PATH}${FIRST}/shadow.webp`)]);
   const trees = readTrees(buffer), { sunDir } = lights;
+  if (CONFIG.forest.corners) plantCorners(trees, heightAt, CONFIG.forest.corners);
   const info = T.map((t) => ({ crown: t.crown, height: t.H, dense: t.dense ?? 0.9 }));
   const site = createSiteLight({ trees, info, heightAt, sunDir });
 

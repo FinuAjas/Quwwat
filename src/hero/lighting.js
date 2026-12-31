@@ -147,7 +147,7 @@ function createSky(sunDir) {
 
   async function load() {
     try {
-      const [a, b, around] = await Promise.all(['sky-dome.webp', 'sky-horizon.webp', 'around.webp'].map((f) => texture(SKY + f, { generateMipmaps: false, minFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping }).ready));
+      const [a, b, around] = await Promise.all(['sky-dome.webp', CONFIG.sky.band ?? 'sky-horizon.webp', 'around.webp'].map((f) => texture(SKY + f, { generateMipmaps: false, minFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping }).ready));
       uniforms.tDome.value = a; uniforms.tHorizon.value = b; uniforms.tAround.value = around;
       environment.material.defines.AROUND = '';
       for (const m of [dome.material, environment.material]) { m.defines.PICTURE = ''; m.needsUpdate = true; }

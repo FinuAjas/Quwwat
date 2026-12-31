@@ -18,8 +18,8 @@ ROOT = Path(__file__).resolve().parents[2]
 LIVE = ROOT / 'public' / 'live3d'
 CODE = ROOT / 'src' / 'hero' / 'prefetch.js'
 
-FULL = re.compile(r'^(plants/(trees\.|bark)|ground-light\.webp)')
-SMALL = re.compile(r'^ground-light-small\.webp')
+FULL = re.compile(r'^(plants/(trees\.|bark)|ground-light\.webp|sky/sky-horizon\.webp)')
+SMALL = re.compile(r'^(ground-light|sky/sky-horizon)-small\.webp')
 LATER = re.compile(r'^(people-near\.|trees/128/)')  # fetched once the scene is on screen (people.js, forest.js)
 MODEL = re.compile(r'\.(glb|bin)$')  # hosts compress .json themselves; pictures are compressed already
 

@@ -30,8 +30,7 @@ const FILES = {
     'site.glb': 1087,
     'sky/around.webp': 18,
     'sky/pool.webp': 26,
-    'sky/sky-dome.webp': 21,
-    'sky/sky-horizon.webp': 50,
+    'sky/sky-dome.webp': 51,
     'stage.webp': 12,
     'surface/caustics.webp': 24,
     'surface/ground-detail.webp': 104,
@@ -68,9 +67,11 @@ const FILES = {
     'plants/trees.bin': 533,
     'plants/trees.json': 5,
     'plants/trees.webp': 244,
+    'sky/sky-horizon.webp': 118,
   },
   small: {
     'ground-light-small.webp': 216,
+    'sky/sky-horizon-small.webp': 71,
   },
   // </files>
 };

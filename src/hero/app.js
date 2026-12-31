@@ -11,8 +11,7 @@ import { createCameraRig } from './controls.js';
 import { bindUI } from './ui.js';
 import { createHotspots } from './hotspots.js';
 import { createPopups } from './popups.js';
-import { applyThumbnails } from './page.js';
-import { capturePresets, savePosters } from './capture.js';
+import { capturePresets, savePosters, saveThumbs } from './capture.js';
 import { ORDER, createForest } from './forest.js';
 import { createNearTrees } from './trees.js';
 import { createGarden } from './garden.js';
@@ -104,25 +103,27 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   // Large pictures of the trees and people in full detail follow once the scene is on screen (not on small phones): nobody waits for them.
   const partsReady = forest.finer(createBreath(5, perf.ignoreFrame)).then(people.loadNear).catch((err) => console.warn('A part for close views could not be loaded', err));
 
-  // Developer step: open the page with ?poster to re-render the poster images shown before the 3D loads (needs serve.py).
-  if (new URLSearchParams(location.search).has('poster')) {
-    await partsReady; // the poster must show the whole model
-    window.__posters = await savePosters(renderer, camera, post, detail).catch((err) => ({ error: String(err) }));
+  const shots = [...hero.querySelectorAll('.shot')], gallery = Boolean(hero.querySelector('.views__tab'));
+  function sharp() { const s = post.sharpness; post.setSharpness(1); post.render(); post.setSharpness(s); } // with every pixel, even while the view moves
+  // Developer step: open the page with ?poster to draw the images again that are shown before the 3D loads, and the small pictures of
+  // the views (these alone: ?poster=thumbs). Needs serve.py. Visitors get them as files: drawing nine views cost them a slow start.
+  const poster = new URLSearchParams(location.search).get('poster');
+  if (poster !== null) {
+    await partsReady; // the pictures must show the whole model
+    window.__posters = await Promise.resolve(poster === 'thumbs' ? [] : savePosters(renderer, camera, post, detail))
+      .then(async (list) => [...list, ...await saveThumbs(shots.map((s) => s.dataset.preset), (names) => capturePresets(renderer, scene, camera, names, { render: sharp, prepare: (c) => { detail(c); fountain.update(5, c, post.picture.height); post.update(5); } }))])
+      .catch((err) => ({ error: String(err) }));
     console.info('Poster images', window.__posters);
   }
-  // Once everything is in, the live scene draws the pictures of the carousel itself, from the camera presets in index.html
-  // (data-preset): one every quarter of a second, so that the opening flight never stalls. Large versions and the close-ups
-  // (CONFIG.closeups) are only for the Site Images gallery, so only made if the page has its tabs (see page.js).
-  const shots = [...hero.querySelectorAll('.shot')], gallery = Boolean(hero.querySelector('.views__tab'));
+  // For the Site Images gallery, if the page has its tabs (see page.js), the live scene draws large pictures of the presets and the
+  // close-ups (CONFIG.closeups) itself: one every quarter of a second, so that the opening flight never stalls.
   const closeups = gallery ? Object.entries(CONFIG.closeups ?? {}) : [];
   const toDraw = [], drawn = [];
-  partsReady.then(() => toDraw.push(...shots.map((s) => s.dataset.preset), ...closeups.map(([name]) => name)));
-  function sharp() { const s = post.sharpness; post.setSharpness(1); post.render(); post.setSharpness(s); } // with every pixel, even while the view moves
+  if (gallery) partsReady.then(() => toDraw.push(...shots.map((s) => s.dataset.preset), ...closeups.map(([name]) => name)));
   function drawNext() { // borrows the camera and puts it back at once; the picture is encoded later
-    drawn.push(capturePresets(renderer, scene, camera, [toDraw.shift()], { large: gallery ? [1280, 800] : null, render: sharp, prepare: detail })
-      .then((captures) => { applyThumbnails(hero, captures); return captures; })
+    drawn.push(capturePresets(renderer, scene, camera, [toDraw.shift()], { large: [1280, 800], render: sharp, prepare: detail })
       .catch((err) => { console.warn('Preset picture could not be rendered', err); return {}; }));
-    if (gallery && !toDraw.length) Promise.all(drawn).then((all) => {
+    if (!toDraw.length) Promise.all(drawn).then((all) => {
       const captures = Object.assign({}, ...all);
       page.addImages(shots.map((s) => [s.dataset.preset, `${s.textContent.trim()} — 3D view`]).filter(([k]) => captures[k]).flatMap(([k, caption]) => [
         { src: captures[k].large, caption },

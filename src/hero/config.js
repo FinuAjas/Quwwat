@@ -25,13 +25,14 @@ export const QUALITY = {
 // unit; `exposure` brings it to the screen), taken from the design pictures.
 const LIGHT = {
   // the cloud pictures in public/live3d/sky, `gain` = brightness; until they arrive a gradient horizon -> top. ground = light coming up from the sunlit land
-  sky: { gain: 0.0959, ground: [0.026, 0.028, 0.0113], top: [0.03, 0.055, 0.10], horizon: [0.22, 0.20, 0.17] },
+  sky: { band: QUALITY.fullPictures ? 'sky-horizon.webp' : 'sky-horizon-small.webp', gain: 0.0959, ground: [0.026, 0.028, 0.0113], top: [0.03, 0.055, 0.10], horizon: [0.22, 0.20, 0.17] },
   // compass bearing 238 degrees, 20 degrees high
   sun: { color: [1, 0.796, 0.549], intensity: 3.6, position: [-207.2, 88.9, 129.5], shadowExtent: 160, shadowFar: 700 },
   // density per metre, height over which it thins, tint = how much more blue than red it takes away, sun / sky = the light it scatters towards the viewer
   haze: { density: 0.00025, height: 60, tint: [0.86, 1.0, 1.22], sun: [0.796, 0.632, 0.438], sky: [0.0271, 0.0463, 0.0813] },
   // sun = share of the sunlight that reaches the trees, sky = sky light on them; deepSky / deepSun = how much of it is left deep inside the forest
-  forest: { sun: 0.77, sky: [0.250, 0.227, 0.205], deepSky: 0.03, deepSun: 0.01 },
+  // corners = metres from the middle beyond which the list of trees ends: the corners of the land are planted at load
+  forest: { sun: 0.77, sky: [0.250, 0.227, 0.205], deepSky: 0.03, deepSun: 0.01, corners: 680 },
   exposure: 13.06,
   // punch (contrast), saturation, slope (white level per channel), shadows / highlights (tints added to dark and light parts), greens (0-1, pulls bright greens towards olive)
   grade: { punch: 1.34, saturation: 1.40, slope: [1.0, 0.985, 0.985], shadows: [-0.07, 0.01, 0.07], highlights: [0.02, -0.005, -0.015], greens: 0.8 },
