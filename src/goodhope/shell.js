@@ -6,6 +6,7 @@ import { ORDER } from '../hero/forest.js';
 import { NOISE_GLSL } from '../hero/ground.js';
 import { texture } from '../hero/assets.js';
 import { PLAN_GLSL, SIDES } from './plan.js';
+import { CASTERS } from './plants.js';
 
 /**
  * The building, the walls and houses around it, and the ground, in the approved colours.
@@ -181,6 +182,8 @@ export async function createShell({ file, balconies, light, lights }) {
   // ---- chairs and tables on the sit-outs: one storey of them, put on every floor but the one whose real rooms are on view ----
   const chairs = balconies.geometry('floor'), id = chairs.attributes.info.array, { middle, scale } = balconies.info('floor'); for (let i = 2; i < id.length; i += 4) id[i] += file.meta.materials.length;
   const storeys = [0, 1, 2, 3, 4].map((n) => { const mesh = new THREE.Mesh(chairs, made.get('corner')); mesh.name = `balconies.${n}`; mesh.position.set(middle[0], middle[1] + floorHeight(n), middle[2]); mesh.scale.setScalar(scale); mesh.receiveShadow = mesh.castShadow = true; group.add(mesh); return mesh; });
-  const furnish = (level) => storeys.forEach((s, n) => { s.visible = n !== level; });
+  // The building is empty until its rooms are loaded. A wall through its middle, which only the sun sees, keeps the sunshine that comes in through the glass front from coming out behind the building.
+  const middleWall = new THREE.Mesh(new THREE.PlaneGeometry(28.6, 16.4), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); middleWall.name = 'Middle_shade'; middleWall.position.set(14.5, 8.4, -7.95); middleWall.castShadow = true; middleWall.layers.set(CASTERS); group.add(middleWall);
+  const furnish = (level) => { storeys.forEach((s, n) => { s.visible = parts[`building.edges.${n}`].visible = n !== level; }); middleWall.visible = level === null; }; // the furnished floor has its own edges round windows and doors
   return { group, parts, cut, uniforms, materials: made, furnish, ready: Promise.all([picture.ready, road.ready]) };
 }

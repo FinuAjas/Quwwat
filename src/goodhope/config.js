@@ -52,8 +52,9 @@ export const CONFIG = {
   // moods of the places, as in the design pictures: ev = exposure, dim = how much darker the outside looks from a room (the way a photographer balances a bright window)
   looks: {
     outside: { ev: -0.85, dim: 1, punch: 1.24, saturation: 1.3, greens: 0.6, vignette: 0.26, grain: 0.012, bloom: 0.1, threshold: 2.7 },
-    walk: { ev: -0.8 }, opened: { ev: -1.0 }, sitout: { ev: -0.05 },
+    walk: { ev: -0.8 }, opened: { ev: -1.0 }, sitout: { ev: -0.05 }, shadySitout: { ev: 1.45 }, // the back gets no sun
     room: { ev: 2.3, dim: 0.17, punch: 1.1, saturation: 1.14, greens: 0.35, vignette: 0.16, grain: 0.006, bloom: 0.14, threshold: 1.8 },
+    shade: { outside: [1.2, 0.08, 0.45], walk: [1.5, 0.15, 0.75] }, // on the side without sun: how much is added to ev, and from which share of shade in the picture to which (eyes.js)
     kitchen: { ev: 2.65 }, bedroom: { ev: 2.22, dim: 0.17 }, bath: { ev: 2.6 }, lobby: { ev: 1.75 },
   },
   dust: 0.07, // on the lower parts of the cars

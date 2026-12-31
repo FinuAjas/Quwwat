@@ -3,7 +3,8 @@ railings and louvres, narrow ledges. Needs the furnished floor. Run shell_pack.p
 
 A face is seen when, from some spot on it, a ray finds its way out between the building and its furnished rooms.
 
-It also closes the roof where the approved building leaves it open. `shell_rest.py roof` makes only these pieces again."""
+It also turns round the faces that the approved building has inside out, above all the edges of its window and door openings,
+and closes the roof where that building leaves it open. `shell_rest.py turned` and `shell_rest.py roof` make only these again."""
 import sys
 
 import bpy  # noqa: F401  (mathutils needs it)
@@ -17,11 +18,47 @@ from bl import mesh
 from shell_light import corners
 
 KEYS = ('P', 'N', 'mat', 'r', 'js', 'part')
+WALLS = ('greywall', 'white', 'tan', 'ochre', 'soffit', 'batten', 'slate', 'darkglass')
 LEAVE = ('letters', 'lamp', 'glass', 'smoke', 'blueglass', 'darkglass', 'concrete')  # made in another way, or a corner of a large face
 
 
 def tree(P):
     return BVHTree.FromPolygons(P.reshape(-1, 3).tolist(), np.arange(len(P) * 3).reshape(-1, 3).tolist())
+
+
+def turned(rays=24):
+    """Larger faces of the walls that are still missing, the right way round. The materials of the approved building have two
+    sides, so nobody noticed that the edges of its openings face into the wall; step 1 took them for hidden. The furnished
+    floor has its own edges round windows and doors: `storey` says which floor they stand on, -1 = none of these."""
+    raw, names = load('raw_building'), np.array([m.replace('gh_', '') for m in undump('raw_building')])
+    kept = [load('shell_building')['P'], load('shell_rest')['P'][~load('shell_rest')['known']]] if len(sys.argv) > 1 else [load('shell_building')['P']]
+    P, K, mat = raw['P'].astype('f8'), np.concatenate(kept).astype('f8'), names[raw['mat']]
+    (n, a), kn = face_normals(P), face_normals(K)[0]
+    R = load('rooms')['P'].astype('f8')
+    everything, before = tree(np.concatenate([P] + [R + [0, 0, .6 + 3.05 * k] for k in range(5)])), tree(K)
+    B = np.array([[i + .12, j + .12, 4 - i - j + .12] for i in range(5) for j in range(5 - i)])
+    B /= B.sum(1, keepdims=True)
+    D = np.random.default_rng(3).normal(size=(rays, 3))
+    D = [Vector(d) for d in (D / np.linalg.norm(D, axis=1, keepdims=True)).tolist()]
+    found = []
+    for i in np.flatnonzero(np.isin(mat, WALLS) & (a > 1.5e-3)):
+        spots = (B @ P[i]).tolist()
+        if sum(any(abs(kn[j] @ n[i]) > .999 for _, _, j, _ in before.find_nearest_range(p, .0012)) for p in spots) > len(B) / 2:
+            continue  # it is there already
+        for side in (1, -1):
+            ni = Vector((n[i] * side).tolist())
+            seen = sum(any(everything.ray_cast(Vector(p) + ni * .0015, d if d.dot(ni) > 0 else -d, 80.)[0] is None for d in D) for p in spots) / len(B)
+            if seen > .05 and seen * a[i] > 2e-4:
+                found.append((i, side))
+                break
+    i, side = np.array(found).T
+    d, back = {k: raw[k][i] for k in KEYS}, side < 0
+    for k in ('P', 'N', 'js'):
+        d[k][back] = d[k][back][:, ::-1]
+    d['N'][back] *= -1
+    edge = back & np.isin(mat[i], ('greywall', 'white', 'tan'))
+    log('faces turned round', int(back.sum()), 'others', int((~back).sum()), {m: int((mat[i] == m).sum()) for m in np.unique(mat[i])}, 'edges of openings', int(edge.sum()))
+    return d, np.where(edge, np.floor((P[i][..., 2].mean(1) - .59) / 3.05).astype(int), -1)
 
 
 def missed():
@@ -88,22 +125,31 @@ def roof(cell=.28):
     P, white = np.concatenate(P), np.concatenate(white)
     n, a = face_normals(P)
     N = np.repeat(n[:, None], 3, 1)
-    w = outside.build(rooms=False, cars=False)
-    mesh('roof', P.reshape(-1, 3), np.arange(len(P) * 3).reshape(-1, 3), bpy.data.materials['gh_concrete'], smooth=False)  # it also keeps the dark inside of the building away
-    at, up, inv = corners(P, N, np.ones(len(P), bool))
-    light = lightbake.without_sunlight(at, up, 256)
-    log('roof', len(P), 'faces', a.sum().round(1), 'm2, light', light.min().round(3), light.mean(0).round(3), light.max().round(3))
+    log('roof', len(P), 'faces', a.sum().round(1), 'm2')
     names, raw = [m.replace('gh_', '') for m in undump('raw_building')], load('raw_building')
     return dict(P=P.astype('f4'), N=N.astype('f4'), mat=np.where(white, names.index('white'), names.index('concrete')).astype(raw['mat'].dtype), r=np.full(len(P), .5, 'f4'),
-                js=np.zeros((len(P), *raw['js'].shape[1:]), raw['js'].dtype), part=np.full(len(P), raw['part'].max() + 1, raw['part'].dtype)), light[inv].reshape(-1, 3, 3)
+                js=np.zeros((len(P), *raw['js'].shape[1:]), raw['js'].dtype), part=np.full(len(P), raw['part'].max() + 1, raw['part'].dtype))
+
+
+def lit(top, *parts):
+    """light at the corners of these faces, with the roof closed"""
+    outside.build(rooms=False, cars=False)
+    mesh('roof', top['P'].reshape(-1, 3), np.arange(len(top['P']) * 3).reshape(-1, 3), bpy.data.materials['gh_concrete'], smooth=False)  # it also keeps the dark inside of the building away
+    for d in parts:
+        at, up, inv = corners(d['P'].astype('f8'), d['N'], np.ones(len(d['P']), bool))
+        light = lightbake.without_sunlight(at, up, 256)
+        log(len(d['P']), 'faces, light', light.min().round(3), light.mean(0).round(3), light.max().round(3))
+        yield light[inv].reshape(-1, 3, 3)
 
 
 if __name__ == '__main__':
-    if 'roof' in sys.argv[1:]:
-        small = load('shell_rest')
-        small = {k: small[k][~small['known'] if 'known' in small else slice(None)] for k in KEYS}
-    else:
-        small = missed()
-    n = len(small['P'])
-    more, light = roof()
-    save('shell_rest', **{k: np.concatenate([small[k], more[k]]) for k in KEYS}, light=np.concatenate([np.zeros((n, 3, 3), 'f4'), light]), known=np.arange(n + len(light)) >= n)
+    only = sys.argv[1:]
+    old = load('shell_rest') if only else None
+    before = lambda q: {k: old[k][q] for k in KEYS}
+    small = before(~old['known'] & ~old['turned']) if only else missed()
+    wrong, storey = (before(old['turned']), old['storey'][old['turned']]) if only and 'turned' not in only else turned()
+    more = roof()
+    light = list(lit(more, wrong, more))
+    a, b, c = len(small['P']), len(wrong['P']), len(more['P'])
+    save('shell_rest', **{k: np.concatenate([small[k], wrong[k], more[k]]) for k in KEYS}, light=np.concatenate([np.zeros((a, 3, 3), 'f4'), *light]),
+         known=np.repeat([False, True, True], [a, b, c]), turned=np.repeat([False, True, False], [a, b, c]), storey=np.r_[np.full(a, -1), storey, np.full(c, -1)])

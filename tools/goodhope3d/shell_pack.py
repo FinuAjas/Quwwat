@@ -41,7 +41,7 @@ def load_part(part):
     e, hid = c['light'].astype('f8'), c['hid']
     inv = a['inv'].reshape(-1, 3)
     mat = np.array([MATS.index(n) for n in names])[d['mat']]
-    p = dict(P=d['P'].astype('f8'), N=d['N'], mat=mat, r=d['r'], js=d['js'], part=d['part'], flat=a['flat'], rest=a['rest'], level=a['level'], L=L, light=light, e=e, hid=hid, inv=inv)
+    p = dict(storey=np.full(len(mat), -1), P=d['P'].astype('f8'), N=d['N'], mat=mat, r=d['r'], js=d['js'], part=d['part'], flat=a['flat'], rest=a['rest'], level=a['level'], L=L, light=light, e=e, hid=hid, inv=inv)
     return with_rest(p) if part == 'building' else p
 
 
@@ -55,7 +55,7 @@ def with_rest(p):
     n, k = len(q['P']), len(p['e'])
     yes = np.ones(n, bool)
     mat = np.array([MATS.index(m) for m in short(undump('raw_building'))])[q['mat']]
-    more = dict(P=q['P'].astype('f8'), N=q['N'], mat=mat, r=q['r'], js=q['js'], part=q['part'], flat=~yes, rest=yes, level=~yes, e=q['light'].reshape(-1, 3).astype(p['e'].dtype), hid=np.repeat(~q['known'], 3), inv=k + np.arange(n * 3).reshape(-1, 3))
+    more = dict(storey=q['storey'], P=q['P'].astype('f8'), N=q['N'], mat=mat, r=q['r'], js=q['js'], part=q['part'], flat=~yes, rest=yes, level=~yes, e=q['light'].reshape(-1, 3).astype(p['e'].dtype), hid=np.repeat(~q['known'], 3), inv=k + np.arange(n * 3).reshape(-1, 3))
     log('small faces added', n, 'of these with their own light', int(q['known'].sum()))
     return dict(p, **{key: np.concatenate([p[key], v]) for key, v in more.items()})
 
@@ -169,7 +169,7 @@ def main():
         p['flat'][w[over]] = False
         of = w[of]
         yes = np.ones(len(of), bool)
-        p.update({k: np.concatenate([p[k], v]) for k, v in dict(P=P2, N=N2, js=js2, mat=p['mat'][of], r=p['r'][of], flat=yes, rest=~yes, level=~yes).items()})
+        p.update({k: np.concatenate([p[k], v]) for k, v in dict(P=P2, N=N2, js=js2, mat=p['mat'][of], storey=p['storey'][of], r=p['r'][of], flat=yes, rest=~yes, level=~yes).items()})
         uv, e = np.concatenate([uv, c2]) / [WIDTH, H], np.concatenate([e, np.zeros((len(of), 3, 3))])
         log(name, len(over), 'faces cut at the border of the light picture')
         # lanterns and ceiling lamps shine by themselves: no light is stored for them
@@ -177,7 +177,7 @@ def main():
         lamp = raw['mat'] == short(undump('raw_' + name)).index('lamp')
         n = int(lamp.sum())
         yes = np.ones(n, bool)
-        p.update({k: np.concatenate([p[k], v]) for k, v in dict(P=raw['P'][lamp].astype('f8'), N=raw['N'][lamp], js=raw['js'][lamp], mat=np.full(n, MATS.index('lamp')), r=raw['r'][lamp], flat=~yes, rest=yes, level=~yes).items()})
+        p.update({k: np.concatenate([p[k], v]) for k, v in dict(P=raw['P'][lamp].astype('f8'), N=raw['N'][lamp], js=raw['js'][lamp], mat=np.full(n, MATS.index('lamp')), storey=np.full(n, -1), r=raw['r'][lamp], flat=~yes, rest=yes, level=~yes).items()})
         uv, e = np.concatenate([uv, np.zeros((n, 3, 2))]), np.concatenate([e, np.zeros((n, 3, 3))])
         c = p['P'].mean(1)
         near = (np.abs(p['P'][..., 0] - 11.5) < 27).all(1) & (np.abs(p['P'][..., 1] - 8) < 30).all(1)
@@ -206,7 +206,9 @@ def main():
             out.mesh(key, s, scale=step.tolist(), middle=mid.tolist(), kind=kind)
 
         put(name + '.flat', p['flat'] & near, .001, 'flat')
-        put(name + '.corner', p['rest'] & near, .001, 'corner')
+        put(name + '.corner', p['rest'] & near & (p['storey'] < 0), .001, 'corner')
+        for n in range(5):  # edges of windows and doors: the furnished floor has its own
+            put(f'{name}.edges.{n}', p['rest'] & (p['storey'] == n), .001, 'corner')
         put(name + '.level', p['level'] & near, .001, 'level')
         put(name + '.glass', glass, .001 if name == 'building' else .01, 'glass')
         put(name + '.far.flat', p['flat'] & ~near, .012, 'flat')

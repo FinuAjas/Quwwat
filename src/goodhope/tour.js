@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { CONFIG, floorHeight, isNarrowView } from './config.js';
-import { FLATS, LOBBY, roomAt } from './plan.js';
+import { DEPTH, FLATS, LOBBY, roomAt } from './plan.js';
 import { WALK, opened, outsideView, roomView, roomViews } from './views.js';
 import { loadMap } from './walkmap.js';
+import { shadeInView } from './eyes.js';
 
 /**
  * Where the visitor is, and what that changes: `outside` (turning round the building), `walk` (on foot around it),
@@ -12,7 +13,8 @@ import { loadMap } from './walkmap.js';
  */
 const { looks } = CONFIG, OUT = looks.outside, IN = { ...OUT, ...looks.room };
 const LOOKS = { outside: OUT, walk: { ...OUT, ...looks.walk }, opened: { ...OUT, ...looks.opened }, sitout: { ...OUT, ...looks.sitout }, living: IN, kitchen: { ...IN, ...looks.kitchen }, bedroom: { ...IN, ...looks.bedroom }, bath: { ...IN, ...looks.bath }, lobby: { ...IN, ...looks.lobby } };
-Object.assign(LOOKS, { bedroom2: LOOKS.bedroom, bath2: LOOKS.bath, stairs: LOOKS.lobby });
+Object.assign(LOOKS, { bedroom2: LOOKS.bedroom, bath2: LOOKS.bath, stairs: LOOKS.lobby, shadySitout: { ...LOOKS.sitout, ...looks.shadySitout }, shade: looks.shade });
+const lookIn = (room, z) => LOOKS[room === 'sitout' && z < -DEPTH / 2 ? 'shadySitout' : room] ?? IN;
 
 export function createTour({ renderer, scene, camera, lights, post, light, shell, glass, windows, plants, people, traffic, rig, map, loadRooms, fitSun, soften, drawShadows, veil = async (fn) => fn(), onStatus = () => {} }) {
   const state = { mode: 'outside', view: 'front', level: 2, flat: 0, room: null }, listeners = new Set(), look = { ...OUT }, grade = post.grade.uniforms; let want = OUT, rooms = null, roomMap = null, sunNow = 'day', gone = 0;
@@ -24,7 +26,11 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
     if (post.glow) { post.glow.strength = look.bloom; post.glow.threshold = look.threshold / x; post.glow.cap = 9.8 / x; }
     scene.fog.color.setScalar(look.dim); lights.sky.uniforms.gain.value = CONFIG.unit * look.dim;
   }
-  function adapt(dt) { const k = dt === Infinity ? 1 : 1 - Math.exp(-dt * 2.6); for (const key in want) look[key] = key === 'dim' ? Math.exp(Math.log(look.dim) + (Math.log(want.dim) - Math.log(look.dim)) * k) : look[key] + (want[key] - look[key]) * k; wear(); }
+  function adapt(dt) {
+    const k = dt === Infinity ? 1 : 1 - Math.exp(-dt * 2.6); for (const key in want) look[key] = key === 'dim' ? Math.exp(Math.log(look.dim) + (Math.log(want.dim) - Math.log(look.dim)) * k) : look[key] + (want[key] + (key === 'ev' ? shaded() : 0) - look[key]) * k; wear();
+  }
+  /** Outside: how much brighter than in the sun, where the building shades what is in view. */
+  function shaded() { const w = LOOKS.shade[state.mode]; return w ? w[0] * THREE.MathUtils.smoothstep(shadeInView(camera), w[1], w[2]) : 0; }
 
   // ---- sun ----
   function setSun(name) {
@@ -53,7 +59,7 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
     const to = outsideView(view), from = state.mode, me = ++gone, set = () => {
       rooms?.hide(); cutAt(null); storey(null); if (glass.back) glass.back.visible = false; near(1); setSun('day'); drawShadows(); rig.setWalkable(null); Object.assign(rig.limits, { minPitch: 0.02, maxPitch: 1.5, minDist: 14, maxDist: 150, floor: 1.1, box: BUILDING, area: AREA });
     };
-    want = view === 'back' ? { ...OUT, ev: 0.35 } : OUT; const jump = from === 'room' || from === 'walk';
+    want = OUT; const jump = from === 'room' || from === 'walk';
     if (from !== 'outside') { if (jump) await veil(set); else set(); } if (me !== still()) return;
     Object.assign(state, { mode: 'outside', view, room: null }); say(); if (jump) adapt(Infinity); await rig.go(to, { mode: 'orbit', seconds: jump ? 0 : seconds });
   }
@@ -76,13 +82,13 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
     await veil(async () => {
       cutAt(null); storey(level, flat); setSun('day'); near(0.05); rooms.show(level, flat, { first: ['sitout'].includes(name) ? 'living' : name }); if (glass.back) glass.back.visible = flat === LOBBY; drawShadows();
       const y = floorHeight(level); rig.setWalkable({ at: (x, z) => (roomMap.at(x, z) === null ? null : y), snap: roomMap.snap }); rig.eye.height = view.pos.y - y; rig.eye.ground = y; rig.eye.speed = 1.7;
-      Object.assign(state, { mode: 'room', view: null, level, flat, room: name }); want = LOOKS[name]; adapt(Infinity); await rig.go(view, { mode: 'eye', seconds: 0 });
+      Object.assign(state, { mode: 'room', view: null, level, flat, room: name }); want = lookIn(name, view.pos.z); adapt(Infinity); await rig.go(view, { mode: 'eye', seconds: 0 });
     }); say();
   }
 
   function update(dt) {
     if (state.mode === 'room') {
-      const at = roomAt(rig.eye.at.x, rig.eye.at.z), name = at?.[1] === 'stairs' ? 'lobby' : at?.[1]; if (at && name !== state.room) { state.room = name; say(); } want = LOOKS[state.room] ?? IN; rooms.update();
+      const at = roomAt(rig.eye.at.x, rig.eye.at.z), name = at?.[1] === 'stairs' ? 'lobby' : at?.[1]; if (at && name !== state.room) { state.room = name; say(); } want = lookIn(state.room, rig.eye.at.z); rooms.update();
     }
     if (dt) adapt(dt);
   }

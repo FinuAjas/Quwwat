@@ -103,7 +103,11 @@ const PLACE = /* glsl */`
   attribute vec4 aAt, aOff, aNor, aCol, aThr, aLig; attribute vec4 m0, m1, m2, aVary; // aVary: row in the light table, brightness, hue, size of the leaves
   uniform float uScale; uniform vec2 uWind;
   vec3 plantAt(out mat3 turn) {
-    vec3 p = (aAt.xyz + aOff.xyz * aVary.w) * uScale; vec4 q = vec4(p, 1.0); vec3 w = vec3(dot(m0, q), dot(m1, q), dot(m2, q)); turn = transpose(mat3(m0.xyz, m1.xyz, m2.xyz));
+    float size = aVary.w;
+    #ifdef SEEN // leaves right in front of a visitor's face make way
+      if (aAt.w > 0.0) { vec4 c = vec4(aAt.xyz * uScale, 1.0); size *= smoothstep(0.35, 1.15, distance(vec3(dot(m0, c), dot(m1, c), dot(m2, c)), cameraPosition)); }
+    #endif
+    vec3 p = (aAt.xyz + aOff.xyz * size) * uScale; vec4 q = vec4(p, 1.0); vec3 w = vec3(dot(m0, q), dot(m1, q), dot(m2, q)); turn = transpose(mat3(m0.xyz, m1.xyz, m2.xyz));
     float h = w.y - m1.w, a = uWind.x + m0.w * 0.7 + m2.w * 0.9; w.xz += uWind.y * h * h * 0.0011 * vec2(sin(a * 1.1), cos(a * 0.83));
     if (aAt.w > 0.0) w += uWind.y * min(h, 1.5) * 0.0045 * vec3(sin(uWind.x * 2.3 + w.x * 5.0 + w.z * 3.0), sin(uWind.x * 2.9 + w.z * 6.0), cos(uWind.x * 1.9 + w.z * 5.0 - w.y * 4.0));
     return w;
@@ -193,7 +197,7 @@ export async function createPlants({ lights, trees }) {
 
   for (const kind of kinds) {
     const k = meta.kinds[kind.name], n = kind.items.length, uniforms = () => ({ ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...shared, uScale: { value: k.scale * 32767 }, uTint: { value: new THREE.Vector3(...(k.tint ?? [1, 1, 1])) }, uGlow: { value: new THREE.Vector3(...(k.glow ?? [1, 1, 1])) }, uOwn: { value: k.light ?? 1.2 }, uScatter: { value: k.scatter ?? 1 }, ...(trees.uniforms && { tBark: trees.uniforms.tBark, uBarkColour: trees.uniforms.uColour }) });
-    const material = new THREE.ShaderMaterial({ name: `Plant_${kind.name}`, defines: trees.uniforms && k.solid?.length ? { BARK: '' } : {}, uniforms: uniforms(), vertexShader: VERT, fragmentShader: FRAG, fog: true, lights: true, side: THREE.DoubleSide });
+    const material = new THREE.ShaderMaterial({ name: `Plant_${kind.name}`, defines: { SEEN: '', ...(trees.uniforms && k.solid?.length && { BARK: '' }) }, uniforms: uniforms(), vertexShader: VERT, fragmentShader: FRAG, fog: true, lights: true, side: THREE.DoubleSide });
     const depth = new THREE.ShaderMaterial({ uniforms: { uScale: { value: k.scale * 32767 }, uWind: { value: new THREE.Vector2() } }, vertexShader: `#include <common>\n${PLACE}\nvoid main() { mat3 turn; gl_Position = projectionMatrix * viewMatrix * vec4(plantAt(turn), 1.0); }`, fragmentShader: DEPTH_FRAG, side: THREE.DoubleSide });
     const levels = build(kind.name, meta, first, null, full);
     const mesh = (g, extra) => { for (const a of ['m0', 'm1', 'm2', 'aVary']) g.setAttribute(a, new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(extra ? THREE.StaticDrawUsage : THREE.DynamicDrawUsage)); const m = new THREE.Mesh(g, material); m.frustumCulled = false; m.matrixAutoUpdate = false; group.add(m); return m; };

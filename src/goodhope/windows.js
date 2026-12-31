@@ -36,7 +36,7 @@ export function createWindows({ cut }) {
   const rooms = texture(`${DIR}windows${small}.webp`, options), cloth = texture(`${DIR}curtains${small}.webp`, { colorSpace: THREE.NoColorSpace });
   const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), tRooms: { value: rooms }, tCloth: { value: cloth } };
   const material = new THREE.ShaderMaterial({
-    name: 'Windows', fog: true, clipping: true, clippingPlanes: [cut], uniforms,
+    name: 'Windows', fog: true, clipping: true, clippingPlanes: [cut], clipShadows: true, shadowSide: THREE.DoubleSide, uniforms,
     vertexShader: /* glsl */`
       #include <common>
       #include <fog_pars_vertex>
@@ -74,7 +74,7 @@ export function createWindows({ cut }) {
       all.push({ level, m, min: [Math.min(...xs), -o.eye.y, (z0 + z1) / 2 - o.eye.y], max: [Math.max(...xs), 2.8 - o.eye.y, Math.max(...zs)], how: [n, o.flat === 4 ? -1 : n, 1.12 - 0.3 * rnd(n, level), 0.75 + 0.5 * rnd(level + 3, n)], at: [depth, depth - INSIDE + 0.07, o.w + 2 * MARGIN, o.z1 - o.z0 + 0.2] });
     }
   });
-  const geometry = new THREE.InstancedBufferGeometry().copy(quad), mesh = new THREE.InstancedMesh(geometry, material, all.length); mesh.name = 'Windows'; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = false;
+  const geometry = new THREE.InstancedBufferGeometry().copy(quad), mesh = new THREE.InstancedMesh(geometry, material, all.length); mesh.name = 'Windows'; mesh.frustumCulled = false; mesh.castShadow = true; // the building behind them is empty: without this the sun would shine in at the front and out at the back
   for (const [name, size] of [['aMin', 3], ['aMax', 3], ['aHow', 4], ['aAt', 4]]) geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(all.length * size), size));
   /** Leave out the storey whose real rooms are on view. */
   function leaveOut(level) {
