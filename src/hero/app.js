@@ -7,6 +7,7 @@ import { json, onDownload, LIVE } from './prefetch.js';
 import { createPerformance } from './performance.js';
 import { createBreath, createPreparation } from './prepare.js';
 import { createHeightSampler } from './terrainHeight.js';
+import { createObstacles } from './obstacles.js';
 import { createCameraRig } from './controls.js';
 import { bindUI } from './ui.js';
 import { createHotspots } from './hotspots.js';
@@ -17,6 +18,7 @@ import { createNearTrees } from './trees.js';
 import { createGarden } from './garden.js';
 import { createCars } from './cars.js';
 import { createPeople } from './people.js';
+import { createDetails } from './details.js';
 import { createPost } from './post.js';
 import { createTraffic, createBirds } from './life.js';
 import { createGround } from './ground.js';
@@ -62,13 +64,14 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   const heightAt = createHeightSampler(site.terrain);
   const forest = await createForest({ renderer, scene, lights, heightAt });
   const hills = createHills({ scene, lights, forest, heightAt });
-  const [trees, garden, people, carModel, carPlaces] = await Promise.all([
+  const [trees, garden, people, details, carModel, carPlaces] = await Promise.all([
     createNearTrees({ renderer, forest }),
     createGarden({ renderer, forest, heightAt, sunDir: lights.sunDir }),
     createPeople({ site }),
+    createDetails({ site, ground }), // the play equipment and the wedding stage; before `hotspots`, which take them in
     site.file(`${LIVE}cars.glb`), json(`${LIVE}cars.json`),
   ]);
-  site.dispose();
+  site.dispose(); details.garlands = people.garlands;
   const cars = createCars({ model: carModel, places: carPlaces });
   scene.add(forest.group, trees.group, garden.group, people.group, cars.group);
   if (site.terrain) site.terrain.renderOrder = ORDER.ground;
@@ -81,7 +84,8 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   const traffic = createTraffic({ scene, cars, roads, heightAt, frames: ground.cars });
   const birds = await createBirds(scene, lights.sunDir);
   const fountain = createFountain(scene, site, lights.sunDir);
-  const rig = createCameraRig(camera, renderer.domElement, heightAt);
+  const obstacles = createObstacles({ root: site.root, heightAt, bulk: garden.bulk, breathe: createBreath(5, perf.ignoreFrame) });
+  const rig = createCameraRig(camera, renderer.domElement, heightAt, obstacles);
   bindUI(rig, { hero });
   const hotspots = createHotspots({ camera, dom: renderer.domElement, hero, site, rig, heightAt, treeTopAt: forest.site.topAt });
   hotspots.addParts(people.group); // clicking somebody opens the hotspot they belong to
@@ -90,18 +94,18 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   onStatus('Preparing scene…');
   onProgress(0.88);
   // Every shader (also those for the shadows and the effects) is ready before the loader goes away.
-  await Promise.all([lights.ready, surfaces.ready(), ground.ready, water.ready]);
+  await Promise.all([lights.ready, surfaces.ready(), ground.ready, water.ready, details.ready]);
   prepare.order([scene]).orderShadows([scene]); await prepare.ready();
   // Spend the whole shadow map on the plot (buildings + roads), not the surrounding forest.
   lights.fitShadows([site.root.getObjectByName('Structures'), site.root.getObjectByName('Roads'), ...site.clickable]);
   renderer.shadowMap.needsUpdate = true;
 
   const clock = new THREE.Clock();
-  /** Pick the level of detail of everything for a camera position. */
-  function detail(cam) { const t = clock.elapsedTime; cars.update(cam, share); trees.update(t, cam, share); forest.update(cam); garden.update(t, cam, share); people.update(t, cam, share); }
+  /** Pick the level of detail of everything for a camera position. `sight`: which trees make way when it is close to something (controls.js). */
+  function detail(cam, sight) { const t = clock.elapsedTime; forest.clear(cam, sight); cars.update(cam, share); trees.update(t, cam, share); forest.update(cam); garden.update(t, cam, share); details.update(cam, share, !!sight); people.update(t, cam, share); }
 
   // Large pictures of the trees and people in full detail follow once the scene is on screen (not on small phones): nobody waits for them.
-  const partsReady = forest.finer(createBreath(5, perf.ignoreFrame)).then(people.loadNear).catch((err) => console.warn('A part for close views could not be loaded', err));
+  const partsReady = forest.finer(createBreath(5, perf.ignoreFrame)).then(people.loadNear).then(details.loadNear).catch((err) => console.warn('A part for close views could not be loaded', err));
 
   const shots = [...hero.querySelectorAll('.shot')], gallery = Boolean(hero.querySelector('.views__tab'));
   function sharp() { const s = post.sharpness; post.setSharpness(1); post.render(); post.setSharpness(s); } // with every pixel, even while the view moves
@@ -121,7 +125,7 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   const toDraw = [], drawn = [];
   if (gallery) partsReady.then(() => toDraw.push(...shots.map((s) => s.dataset.preset), ...closeups.map(([name]) => name)));
   function drawNext() { // borrows the camera and puts it back at once; the picture is encoded later
-    drawn.push(capturePresets(renderer, scene, camera, [toDraw.shift()], { large: [1280, 800], render: sharp, prepare: detail })
+    drawn.push(capturePresets(renderer, scene, camera, [toDraw.shift()], { large: [1280, 800], render: sharp, prepare: (cam) => detail(cam) })
       .catch((err) => { console.warn('Preset picture could not be rendered', err); return {}; }));
     if (!toDraw.length) Promise.all(drawn).then((all) => {
       const captures = Object.assign({}, ...all);
@@ -136,7 +140,7 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   function draw() {
     const t = clock.getElapsedTime();
     renderer.info.reset(); // count draw calls across all post-processing passes of this frame
-    detail(camera);
+    detail(camera, rig.sight);
     traffic.update(t);
     motion.update(t);
     birds.update(t, camera);
@@ -165,6 +169,6 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   onProgress(1);
   const begin = () => { rig.intro(); if (!still) renderer.setAnimationLoop(frame); };
   if (!slow) begin();
-  window.__hero = { cars, people, forest, hills, trees, garden, ground, renderer, scene, camera, rig, lights, site, perf, heightAt, hotspots, popups, page, post, traffic, birds, fountain, water, motion, detail, partsReady };
+  window.__hero = { obstacles, cars, people, details, forest, hills, trees, garden, ground, renderer, scene, camera, rig, lights, site, perf, heightAt, hotspots, popups, page, post, traffic, birds, fountain, water, motion, detail, partsReady };
   return { onViewChange, slow, begin };
 }

@@ -46,13 +46,18 @@ BUDGET = {"desktop": 11000, "phone": 7000}
 
 
 def live_files() -> dict:
-    """What visitors download for the live scene, {'all' | 'full' | 'small' | 'later': {name: KB}}, from tools/live3d/manifest.py."""
+    """What visitors download for the live scene, {'all' | 'full' | 'small' | 'later desktop' | 'later phone': {name: KB}}, from tools/live3d/manifest.py."""
     spec = importlib.util.spec_from_file_location("manifest", ROOT / "tools" / "live3d" / "manifest.py")
     manifest = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(manifest)
     copies = manifest.packed()  # stops with a message if one is out of date
-    near = {p.name: copies.get(p.name, p.stat().st_size) / 1024 for p in manifest.LIVE.glob("people-near.*") if p.suffix != ".gz"}
-    return {**manifest.lists(copies), "later": near}
+    later = {"desktop": {}, "phone": {}}
+    for path in manifest.LIVE.rglob("*"):
+        name = path.relative_to(manifest.LIVE).as_posix()
+        if path.suffix != ".gz" and manifest.LATER.match(name):
+            for who in ("phone",) if "-small." in name else ("desktop", "phone") if "blossoms" in name else ("desktop",):
+                later[who][name] = copies.get(name, path.stat().st_size) / 1024
+    return {**manifest.lists(copies), **{f"later {who}": files for who, files in later.items()}}
 
 
 def gz(path: Path) -> int:
@@ -136,7 +141,8 @@ def report() -> bool:
         good = total <= BUDGET[who]
         ok &= good
         print(f"{'PASS' if good else 'OVER'}  {who:8} {total:7.0f} KB  (budget {BUDGET[who]} KB), about {total * 8 / 9000:.0f} s at 9 Mbit/s (typical 4G), {total * 8 / 50000:.1f} s at 50 Mbit/s")
-    print(f"      later, on desktops only: {sum(live['later'].values()):.0f} KB (people for close views)")
+    print(f"      later, for close views: desktops {sum(live['later desktop'].values()):.0f} KB (trees, people, play area, amphitheatre), "
+          f"phones {sum(live['later phone'].values()):.0f} KB (play area and amphitheatre, once the camera comes near)")
     return ok
 
 

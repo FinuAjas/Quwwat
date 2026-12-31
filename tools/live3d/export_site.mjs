@@ -87,6 +87,10 @@ console.log('structures: triangles', before, '->', after);
   }
 }
 for (const n of root.listNodes()) if (/^(Rocks_|People_|Cars_)/.test(n.getName()) && n.getMesh()) n.dispose(); // delivered separately
+for (const n of root.listNodes()) { // the play equipment too (export_details.mjs); what moves stays as an empty node that turns, for the detailed parts to hang on
+  if (/^Play_(Red|Blue|Green|Yellow|Steel)$/.test(n.getName())) n.dispose();
+  else if (/^Play_(Swing_\d|Roundabout)$/.test(n.getName())) { for (const c of n.listChildren()) c.dispose(); n.setMesh(null); }
+}
 for (const n of root.listNodes()) if (n.getExtras().removed) { const ex = { ...n.getExtras() }; delete ex.removed; n.setExtras(ex); } // what the gardens replaced (geom.js, takeOut): only the steps before this one need it
 await doc.transform(prune({ keepLeaves: true, keepAttributes: true }), dedup(), unpartition(), reorder({ encoder: MeshoptEncoder, target: 'size' }), quantize({ quantizePosition: 16, quantizeNormal: 10, quantizeTexcoord: 16, pattern: /^(POSITION|NORMAL)$/ }));
 doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER });

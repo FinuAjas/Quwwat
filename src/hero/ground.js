@@ -28,6 +28,16 @@ export const LIGHT_GLSL = /* glsl */`
   vec3 groundLight(vec2 p) { vec3 l = texture2D(tLight, (p - uRect.xy) * uRect.zw).rgb; return l * l * l * ${G.brightest.toFixed(1)}; }
   float sunShare(vec3 l) { return clamp((l.r - 1.0) / 2.4, 0.0, 1.0); } // 1 in full sun, 0 in the shade`;
 
+/** The same for the play area and the amphitheatre, where a finer picture takes over as soon as it has arrived (details.js). */
+export const FINE_LIGHT_GLSL = /* glsl */`
+  uniform sampler2D tLight, tFine; uniform vec4 uRect, uFine; uniform float uFineOn;
+  vec3 groundLight(vec2 p) {
+    vec3 l = texture2D(tLight, (p - uRect.xy) * uRect.zw).rgb;
+    if (uFineOn > 0.0) { vec2 a = (p - uFine.xy) * uFine.zw, e = min(a, 1.0 - a); l = mix(l, texture2D(tFine, a).rgb, uFineOn * smoothstep(0.0, 0.05, min(e.x, e.y))); }
+    return l * l * l * ${G.brightest.toFixed(1)};
+  }
+  float sunShare(vec3 l) { return clamp((l.r - 1.0) / 2.4, 0.0, 1.0); }`;
+
 /**
  * The picture cannot hold the shadows of cars on the move. Each pixel looks towards the sun itself: is one of the two boxes
  * (body and cabin) of a car in the way? Then only the light of the sky is left, as in the open shade of the picture. Right under
@@ -91,8 +101,25 @@ const SURFACE = {
     c = mix(c, vec3(0.20, 0.17, 0.12), smoothstep(0.55, 0.78, nA(g, 0.6)) * 0.30); c = mix(c, vec3(0.19, 0.16, 0.125), j);
     wet = smoothstep(0.54, 0.70, nA(g + 5.0, 0.45)) * 0.8; c *= mix(1.0, 0.58, wet); h = -j * 0.004 + d.b * 0.001 * (1.0 - wet);`,
   Play_Surface: /* glsl */`
-    c = vec3(0.560, 0.305, 0.022) * mix(0.84, 1.08, clamp((nB(g, 3.0) - 0.3) * 2.5, 0.0, 1.0)) * exp2(d.b * 0.9);
-    c = mix(c, vec3(0.30, 0.17, 0.05), smoothstep(0.52, 0.75, nA(g, 0.5)) * 0.30); h = d.b * 0.003;`,
+    // soft floor of rubber crumbs, poured in several colours: safety zones round the equipment, a ring, dots to jump on, hopscotch (q = metres east and north of the middle)
+    vec2 q = vec2(g.x + 75.0, -g.y - 31.8); float e1 = max(px * 0.7, 0.004), n = clamp((nB(g, 3.0) - 0.3) * 2.5, 0.0, 1.0);
+    #define FILL(d) (1.0 - smoothstep(-e1, e1, d))
+    vec3 base = vec3(0.560, 0.305, 0.022), blue = vec3(0.030, 0.155, 0.36), green = vec3(0.105, 0.27, 0.040), red = vec3(0.43, 0.050, 0.030), sky = vec3(0.13, 0.36, 0.52), cream = vec3(0.62, 0.52, 0.34);
+    vec2 a = abs(q - vec2(1.6, -1.75)) - vec2(2.15, 1.75); float swing = length(max(a, 0.0)) - 0.55, spin = length(q - vec2(-2.4, -4.0)), climb = length(q - vec2(4.15, -3.6)) - 1.62;
+    c = base; c = mix(c, sky, FILL(swing)); c = mix(c, cream, FILL(abs(swing + 0.16) - 0.035));
+    c = mix(c, green, FILL(spin - 2.05)); c = mix(c, base, FILL(spin - 1.62)); c = mix(c, red, FILL(climb)); c = mix(c, base, FILL(climb + 0.30));
+    c = mix(c, blue, FILL(length(q - vec2(-1.9, -0.95)) - 0.95)); c = mix(c, blue, FILL(length(q - vec2(1.55, 2.3)) - 1.0)); c = mix(c, blue, FILL(length(q - vec2(-5.75, 0.75)) - 0.85)); // where the slides end
+    c = mix(c, green, FILL(length(q - vec2(3.55, 0.95)) - 1.55)); c = mix(c, red, FILL(length(q - vec2(-4.6, -1.5)) - 0.78)); c = mix(c, red, FILL(length(q - vec2(5.25, -0.75)) - 0.78));
+    { vec2 w = mat2(0.7071, 0.7071, -0.7071, 0.7071) * (q - vec2(2.9, 3.7)), b = abs(w) - vec2(1.75, 0.30); float saw = length(max(b, 0.0)) - 0.35; c = mix(c, green, FILL(saw)); } // see-saw
+    for (int i = 0; i < 9; i++) { // dots to jump on
+      vec4 o = i == 0 ? vec4(-3.4, 5.6, 0.30, 0.0) : i == 1 ? vec4(-2.7, 5.95, 0.22, 1.0) : i == 2 ? vec4(-4.1, 2.85, 0.26, 2.0) : i == 3 ? vec4(-3.35, 3.55, 0.20, 0.0) : i == 4 ? vec4(5.6, 2.5, 0.28, 1.0) : i == 5 ? vec4(5.0, 3.2, 0.20, 0.0) : i == 6 ? vec4(0.45, -5.6, 0.30, 2.0) : i == 7 ? vec4(1.2, -6.05, 0.21, 0.0) : vec4(2.0, -5.75, 0.27, 1.0);
+      c = mix(c, o.w < 0.5 ? blue : o.w < 1.5 ? red : green, FILL(length(q - o.xy) - o.z));
+    }
+    { vec2 w = q - vec2(0.20, 3.35); float row = floor(w.y / 0.40), two = mod(row, 3.0) == 1.0 ? 1.0 : 0.0; vec2 f = vec2(two > 0.5 ? mod(w.x + 0.40, 0.40) - 0.20 : w.x, mod(w.y, 0.40) - 0.20), b = abs(f); // hopscotch
+      float in_ = step(0.0, row) * step(row, 6.0) * step(abs(w.x), two > 0.5 ? 0.40 : 0.20), box = max(b.x, b.y) - 0.20; c = mix(c, mod(row, 2.0) < 0.5 ? cream : sky, in_ * FILL(box + 0.02)); c = mix(c, vec3(0.62), in_ * FILL(abs(box + 0.015) - 0.012)); }
+    c *= mix(0.84, 1.08, n) * exp2(d.b * 0.9); c = mix(c, vec3(0.30, 0.17, 0.05), smoothstep(0.52, 0.75, nA(g, 0.5)) * 0.13); c *= 1.0 - 0.72 * FILL(spin - 1.13); // under the carousel
+    { float near = 1.0 - smoothstep(0.006, 0.030, px); vec2 k = floor(g * 160.0); float r = hash2(k); c *= mix(1.0, r < 0.13 ? 0.50 : r > 0.90 ? 1.45 : 0.86 + r * 0.30, near * 0.8); } // the crumbs themselves
+    h = d.b * 0.003 + (nC(g, 90.0) - 0.5) * 0.0016;`,
   Terrain: /* glsl */`
     float share = vCol.g / (vCol.r + vCol.g + vCol.b + 1e-4) + (nB(g, 1.6) - 0.5) * 0.05, light = dot(vCol, vec3(0.2126, 0.7152, 0.0722)) * (0.8 + 0.4 * nB(g + 3.0, 1.1));
     float soil = 1.0 - smoothstep(0.46, 0.55, share), wood = (1.0 - smoothstep(0.055, 0.10, light)) * (1.0 - soil), n = nB(g, 0.9), dry = nA(g, 0.22);
@@ -101,7 +128,8 @@ const SURFACE = {
     vec3 earth = mix(vec3(0.120, 0.058, 0.030), vec3(0.200, 0.110, 0.060), n) * exp2(d.g * 1.7 + e.g * 0.9) * (1.0 - 0.25 * smoothstep(0.5, 0.75, nB(g + 21.0, 2.6)));
     vec3 litter = mix(vec3(0.036, 0.027, 0.014), vec3(0.075, 0.052, 0.026), smoothstep(0.38, 0.62, n)) * exp2(d.g * 1.9 + e.g * 1.1);
     litter = mix(litter, vec3(0.030, 0.050, 0.012) * exp2(d.r * 1.5), smoothstep(0.52, 0.72, nB(g + 9.0, 2.3)) * 0.55);
-    c = mix(mix(lawn, earth, soil), litter, wood * 0.85); h = mix(mix(d.r * 0.030, d.g * 0.014, soil), d.g * 0.030, wood);`,
+    c = mix(mix(lawn, earth, soil), litter, wood * 0.85); d = texture2D(tDetail, g * 0.625, 1.6).rgb - 0.5; // softer: slopes from pixel to pixel would sparkle
+    h = mix(mix(d.r * 0.030, d.g * 0.014, soil), d.g * 0.030, wood);`,
 };
 SURFACE.Ground_Shoulder = SURFACE.Terrain;
 
@@ -121,12 +149,12 @@ const VERT = /* glsl */`
     vec4 mvPosition = viewMatrix * world; gl_Position = projectionMatrix * mvPosition;
     #include <fog_vertex>
   }`;
-const FRAG = (surface) => /* glsl */`
+const FRAG = (surface, fine) => /* glsl */`
   #include <common>
   #include <fog_pars_fragment>
   uniform sampler2D tValley, tDetail; uniform vec4 uValley; uniform float uHighlight; uniform vec3 uGlow, uSun;
   varying vec3 vN; varying vec3 vCol;
-  ${NOISE_GLSL}${LIGHT_GLSL}${CAR_SHADE}${PAVING}
+  ${NOISE_GLSL}${fine ? FINE_LIGHT_GLSL : LIGHT_GLSL}${CAR_SHADE}${PAVING}
   void main() {
     vec2 g = vFogWorld.xz, b = (g - uValley.xy) * uValley.zw, a = (g - uRect.xy) * uRect.zw, edge = min(a, 1.0 - a);
     float inside = smoothstep(0.0, 0.02, min(edge.x, edge.y)); vec3 radiance = vec3(0.0);
@@ -160,13 +188,19 @@ export function createGround(sunDir) {
   const [x0, y0, x1, y1] = G.site, [u0, v0, u1, v1] = G.valley; // metres: x east, y north (three.js z = -y)
   const uniforms = {
     tDetail: { value: texture(`${LIVE}surface/ground-detail.webp`, { repeat: true, anisotropy: 8 }) }, tNoise: { value: texture(`${LIVE}surface/noise.webp`, { repeat: true, anisotropy: 8 }) },
-    tLight: { value: texture(`${LIVE}ground-light${QUALITY.fullPictures ? '' : '-small'}.webp`, { anisotropy: 4 }) }, tValley: { value: texture(`${LIVE}ground-valley.webp`, { anisotropy: 4 }) },
+    tLight: { value: texture(`${LIVE}ground-light${QUALITY.fullPictures ? '' : '-small'}.webp`, { anisotropy: 4 }) }, tValley: { value: texture(`${LIVE}ground-valley${QUALITY.fullPictures ? '' : '-small'}.webp`, { anisotropy: 4 }) },
     uRect: { value: new THREE.Vector4(x0, -y1, 1 / (x1 - x0), 1 / (y1 - y0)) }, uValley: { value: new THREE.Vector4(u0, -v1, 1 / (u1 - u0), 1 / (v1 - v0)) },
     uGlow: { value: new THREE.Color(1, 0.7, 0.4) }, uSun: { value: sunDir }, uCars: { value: Array.from({ length: CARS }, () => new THREE.Matrix4().makeTranslation(1e5, 0, 0)) },
   };
+  // Finer pictures of the light where one looks at things from close by; [west, south, east, north] in metres.
+  const fine = Object.fromEntries(Object.entries(G.fine ?? {}).map(([k, [w, s, e, n]]) => [k, { tFine: { value: null }, uFineOn: { value: 0 }, uFine: { value: new THREE.Vector4(w, -n, 1 / (e - w), 1 / (n - s)) } }]));
+  /** The uniforms for FINE_LIGHT_GLSL. */
+  const light = (place) => ({ tLight: uniforms.tLight, uRect: uniforms.uRect, ...fine[place] });
+  /** `picture` takes over in this place. */
+  const sharpen = (place, picture) => { fine[place].tFine.value = picture; fine[place].uFineOn.value = 1; };
   const made = new Map();
   function material(name, colours) {
-    const m = new THREE.ShaderMaterial({ name, fog: true, vertexColors: colours, vertexShader: VERT, fragmentShader: FRAG(SURFACE[name]), uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...uniforms, uHighlight: { value: 0 } } });
+    const m = new THREE.ShaderMaterial({ name, fog: true, vertexColors: colours, vertexShader: VERT, fragmentShader: FRAG(SURFACE[name], name === 'Play_Surface'), uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...uniforms, ...(name === 'Play_Surface' && fine.play), uHighlight: { value: 0 } } });
     m.zone = name === 'Pool_Deck' || name === 'Play_Surface'; // found in one hotspot only: lights up with it
     m.setHighlight = (v) => { m.uniforms.uHighlight.value = v; };
     return m;
@@ -180,5 +214,5 @@ export function createGround(sunDir) {
     });
   }
   const ready = Promise.all([uniforms.tLight, uniforms.tValley, uniforms.tDetail, uniforms.tNoise].map((u) => u.value.ready));
-  return { apply, uniforms, ready, cars: uniforms.uCars.value };
+  return { apply, uniforms, light, sharpen, ready, cars: uniforms.uCars.value };
 }

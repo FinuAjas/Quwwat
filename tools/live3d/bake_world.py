@@ -24,7 +24,7 @@ def build(near=None,people=True):
     stage.poolside(w,False); stage.driveway(w); stage.playing(w); stage.wedding(w,False); w.log('built',len(bpy.data.objects)); return w
 def ortho(x0,y0,x1,y1,z=140.):
     c=bpy.data.cameras.new('top'); c.type='ORTHO'; c.ortho_scale=max(x1-x0,y1-y0); c.clip_end=400; o=bpy.data.objects.new('top',c); o.location=((x0+x1)/2,(y0+y1)/2,z); bpy.context.scene.collection.objects.link(o); bpy.context.scene.camera=o
-GROUND=('Terrain','Road_','Pool_Deck','Pool_Coping','Play_Surface','Play_Rim','TurningHead','Garden_Paths','Garden_Walks','Garden_Edging','Garden_Coping','Garden_Walls','MainBuilding_Plinth','PrayerHall_Plinth','SecurityCabin_Plinth','Amphi_Seats','Amphi_Risers','Amphi_Steps','Amphi_Wall','Amphi_Stage')
+GROUND=('Terrain','Road_','Pool_Deck','Pool_Coping','Play_Surface','Play_Rim','TurningHead','Garden_Paths','Garden_Walks','Garden_Edging','Garden_Coping','Garden_Walls','MainBuilding_Plinth','PrayerHall_Plinth','SecurityCabin_Plinth','Amphi_Seats','Amphi_Risers','Amphi_Steps','Amphi_Wall','Amphi_Stage','Detail_ground_')
 def passes(vl):
     vl.use_pass_diffuse_direct=vl.use_pass_diffuse_indirect=vl.use_pass_diffuse_color=True; vl.use_pass_normal=True; vl.use_pass_z=True
 def out(path,w,h):

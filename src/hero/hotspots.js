@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CONFIG, isNarrowView } from './config.js';
 
 const HOVER = new THREE.Color(0xffd9a8);
 const GLOW = { selected: 0.034, hovered: 0.020 }; // in the scene's brightness units (full sunlight = 3.6)
@@ -73,13 +74,13 @@ export function createHotspots({ camera, dom, hero, site, rig, heightAt, treeTop
   }
 
   // ---------- state ----------
-  let hovered = null, selected = null, pointerDirty = false, pointerInside = false;
+  let hovered = null, selected = null, pointerDirty = false, pointerInside = false, apart = 1; // the last one: 1 = from afar, 0 = right in front of something, where the light and the ring would only be in the way
   function setHighlight(spot, amount) {
     if (!spot) return;
     for (const m of spot.materials) { if (m.setHighlight) m.setHighlight(amount / GLOW.selected); else { m.emissive.copy(HOVER); m.emissiveIntensity = amount; } }
   }
   function refreshHighlights() {
-    for (const s of spots) setHighlight(s, s === selected ? GLOW.selected : s === hovered ? GLOW.hovered : 0);
+    for (const s of spots) setHighlight(s, (s === selected ? GLOW.selected : s === hovered ? GLOW.hovered : 0) * apart);
     placeRing(selected ?? hovered);
   }
 
@@ -127,9 +128,10 @@ export function createHotspots({ camera, dom, hero, site, rig, heightAt, treeTop
   });
   dom.addEventListener('keydown', (e) => { if (e.key === 'Escape') clear(); });
 
-  /** Direction to look at a place from: the one from now, or as much higher up as buildings, the hill and trees require. */
+  /** Direction to look at a place from: the one from now, or as much higher up as buildings, the hill and trees require. Places with a front (CONFIG.fronts) are seen from there. */
   function clearView(spot, focus, distance) {
-    const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(rig.controls.target)), now = s.phi;
+    const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(rig.controls.target)), now = s.phi, front = CONFIG.fronts?.[spot.id];
+    if (front) { const [faces, side] = [front.faces, front.side].map(THREE.MathUtils.degToRad), off = Math.atan2(Math.sin(s.theta - faces), Math.cos(s.theta - faces)); if (Math.abs(off) > side) s.theta = faces + Math.sign(off) * side; }
     const inTheWay = [...pickables.filter((o) => o !== spot.object), ...occluders], step = THREE.MathUtils.degToRad(6), highest = THREE.MathUtils.degToRad(30);
     const from = (phi) => new THREE.Vector3().setFromSphericalCoords(1, phi, s.theta);
     // the middle of the place and eight points around it
@@ -171,8 +173,9 @@ export function createHotspots({ camera, dom, hero, site, rig, heightAt, treeTop
     if (fly) {
       const focus = spot.sphere.center.clone();
       focus.y = heightAt(focus.x, focus.z) + Math.min(6, spot.box.max.y - spot.box.min.y) * 0.4;
-      const distance = THREE.MathUtils.clamp(spot.sphere.radius * 3.4, 45, 150);
-      rig.focus(focus, distance, clearView(spot, focus, distance));
+      const distance = (!isNarrowView() && CONFIG.fronts?.[spot.id]?.distance) || THREE.MathUtils.clamp(spot.sphere.radius * 2.9, 30, 150);
+      // whoever is already there, and closer, stays where they are
+      if (camera.position.distanceTo(focus) > distance || rig.controls.target.distanceTo(focus) > spot.sphere.radius * 1.2) rig.focus(focus, distance, clearView(spot, focus, distance));
     }
     hero.dispatchEvent(new CustomEvent('hotspot:select', { detail: { id: spot.id, title: spot.title, anchor: spot.anchor, object: spot.object } }));
   }
@@ -204,11 +207,13 @@ export function createHotspots({ camera, dom, hero, site, rig, heightAt, treeTop
         refreshHighlights();
       }
     }
+    const far = 1 - rig.sight.close;
+    if (far !== apart && (Math.abs(far - apart) > 0.04 || far === 0 || far === 1)) { apart = far; refreshHighlights(); }
     if (ring.visible) {
       const pulse = 0.5 + 0.5 * Math.sin(t * 3);
       const r = ring.userData.radius * (1 + pulse * 0.06);
       ring.scale.set(r, 1, r);
-      ringMat.opacity = (selected ? 0.75 : 0.45) * (0.65 + 0.35 * pulse);
+      ringMat.opacity = (selected ? 0.75 : 0.45) * (0.65 + 0.35 * pulse) * apart;
     }
   }
 

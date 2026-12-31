@@ -14,14 +14,29 @@ Blender's Cycles engine, and the result is stored:
 | In the scene | Where its light comes from |
 |---|---|
 | Buildings, walls, pergolas, cars, people, low plants, rocks | sky light and bounced light are stored per point or per object; direct sun is real time, with a real-time shadow |
-| Ground, roads, lawns, valley floor | a picture of the light seen from above (`ground-light*.webp`, `ground-valley.webp`) |
+| Ground, roads, lawns, valley floor | a picture of the light seen from above (`ground-light*.webp`, `ground-valley*.webp`) |
 | Trees in the distance | photographs of each tree from 64 directions (`trees/`), on cards cut along the outline of the tree (`tree_outlines.py`) |
 | Trees close by, palms, shrubs, grass | modelled branches with photographed leaves (`plants/`) |
 | Paint, glass and water | a panorama from the middle of the site (`sky/`) |
+| The play equipment and the wedding stage | sky light, bounced light and the share of the sun per point; what one stands on takes its light from the picture of the ground, which is three times as fine there (`details-*-light*.webp`) |
 
 All of it belongs to **one moment: a late afternoon, sun 20° above the horizon in the west-south-west**. Another time of
 day means running the steps again with another sun, not changing a setting. `src/hero/config.js` (`LIGHT`) holds the same
 sun and sky for the real-time part.
+
+## The two places in full detail
+
+The children's play area and the amphitheatre hold what visitors look at from a few metres away, so they are modelled down
+to bolts, chains and cushions:
+
+- `details_play.py`: the tower with its slides and climbing wall, swings, carousel, see-saw, climbing dome, spring riders, toadstools,
+  posts and arch. `details_stage.py`: the carpeted stage, sofa, lamps, umbrellas, welcome board, cushions, handrails, garlands.
+  `shapes.py` is the small modelling kit both use, `details_print.py` draws the signs and prints.
+- Every piece exists in three finenesses: `details-far` comes with the first picture, `details-play` and `details-stage` follow on
+  desktops, `details-*-small` on phones when somebody goes there (`src/hero/details.js`).
+- The plain boxes in `src/model/structures.js` only mark where the equipment stands. When a swing or the carousel moves, change
+  `src/model/play.js` **and** `details_play.py`: the moving parts hang on the nodes of the model.
+- The arch, the coloured posts, the toadstools and the things for the wedding are ideas of ours. They are not on the plan.
 
 ## Run it
 
@@ -67,6 +82,7 @@ are the scripts that made those files, but they were not repeated from here from
 | Something in `public/models/` moved, or was added | `make_trees`, then every part except `trees`, `plants` and `birds`; or only what is near it, see below |
 | Colours of roofs, walls or stone | nothing: change `surfaces` in `src/hero/config.js` (the light they throw on their surroundings stays as it was) |
 | Clothes or people | parts `scene`, `people`, `ground` |
+| Something in the play area or on the wedding stage | `details_print`, `details_model`, `world2`, part `details`, then `decor_src`, `people_prep`, `people_lod`, `people_bake`, `people_pack`, both `encode_…` steps, `ground_spots`, `pack_light`, `publish` |
 | The road outside the south gate | parts `gate`, `buildings`, `rocks`, `ground` |
 | Height of a road where two roads meet (`road_joints.py`) | `gate_road`, `ground_kind`, `pack_structures`, `export_site`, `add_pots`, `pack_kind`, `ground_spots`, `pack_light`, `publish` |
 | The way the cars drive | nothing: change `traffic` in `src/hero/config.js` |

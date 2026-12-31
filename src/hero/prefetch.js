@@ -16,25 +16,26 @@ const FILES = {
     'birds.bin': 44,
     'cars.glb': 221,
     'cars.json': 13,
+    'details-far.bin': 104,
+    'details-far.json': 2,
     'ground-kind.png': 18,
-    'ground-valley.webp': 347,
-    'people.bin': 1135,
-    'people.json': 38,
+    'people.bin': 1115,
+    'people.json': 37,
     'places.bin': 85,
     'places.json': 1,
-    'plants/low.bin': 46,
+    'plants/low.bin': 52,
     'plants/low.json': 3,
     'plants/low.webp': 251,
     'rocks.bin': 202,
     'rocks.json': 2,
-    'site.glb': 1289,
+    'site.glb': 1275,
     'sky/around.webp': 18,
     'sky/pool.webp': 26,
     'sky/sky-dome.webp': 51,
-    'stage.webp': 12,
     'surface/caustics.webp': 24,
     'surface/ground-detail.webp': 104,
     'surface/noise.webp': 71,
+    'surface/prints-far.webp': 25,
     'surface/rock-normal.webp': 32,
     'surface/rock.webp': 62,
     'surface/roof-height.webp': 9,
@@ -62,7 +63,8 @@ const FILES = {
     'trees/trees.bin': 186,
   },
   full: {
-    'ground-light.webp': 606,
+    'ground-light.webp': 608,
+    'ground-valley.webp': 347,
     'plants/bark.webp': 13,
     'plants/trees.bin': 533,
     'plants/trees.json': 5,
@@ -71,6 +73,7 @@ const FILES = {
   },
   small: {
     'ground-light-small.webp': 216,
+    'ground-valley-small.webp': 95,
     'sky/sky-horizon-small.webp': 71,
   },
   // </files>
@@ -79,6 +82,11 @@ const FILES = {
 const PACKED = new Set([
   // <packed>
   'cars.glb',
+  'details-far.bin',
+  'details-play-small.bin',
+  'details-play.bin',
+  'details-stage-small.bin',
+  'details-stage.bin',
   'people-near.bin',
   'people.bin',
   'plants/trees.bin',
@@ -88,10 +96,10 @@ const PACKED = new Set([
 ]);
 
 // The scene is put together in this order (beginnings of names, '' = the rest: pictures that only have to be there in the end).
-const ORDER = ['site.glb', 'trees/64/trees.json', 'trees/trees.bin', 'trees/64/', 'sky/sky-', 'plants/', 'places.', 'ground-kind', 'rocks.', 'people.', 'cars.', 'birds.', ''];
+const ORDER = ['site.glb', 'trees/64/trees.json', 'trees/trees.bin', 'trees/64/', 'sky/sky-', 'plants/', 'places.', 'ground-kind', 'rocks.', 'people.', 'details-far.', 'cars.', 'birds.', ''];
 
 // The scene's own code, also written by the tool: preloaded in parallel instead of being discovered one import level at a time.
-const MODULES = [/* <modules> */'app.js', 'scene.js', 'lighting.js', 'hills.js', 'loader.js', 'prefetch.js', 'performance.js', 'prepare.js', 'terrainHeight.js', 'controls.js', 'ui.js', 'hotspots.js', 'popups.js', 'capture.js', 'forest.js', 'trees.js', 'garden.js', 'cars.js', 'people.js', 'post.js', 'life.js', 'ground.js', 'surfaces.js', 'water.js', 'fountain.js', 'motion.js', 'config.js', 'assets.js', 'tier.js', 'shots.js', 'content.js', 'view.js'/* </modules> */];
+const MODULES = [/* <modules> */'app.js', 'scene.js', 'lighting.js', 'hills.js', 'loader.js', 'prefetch.js', 'performance.js', 'prepare.js', 'terrainHeight.js', 'obstacles.js', 'controls.js', 'ui.js', 'hotspots.js', 'popups.js', 'capture.js', 'forest.js', 'trees.js', 'garden.js', 'cars.js', 'people.js', 'details.js', 'post.js', 'life.js', 'ground.js', 'surfaces.js', 'water.js', 'fountain.js', 'motion.js', 'config.js', 'assets.js', 'tier.js', 'shots.js', 'content.js', 'view.js', 'packed.js', 'blossoms.js'/* </modules> */];
 // The same from the CDN.
 // Must match the import map in index.html and mountain-courtyard.html; a stale entry only costs a wasted request.
 const THREE_BASE = 'https://cdn.jsdelivr.net/npm/three@0.170.0/';

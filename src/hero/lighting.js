@@ -226,10 +226,10 @@ function installSoftShadows() {
 		float texel = 1.0 / mapSize.x;
 		// each pixel of a block turns the pattern and shifts it, so together they cover the disk evenly; from block to block it turns
 		// only a little: neighbours then make the same small error, which shows as a smooth change instead of grain
-		vec3 cell = softCell(); float k = ( cell.x + 2.0 * cell.y ) / ( 3.0 + cell.z );
-		float turn = softNoise( floor( gl_FragCoord.xy * 0.5 ) ) * 0.12 + k * 6.2831853;
+		vec3 cell = softCell(), dx = dFdx( coord ), dy = dFdy( coord ); float k = ( cell.x + 2.0 * cell.y ) / ( 3.0 + cell.z );
+		// seen from close by, where a block is smaller than a dot of the map, it does not turn at all: under trees every block would find other gaps between the leaves
+		float turn = softNoise( floor( gl_FragCoord.xy * 0.5 ) ) * 0.12 * smoothstep( 0.25, 1.0, length( dx.xy ) / texel ) + k * 6.2831853;
 		// Depth slope of the surface being shaded, so a wide filter on a hillside does not shadow itself.
-		vec3 dx = dFdx( coord ), dy = dFdy( coord );
 		float det = dx.x * dy.y - dx.y * dy.x;
 		vec2 slope = abs( det ) > 1e-12 ? vec2( dy.y * dx.z - dx.y * dy.z, dx.x * dy.z - dy.x * dx.z ) / det : vec2( 0.0 );
 		// room for the steps of the shadow map on surfaces the sun only grazes: they must not shade themselves

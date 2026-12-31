@@ -164,17 +164,18 @@ function amphitheatre() {
 }
 
 // ---------- playground ----------
+/** Plain stand-ins for the equipment; the scene shows the detailed one of tools/live3d/details_play.py in the same places. */
 function playground() {
   const f = FEATURES.playground;
   const g = new THREE.Group(); g.name = 'RecreationZone';
-  const surf = new THREE.CylinderGeometry(f.radius, f.radius, 0.3, 48); surf.translate(0, 0.05, 0);
-  const rim = new THREE.CylinderGeometry(f.radius + 0.9, f.radius + 0.9, 0.24, 48); rim.translate(0, 0.0, 0);
+  const surf = new THREE.CylinderGeometry(f.radius, f.radius, 0.3, 144); surf.translate(0, 0.05, 0);
+  const rim = new THREE.CylinderGeometry(f.radius + 0.9, f.radius + 0.9, 0.24, 144); rim.translate(0, 0.0, 0);
   g.add(mesh(surf, M.playSurface, 'Play_Surface'), mesh(rim, M.kerb, 'Play_Rim'));
   const G = PLAY.G; // top of the play surface
   const red = [], blue = [], green = [], yellow = [], steel = [];
 
   // play tower: four posts, deck, guard rails, pyramid roof, ladder, slide with side rails
-  const tx = -2.2, tz = -1.2, deckY = G + 1.5;
+  const tx = -1.9, tz = -2.3, deckY = G + 1.5;
   for (const sx of [-0.75, 0.75]) for (const sz of [-0.75, 0.75]) blue.push(cyl(0.07, 0.07, 3.0, tx + sx, G + 1.5, tz + sz));
   yellow.push(box(1.7, 0.1, 1.7, tx, deckY, tz));
   for (const s of [-1, 1]) red.push(box(0.05, 0.5, 1.5, tx + s * 0.78, deckY + 0.5, tz)); // guard panels on the two open sides
@@ -198,7 +199,7 @@ function playground() {
   });
 
   // see-saw: beam on a pivot with handles
-  const wx = 1.9, wz = -2.9, wr = 0.45;
+  const wx = 2.9, wz = -3.7, wr = -Math.PI / 4;
   steel.push(cyl(0.07, 0.1, 0.5, wx, G + 0.25, wz));
   green.push(prep(new THREE.BoxGeometry(3.2, 0.09, 0.26).rotateZ(0.16).rotateY(wr).translate(wx, G + 0.52, wz)));
   for (const s of [-1, 1]) {
@@ -219,7 +220,7 @@ function playground() {
   }
 
   // two spring riders
-  for (const [qx, qz, mat] of [[3.9, -0.4, yellow], [-4.3, 1.6, green]]) {
+  for (const [qx, qz, mat] of [[5.25, 0.75, yellow], [-4.6, 1.5, green]]) {
     steel.push(cyl(0.09, 0.09, 0.4, qx, G + 0.2, qz, 6));
     mat.push(box(0.26, 0.42, 0.8, qx, G + 0.6, qz, 0.5));
     steel.push(bar([qx - 0.22, G + 0.78, qz], [qx + 0.22, G + 0.78, qz], 0.02));
@@ -310,9 +311,9 @@ function gateSouth() {
   const beams = [box(12.4, 0.36, 0.3, 0, 4.85, -0.6), box(12.4, 0.36, 0.3, 0, 4.85, 0.6)];
   for (let i = 0; i <= 12; i++) beams.push(box(0.16, 0.2, 2.6, -6 + i, 5.1, 0));
   const roof = hipRoof(12.6, 2.4, 1.7, 0.7).translate(0, 5.2, 0);
-  const caps = [bar([-5.6, 6.94, 0], [5.6, 6.94, 0], 0.14)];
-  for (const s of [-1, 1]) for (const t of [-1, 1]) caps.push(bar([s * 5.6, 6.92, 0], [s * 7.0, 5.25, t * 1.9], 0.11));
-  for (const s of [-1, 1]) caps.push(new THREE.SphereGeometry(0.17, 8, 6).translate(s * 5.6, 7.05, 0), new THREE.ConeGeometry(0.09, 0.5, 8).translate(s * 5.6, 7.4, 0));
+  const top = 5.1, caps = [bar([-top, 6.94, 0], [top, 6.94, 0], 0.14)]; // the ridge ends where the slopes of the two short sides begin: half of 14.0 less half of 3.8
+  for (const s of [-1, 1]) for (const t of [-1, 1]) caps.push(bar([s * top, 6.92, 0], [s * 7.0, 5.25, t * 1.9], 0.11));
+  for (const s of [-1, 1]) caps.push(new THREE.SphereGeometry(0.17, 8, 6).translate(s * top, 7.05, 0), new THREE.ConeGeometry(0.09, 0.5, 8).translate(s * top, 7.4, 0));
   g.add(mesh(piers, M.wall, 'SouthGate_Pillars'), mesh(trim, M.trim, 'SouthGate_Trim'), mesh(beams, M.joinery, 'SouthGate_Lintel'));
   g.add(mesh(roof, M.roof, 'SouthGate_Roof'), mesh(caps, M.roof, 'SouthGate_Ridge'));
   g.add(mesh([...swing(gateLeaf(4.2, 2.3), -4.55, 0.6, -1.4), ...swing(gateLeaf(4.2, 2.3), 4.55, 0.6, Math.PI + 1.4)], M.gateIron, 'SouthGate_Leaves'));

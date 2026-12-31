@@ -42,6 +42,16 @@ rng=np.random.default_rng(4)
 def verts(P,N,extra): 
     """position 3 x int16, direction 3 x int8, then bytes"""
     n=len(P); return dict(pos=add(np.round(P*U).astype('<i2')),dir=add(pack_dir(N)),**{k:add(v) for k,v in extra.items()},n=n)
+def fill(rec,P,F,pe,most=160):
+    """bunches of leaves for the parts of a bush's dark core that show between the others, mostly low down, where the core goes straight to the ground"""
+    rn=np.random.default_rng(11); e=P[F]; fn=np.cross(e[:,1]-e[:,0],e[:,2]-e[:,0]); A=np.linalg.norm(fn,axis=1); k=rn.choice(len(F),3600,p=A/A.sum()); a,b=rn.random((2,3600)); f=a+b>1; a[f],b[f]=1-a[f],1-b[f]
+    q=e[k,0]+a[:,None]*(e[k,1]-e[k,0])+b[:,None]*(e[k,2]-e[k,0]); N=nz(fn[k]); keep=(N[:,2]>-.5)&(q[:,2]>.05); q,N=q[keep],N[keep]; c=rec['p']/U; w=(pe[rec['v']]*rec['s']/255*1.5)[:,:2].max(1)
+    def near(c,w): d=c-q[:,None]; h=(d*N[:,None]).sum(2); return (np.linalg.norm(d-h[...,None]*N[:,None],axis=2)<w*.46)&(h>-.12)&(h<.6)
+    bare=~near(c[None],w[None]).any(1); close=np.linalg.norm(q[:,None]-q[None],axis=2)<.12; new=[]
+    while len(new)<most and bare.sum()>len(q)*.02:
+        i=int((close[:,bare].sum(1)*bare).argmax()); o=rec[np.argsort(np.linalg.norm(c-q[i],axis=1)+2*np.abs(c[:,2]-q[i,2])+rn.random(len(c))*.3)[0]].copy()   # like one of its neighbours
+        zz=nz(N[i]+[0,0,.35]+rn.normal(0,.22,3)); xx=nz(np.cross([0,0,1.],zz)+[1e-4,0,0]); m=q[i]+N[i]*.05; m[2]=max(m[2],.10); o['p']=np.round(m*U); o['x']=pack_dir(xx); o['z']=pack_dir(zz); o['l'][1:3]=o['l'][1:3]*(.72+.28*min(1,m[2]/.5)); new.append(o); bare&=~near(m[None,None],np.array([[max(pe[o['v']][:2]*o['s'][:2]/255*1.5)]]))[:,0]
+    new=np.array(new,rec.dtype) if new else rec[:0]; out=np.concatenate([rec,new]); return out[rn.permutation(len(out))],len(new)
 for name,kind in names.items():
     z=np.load(D+name+'.npz'); c=cells[kind]; ext=z['hi']-z['lo']; mid=(z['lo']+z['hi'])/2; m=z['m']+z['x']*mid[:,:1]+z['y']*mid[:,1:2]+z['z']*mid[:,2:3]; pe=np.array(c['ext']); n=len(m)
     # the best fitting of the photographed bunches (with a little chance, so neighbours differ), scaled to this bunch's size
@@ -49,10 +59,12 @@ for name,kind in names.items():
     rec=np.zeros(n,dtype=[('p','<i2',3),('x','i1',3),('z','i1',3),('s','u1',3),('v','u1'),('l','u1',4)]); rec['p']=np.round(m*U); rec['x']=pack_dir(z['x']); rec['z']=pack_dir(z['z']); rec['s']=np.round(sc/1.5*255); rec['v']=v
     if which=='trees': b=z['bounce'].mean(0); rec['l']=np.stack([u8(z['vis']),u8(z['skyF']),u8(z['skyB']),u8(z['bounce'][:,1],.03)],1); extra=dict(tint=[round(float(q),3) for q in b/b[1]],bark=bark[name])
     else: rec['l']=np.stack([np.full(n,255,'u1'),u8(z['skyF']),u8(z['skyB']),np.zeros(n,'u1')],1); extra={}
-    t=dict(kind=kind,H=round(float(z['H']),3),cards=[add(rec[order]),n],**extra); P=z['BV']; F=z['BF']; assert len(P)<65535
+    P=z['BV']; F=z['BF']; assert len(P)<65535; rec=rec[order]; more=0
+    if which!='trees': rec,more=fill(rec,P,F,pe); n+=more
+    t=dict(kind=kind,H=round(float(z['H']),3),cards=[add(rec),n],**extra)
     if which=='trees': t['solid']=dict(**verts(P,z['BN'],dict(uv=np.round(z['BU']*2000).clip(-32000,32000).astype('<i2'),light=np.stack([u8(z['Bsun']),u8(z['Bsky']),u8(z['Bbounce'][:,1],.03),np.zeros(len(P),'u1')],1))),index=[add(F.astype('<u2')),F.size])
     else: nn=np.zeros_like(P); e=P[F]; fn=np.cross(e[:,1]-e[:,0],e[:,2]-e[:,0]); [np.add.at(nn,F[:,i],fn) for i in range(3)]; t['solid']=dict(**verts(P,nn,{}),index=[add(F.astype('<u2')),F.size])
-    types[name]=t; print(name,'bunches',n,'scale',sc.mean(0).round(2),'triangles',n*4+len(F))
+    types[name]=t; print(name,'bunches',n,'of them on bare parts',more,'scale',sc.mean(0).round(2),'triangles',n*4+len(F))
 if which=='trees':
     for name in('cocoA','cocoB','cocoC','arecaA','arecaB'):
         z=np.load(D+name+'.npz'); co=name[:4]=='coco'; st=z['strips']; s=st.reshape(-1,15); rp=COCO if co else ARECA; base=rp(np.array(.3)); K=z['K']; r=z['R']; col=np.zeros((len(K),3))

@@ -32,7 +32,8 @@ const LIGHT = {
   haze: { density: 0.00025, height: 60, tint: [0.86, 1.0, 1.22], sun: [0.796, 0.632, 0.438], sky: [0.0271, 0.0463, 0.0813] },
   // sun = share of the sunlight that reaches the trees, sky = sky light on them; deepSky / deepSun = how much of it is left deep inside the forest
   // corners = metres from the middle beyond which the list of trees ends: the corners of the land are planted at load
-  forest: { sun: 0.77, sky: [0.250, 0.227, 0.205], deepSky: 0.03, deepSun: 0.01, corners: 680 },
+  // leafGap = leaves nearer to the camera than this (metres: gone / fully there) dissolve
+  forest: { leafGap: [0.6, 1.3], sun: 0.77, sky: [0.250, 0.227, 0.205], deepSky: 0.03, deepSun: 0.01, corners: 680 },
   exposure: 13.06,
   // punch (contrast), saturation, slope (white level per channel), shadows / highlights (tints added to dark and light parts), greens (0-1, pulls bright greens towards olive)
   grade: { punch: 1.34, saturation: 1.40, slope: [1.0, 0.985, 0.985], shadows: [-0.07, 0.01, 0.07], highlights: [0.02, -0.005, -0.015], greens: 0.8 },
@@ -64,12 +65,14 @@ export const CONFIG = {
 
   controls: {
     damping: 0.06,
-    minPolar: 20, maxPolar: 80,         // degrees from straight down
-    minDistance: 35, maxDistance: 480,
-    groundClearance: 9,                 // metres the camera stays above the terrain
+    minPolar: 20, maxPolar: 80, maxPolarClose: 86, // degrees from straight down; the last one close up
+    minDistance: 6, maxDistance: 480,
+    closeUp: [12, 34],                  // metres: nearer than the first number the camera behaves as right in front of something, beyond the second as from afar
+    groundClearance: 9, closeClearance: 1.6, eyeLevel: 1.1, // metres the camera stays above the ground, from afar and close up; height above the floor one looks at close up
+    nearest: 0.2,                       // metres in front of the camera from which on things are drawn, close up
     panBounds: { minX: -110, maxX: 140, minZ: -100, maxZ: 110 },
-    rotateSpeed: 0.55, zoomSpeed: 0.9, panSpeed: 0.8,
-    autoRotateSpeed: 0.35, idleSeconds: 9,
+    rotateSpeed: 0.55, panSpeed: 0.8, wheelZoom: 0.0012, // the last one: 100 pixels of the wheel = 12% closer
+    autoRotateSpeed: 0.35, idleSeconds: 9, idleDistance: 32, // nearer than this many metres the view does not begin to turn by itself
     // Preset / hotspot moves: shortest duration (longer moves add time), how far ahead the look-at point runs,
     // and how much long moves pull back mid-flight (fraction of the distance the orbit centre travels).
     flySeconds: 1.3, targetLead: 1.15, arcLift: 0.3,
@@ -79,18 +82,21 @@ export const CONFIG = {
   // Close-ups for the Site Images gallery only (Plan 4, H7): rendered from the live scene like the preset stills, each
   // shown right after the still of the preset named in `after`. [target], [position] as for the presets.
   closeups: {
-    'play-closeup': { target: [-75, 8.3, -31.6], position: [-65.5, 13.8, -18], after: 'recreation', caption: "Children's Play Area — close-up", alt: 'Children playing on the slide, swings and roundabout, with parents on the benches' },
-    'wedding-closeup': { target: [-33.4, 5.4, 8.6], position: [-45.8, 17.6, -4.8], after: 'amphitheater', caption: 'A wedding in the Amphitheatre — close-up', alt: 'A bride and groom under a flower arch on the amphitheatre stage, with guests on the tiers' },
+    'play-closeup': { target: [-75.4, 8.3, -32.6], position: [-67.4, 11.6, -24.4], after: 'recreation', caption: "Children's Play Area — close-up", alt: 'Children playing on the slide, swings and roundabout, with parents on the benches' },
+    'wedding-closeup': { target: [-33.4, 5.5, 9.4], position: [-40.4, 9.4, 3.6], after: 'amphitheater', caption: 'A wedding in the Amphitheatre — close-up', alt: 'A bride and groom under a flower arch on the amphitheatre stage, with guests on the tiers' },
   },
+  // Places that have a front: the direction it faces, how far to either side of it a click may put the camera
+  // (degrees, 0 = south, 90 = east), and from how many metres it is shown (not on phones: too narrow).
+  fronts: { amphitheater: { faces: -135, side: 62, distance: 38 } },
   // Camera presets: [target], [position]. `mobile` overrides apply to portrait/narrow screens.
   // The desktop positions below are brought DESKTOP_ZOOM times closer to their targets (see `closer`).
   presets: {
     aerial: closer({ target: [-27.3, 8, -21.75], position: [-47, 165, 145], mobile: { target: [-27.3, 8, -21.75], position: [-33.9, 166.4, 120.8] } }),
     'main-building': closer({ target: [-28, 8, -22], position: [8, 46, 32], mobile: { target: [-28, 8, -10], position: [-5.6, 61.6, 46] } }),
-    recreation: closer({ target: [-52, 7, -34], position: [-62, 38, 22], mobile: { target: [-52, 7, -20], position: [-56.8, 57.4, 40] } }),
+    recreation: closer({ target: [-75.5, 7.5, -32], position: [-55.7, 26.75, -10.55], mobile: { target: [-75, 7.5, -31.8], position: [-60, 29.5, -7.8] } }), // the whole play area, with its entrance in front
     // One framing per hotspot (the carousel at the bottom right lists them all, in the order of index.html).
     'swimming-pool': closer({ target: [-40, 8, -38], position: [-24, 44, -88] }),
-    amphitheater: closer({ target: [-36, 5, 7], position: [-22, 40, 52] }),
+    amphitheater: closer({ target: [-34, 5, 7], position: [-61.5, 32.5, 8], mobile: { target: [-33.5, 5, 7.5], position: [-64.5, 37, 8.5] } }), // from the seats' side, over the garden
     'prayer-hall': closer({ target: [-55, 10, -65.5], position: [-35.2, 62.8, -27.2] }), // the hall and the walks of its garden
     parking: closer({ target: [-26, 7, -56], position: [-30.4, 76.3, 5.6] }), // the two rows of bays behind the hall
     'gate-south': closer({ target: [38, -16, 77], position: [17, 4.5, 104] }),
@@ -139,7 +145,7 @@ export const CONFIG = {
   unit: 1 / 8.861,
   // Ground: [west, south, east, north] edges in metres of the two baked pictures and the brightest value each can hold.
   // tops = model parts whose level surfaces take their light from the ground picture too (names start with ...).
-  ground: { site: [-96, -112, 128, 84], valley: [-700, -700, 700, 700], brightest: 6, brightestValley: 3, tops: ['Amphi_', 'MainBuilding_Plinth', 'PrayerHall_Plinth', 'SecurityCabin_Plinth', 'Pool_Coping', 'Garden_Edging', 'Garden_Coping', 'Garden_Walls'] },
+  ground: { site: [-96, -112, 128, 84], valley: [-700, -700, 700, 700], fine: { play: [-83, 23.8, -67, 39.8], stage: [-42.9, -18.5, -24.2, 0.2] }, brightest: 6, brightestValley: 3, tops: ['Amphi_', 'MainBuilding_Plinth', 'PrayerHall_Plinth', 'SecurityCabin_Plinth', 'Pool_Coping', 'Garden_Edging', 'Garden_Coping', 'Garden_Walls'] },
   // Pool: depth of the water in metres; wall = the building's front beside it, for the mirror image ([normal x, normal z,
   // distance from the origin, height of its roof]); eye = where the mirrored panorama was taken [x, z].
   water: { depth: 1.55, ripple: 0.85, glitter: 0.5, wall: [-0.469, -0.883, 44.8, 15], eye: [-39.75, -36.75] },
@@ -162,10 +168,6 @@ export const CONFIG = {
     Metal: { kind: 'metal', color: [0.55, 0.56, 0.57], roughness: 0.28 },
     Gate_Iron: { kind: 'paint', color: [0.018, 0.02, 0.022], dirt: 0.2, roughness: 0.4 },
     Shade_Canvas: { kind: 'paint', color: [0.42, 0.035, 0.02], dirt: 0.1, roughness: 0.8 },
-    Play_Green: { kind: 'paint', color: [0.05, 0.23, 0.08], dirt: 0.35, roughness: 0.35 },
-    Play_Red: { kind: 'paint', color: [0.45, 0.03, 0.02], dirt: 0.35, roughness: 0.35 },
-    Play_Blue: { kind: 'paint', color: [0.02, 0.10, 0.36], dirt: 0.35, roughness: 0.35 },
-    Play_Yellow: { kind: 'paint', color: [0.70, 0.38, 0.01], dirt: 0.35, roughness: 0.35 },
     Site_Furniture: { kind: 'furniture' },
   },
   // Sun shadows on the ultra / high tiers are sharp where an object meets the ground and blur with distance from it.
