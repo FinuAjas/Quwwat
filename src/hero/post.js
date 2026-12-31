@@ -79,7 +79,7 @@ function createGlow(pass, { strength, radius, threshold, cap }) {
   const join = pass('GlowJoin', JOIN, { ...Object.fromEntries(steps.map((s, i) => [`t${i}`, { value: s.down.texture }])), uShare: { value: [0, 0, 0, 0, 0] } });
   const glow = {
     strength, threshold, cap, // cap: a glint is thousands of times brighter than what is around it; without a limit one spark of sun would veil the whole picture
-    texture: steps[0].across.texture, passes: [[take, bright], [blur, bright], [join, bright]],
+    target: steps[0].across, texture: steps[0].across.texture, passes: [[take, bright], [blur, bright], [join, bright]],
     setSize(w, h) { let x = w, y = h; for (const s of steps) { x = Math.max(1, Math.round(x / 2)); y = Math.max(1, Math.round(y / 2)); if (s === steps[0]) bright.setSize(x, y); s.across.setSize(x, y); s.down.setSize(x, y); } },
     draw(picture) {
       take.uniforms.tFrom.value = picture; take.uniforms.uThreshold.value = glow.threshold; take.uniforms.uCap.value = glow.cap; take.draw(bright);
@@ -126,8 +126,11 @@ export function createPost(renderer, scene, camera) {
     picture = pictures[sharpness < 1 ? 1 : 0]; const w = Math.max(1, Math.round(size.x * sharpness)), h = Math.max(1, Math.round(size.y * sharpness));
     if (picture.width !== w || picture.height !== h) picture.setSize(w, h); u.uStep.value.set(1 / w, 1 / h);
   }
+  let glows = Boolean(glow);
+  /** Without the glow a picture costs less; the last step then adds black. */
+  function setGlow(on) { if (!glow || on === glows) return; glows = on; if (!on) { const before = renderer.getRenderTarget(); renderer.setRenderTarget(glow.target); renderer.clear(); renderer.setRenderTarget(before); } }
   return {
-    grade, glow, setGrade,
+    grade, glow, setGrade, setGlow,
     /** The steps after the scene, with where they are drawn to (null = canvas), for prepare.js. */
     passes: [...(glow?.passes ?? []), [grade, null]],
     get picture() { return picture; },
@@ -136,7 +139,7 @@ export function createPost(renderer, scene, camera) {
     setSharpness(share) { if (share === sharpness) return; sharpness = share; fit(); },
     render() {
       const before = renderer.getRenderTarget(); renderer.setRenderTarget(picture); renderer.render(scene, camera);
-      glow?.draw(picture.texture); u.tPicture.value = picture.texture; grade.draw(null); renderer.setRenderTarget(before);
+      if (glows) glow.draw(picture.texture); u.tPicture.value = picture.texture; grade.draw(null); renderer.setRenderTarget(before);
     },
     /** Per-frame: the exposure (popups and tools may change it) and the grain's seed. */
     update(t) {

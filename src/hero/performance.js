@@ -1,4 +1,5 @@
 import { QUALITY, TIER } from './config.js';
+import { stepDown } from './tier.js';
 
 /**
  * Keeps the model fluid on every device: the picture gets only as many pixels as the graphics card manages, fewer while
@@ -12,7 +13,7 @@ import { QUALITY, TIER } from './config.js';
  */
 const MOVING = 14, RESTING = 30; // milliseconds a picture may take: while the view moves, and while only people, cars and leaves do
 const BLURRED = [0.95, 0.8]; // with fewer pixels than this per pixel of the page (width and height), rather draw a simpler model: the first step, the second
-const NOTE = 0.08, HOPELESS = 400; // changes smaller than this are not worth the effort; a picture that takes this long (ms) needs no closer look
+const NOTE = 0.08, HOPELESS = 400, POOR = 45, USELESS = 160; // changes smaller than this are not worth the effort; a picture that takes this long (ms) needs no closer look; if it takes that long with the fewest pixels, a lower tier is better next time; or no live model at all
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /** `setShare` comes from createScene. `setDetail(n)` makes the model simpler: 0 = all of it, up to `details` steps. */
@@ -54,8 +55,11 @@ export function createPerformance({ renderer, container, camera, post, setShare,
     ignore = 3; return true;
   }
 
-  /** Before the model is shown: finds the right number of pixels with a few pictures. */
+  /** Before the model is shown: finds the right number of pixels with a few pictures. Returns false if it is too slow for this device whatever one does. */
   async function calibrate(draw) {
+    await search(draw); if (cost > POOR && detail === details && moving <= least() * 1.05) stepDown(); return cost < USELESS;
+  }
+  async function search(draw) {
     if (document.hidden) await new Promise((done) => { document.addEventListener('visibilitychange', done, { once: true }); }); // browsers slow down tabs in the background
     const time = () => { const a = measure(draw); return a > 80 ? a : Math.min(a, measure(draw)); };
     rest = 99; post.setSharpness(1); const ms = cost = time(); if (ms <= MOVING) return;

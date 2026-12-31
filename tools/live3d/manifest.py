@@ -6,7 +6,7 @@ Models that gzip makes clearly smaller also get a packed copy, <name>.gz: that i
     python tools/live3d/manifest.py            # after adding, removing or replacing a file in public/live3d
     python tools/live3d/manifest.py --check    # only compare; exit code 1 when the list is out of date
 
-Three lists: files for everyone, for desktops ("full", tiers ultra and high) and for phones ("small", tier low).
+Three lists: files for everyone, for every tier but low ("full") and only for the tier low ("small").
 """
 import gzip
 import json
@@ -18,9 +18,9 @@ ROOT = Path(__file__).resolve().parents[2]
 LIVE = ROOT / 'public' / 'live3d'
 CODE = ROOT / 'src' / 'hero' / 'prefetch.js'
 
-FULL = re.compile(r'^(plants/(trees\.|bark)|ground-light\.webp|trees/128/)')
-SMALL = re.compile(r'^(ground-light-small\.webp|trees/64/)')
-LATER = re.compile(r'^people-near\.')  # fetched once the scene is on screen (people.js)
+FULL = re.compile(r'^(plants/(trees\.|bark)|ground-light\.webp)')
+SMALL = re.compile(r'^ground-light-small\.webp')
+LATER = re.compile(r'^(people-near\.|trees/128/)')  # fetched once the scene is on screen (people.js, forest.js)
 MODEL = re.compile(r'\.(glb|bin)$')  # hosts compress .json themselves; pictures are compressed already
 
 

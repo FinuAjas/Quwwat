@@ -2,18 +2,19 @@
 import { getTier } from './tier.js';
 import { LIVE } from './prefetch.js';
 
-// 'ultra' | 'high' | 'low' — chosen by a GPU benchmark before this file loads (see tier.js).
-// Force one for testing from the address bar: ?tier=ultra, ?tier=high or ?tier=low
+// 'ultra' | 'high' | 'mid' | 'low' — chosen by a GPU benchmark before this file loads (see tier.js).
+// Force one for testing from the address bar: ?tier=ultra, ?tier=high, ?tier=mid or ?tier=low
 export const TIER = getTier();
 
 // ultra = strong desktop GPUs: smoother edges, finer shadows and ambient occlusion, a little more mist and traffic.
-// high = ordinary desktops and the fastest phones. low = phones and weak GPUs (no AO / bloom / blur).
+// high = ordinary desktops. mid = office laptops and the fastest phones: the same pictures, no glow. low = phones and weak GPUs (no bloom / blur, small pictures).
 // Ultra used 8× MSAA and a 6144² shadow map (~150 MB of GPU memory); 4× and 4096² look the same from the aerial view.
-// pixelRatio / maxPixels = the sharpest picture (pixels per page pixel / in all; performance.js makes it less sharp where that is too slow), calm = pictures per second while nobody moves the view.
+// pixelRatio / maxPixels = the sharpest picture (pixels per page pixel / in all; performance.js makes it less sharp where that is too slow), calm = pictures per second while nobody moves the view, fine = people, cars and plants in full detail up close.
 export const QUALITY = {
-  ultra: { pixelRatio: 2, maxPixels: 6.5e6, msaa: 4, bloom: true, shadows: true, softShadows: [24, 64], shadowMapSize: 4096, cars: 7, tufts: 5200, nearTrees: 80, hillTrees: 1, fullPictures: true },
-  high: { pixelRatio: 2, maxPixels: 4.2e6, msaa: 4, bloom: true, shadows: true, softShadows: [16, 48], shadowMapSize: 4096, cars: 5, tufts: 3600, nearTrees: 62, hillTrees: 0.8, fullPictures: true },
-  low: { pixelRatio: 1.5, maxPixels: 1.8e6, calm: 30, msaa: 2, bloom: false, shadows: true, shadowMapSize: 2048, cars: 3, tufts: 0, nearTrees: 0, hillTrees: 0.3, treePx: 64, fullPictures: false },
+  ultra: { pixelRatio: 2, maxPixels: 6.5e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [24, 64], shadowMapSize: 4096, cars: 7, tufts: 5200, nearTrees: 80, hillTrees: 1, fullPictures: true },
+  high: { pixelRatio: 2, maxPixels: 4.2e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [16, 48], shadowMapSize: 4096, cars: 5, tufts: 3600, nearTrees: 62, hillTrees: 0.8, fullPictures: true },
+  mid: { pixelRatio: 2, maxPixels: 2.6e6, calm: 30, msaa: 2, bloom: false, fine: true, shadows: true, softShadows: [8, 20], shadowMapSize: 3072, cars: 4, tufts: 2400, nearTrees: 44, hillTrees: 0.6, fullPictures: true },
+  low: { pixelRatio: 1.5, maxPixels: 1.8e6, calm: 30, msaa: 2, bloom: false, fine: false, shadows: true, shadowMapSize: 2048, cars: 3, tufts: 0, nearTrees: 0, hillTrees: 0.3, treePx: 64, fullPictures: false },
 }[TIER];
 
 // ---------- light, sky and colour ----------

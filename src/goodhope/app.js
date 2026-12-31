@@ -39,7 +39,8 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
   const lights = setupLighting(scene, renderer); lights.sunLight = lights.sun.color.clone().multiplyScalar(lights.sun.intensity / Math.PI); // shared by plants, grass and people
   const post = createPost(renderer, scene, camera);
   onResize(() => post.setSize());
-  const perf = createPerformance({ renderer, container: stage, camera, post, setShare }), prepare = createPreparation({ renderer, scene, camera, post }), still = new URLSearchParams(location.search).has('still');
+  let share = 1; // of the distances at which things get simpler; less on devices that are too slow (see performance.js)
+  const perf = createPerformance({ renderer, container: stage, camera, post, setShare, details: 2, setDetail(n) { share = [1, 0.62, 0.36][n]; post.setGlow(!n); } }), prepare = createPreparation({ renderer, scene, camera, post }), still = new URLSearchParams(location.search).has('still');
   renderer.shadowMap.autoUpdate = false; // nothing in the big shadow map moves: it is drawn once
   renderer.info.autoReset = false;
 
@@ -101,16 +102,17 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
   vehicles.traffic.guest = people.guest = () => (tour.state.mode === 'walk' ? rig.eye.at : null); // cars and people heed a visitor on foot
   const clock = new THREE.Clock(); let now = 0;
   function draw(t = now, dt = 0) {
-    renderer.info.reset(); rig.update(dt); tour.update(dt); trees.update(t, camera); forest.update(camera); plants.update(t, camera, post.picture.height); grass.update(t, camera, post.picture.height); vehicles.traffic.update(dt); vehicles.update(camera); people.update(dt, camera); birds.update(t, camera); ui?.update(dt);
+    renderer.info.reset(); rig.update(dt); tour.update(dt); trees.update(t, camera, share); forest.update(camera); plants.update(t, camera, post.picture.height * share); grass.update(t, camera, post.picture.height * share); vehicles.traffic.update(dt); vehicles.update(camera, share); people.update(dt, camera, share); birds.update(t, camera); ui?.update(dt);
     light.drawMoving([...vehicles.moving, ...people.moving]); post.update(t); perf.look(); post.render();
   }
   function frame() { const dt = Math.min(clock.getDelta(), 0.1); now += dt; if (perf.tick()) perf.frame(() => draw(now, dt)); }
   const app = { THREE, CONFIG, QUALITY, OUTSIDE, renderer, scene, camera, lights, light, shell, glass, windows, forest, trees, plants, grass, vehicles, people, map, birds, post, perf, rig, tour, draw, drawShadows, fit, fitSun, get rooms() { return rooms; }, get ui() { return ui; } };
   if (dock) ui = createUi({ hero, stage, app, dock });
-  if (!still) await perf.calibrate(() => draw(0, 0)); // the first pictures are drawn behind the loading screen
-  onProgress(1);
-  const near = people.finer().catch((err) => console.warn('Close-up people could not be loaded', err));
-  if (!still) { renderer.setAnimationLoop(frame); if (QUALITY.ahead && !navigator.connection?.saveData) Promise.resolve(near).then(() => setTimeout(() => loadRooms(false).catch(() => {}), 1500)); }
+  if (!still) app.slow = !(await perf.calibrate(() => draw(0, 0))); // the first pictures are drawn behind the loading screen
+  /** What nobody needs for the first look follows while the model is on screen: large pictures of the trees, all leaves of plants close by, people in full detail. */
+  async function finer() { for (const part of [forest, plants, people]) await part.finer(breathe).catch((err) => console.warn('A part for close views could not be loaded', err)); }
+  if (still) await finer(); onProgress(1);
+  if (!still) { renderer.setAnimationLoop(frame); finer().then(() => { if (QUALITY.ahead && !navigator.connection?.saveData) setTimeout(() => loadRooms(false).catch(() => {}), 1500); }); }
   window.__gh = app; // for tests
   return app;
 }

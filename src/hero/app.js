@@ -5,7 +5,7 @@ import { createHills } from './hills.js';
 import { loadSite } from './loader.js';
 import { json, onDownload, LIVE } from './prefetch.js';
 import { createPerformance } from './performance.js';
-import { createPreparation } from './prepare.js';
+import { createBreath, createPreparation } from './prepare.js';
 import { createHeightSampler } from './terrainHeight.js';
 import { createCameraRig } from './controls.js';
 import { bindUI } from './ui.js';
@@ -31,7 +31,8 @@ import { CONFIG } from './config.js';
  * The interactive 3D hero. Loaded on demand by main.js (after the WebGL / data-saver checks and the
  * tier benchmark), so visitors who only get the poster never download three.js or the model.
  * Resolves once the scene is on screen; rejects if the model cannot be loaded.
- * Returns { onViewChange(view) } for the page's view tabs.
+ * Returns { onViewChange(view), slow, begin() }: the first is for the page's view tabs; `slow` = this device is far too
+ * slow for the model, which then only moves after `begin()`.
  *
  * How the picture is made: everything that stands still carries light that was path-traced offline (tools/live3d), as a
  * picture (ground), per corner (buildings), per person or from six sides (cars, plants, rocks). Only the sun on
@@ -46,7 +47,8 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   const surfaces = createSurfaces(lights.sunDir, ground);
   const post = createPost(renderer, scene, camera);
   onResize(() => post.setSize());
-  const perf = createPerformance({ renderer, container: stage, camera, post, setShare }), prepare = createPreparation({ renderer, scene, camera, post }), still = new URLSearchParams(location.search).has('still');
+  let share = 1; // of the distances at which things get simpler; less on devices that are too slow (see performance.js)
+  const perf = createPerformance({ renderer, container: stage, camera, post, setShare, details: 2, setDetail(n) { share = [1, 0.62, 0.36][n]; post.setGlow(!n); } }), prepare = createPreparation({ renderer, scene, camera, post }), still = new URLSearchParams(location.search).has('still');
 
   // The scenery is static and the sun never moves: render the shadow map once, on demand.
   // (Moving cars do not cast into it: the ground works their shadows out by itself, see ground.js.)
@@ -97,10 +99,10 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
 
   const clock = new THREE.Clock();
   /** Pick the level of detail of everything for a camera position. */
-  function detail(cam) { const t = clock.elapsedTime; cars.update(cam); trees.update(t, cam); forest.update(cam); garden.update(t, cam); people.update(t, cam); }
+  function detail(cam) { const t = clock.elapsedTime; cars.update(cam, share); trees.update(t, cam, share); forest.update(cam); garden.update(t, cam, share); people.update(t, cam, share); }
 
-  // The full-detail people follow once the scene is on screen (desktops only): nobody waits for them.
-  const partsReady = Promise.resolve().then(people.loadNear).catch((err) => console.warn('Close-up people could not be loaded', err));
+  // Large pictures of the trees and people in full detail follow once the scene is on screen (not on small phones): nobody waits for them.
+  const partsReady = forest.finer(createBreath(5, perf.ignoreFrame)).then(people.loadNear).catch((err) => console.warn('A part for close views could not be loaded', err));
 
   // Developer step: open the page with ?poster to re-render the poster images shown before the 3D loads (needs serve.py).
   if (new URLSearchParams(location.search).has('poster')) {
@@ -158,10 +160,10 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   };
   onViewChange(hero.classList.contains('view-2d') ? '2d' : '3d'); // a panel may already be open
 
-  if (!still) await perf.calibrate(draw); // the first pictures are drawn behind the loading screen
+  const slow = !still && !(await perf.calibrate(draw)); // the first pictures are drawn behind the loading screen
   onProgress(1);
-  rig.intro();
-  if (!still) renderer.setAnimationLoop(frame);
+  const begin = () => { rig.intro(); if (!still) renderer.setAnimationLoop(frame); };
+  if (!slow) begin();
   window.__hero = { cars, people, forest, hills, trees, garden, ground, renderer, scene, camera, rig, lights, site, perf, heightAt, hotspots, popups, page, post, traffic, birds, fountain, water, motion, detail, partsReady };
-  return { onViewChange };
+  return { onViewChange, slow, begin };
 }

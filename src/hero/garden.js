@@ -13,7 +13,7 @@ import { COVER_GLSL, PLANT_PATH, createBuilder, createFlecks, createSheet } from
  * (tools/live3d), and takes the sun and the shadows of buildings and trees from the scene's shadow map.
  */
 const K = CONFIG.unit, SIDES = 6;
-const FAR = QUALITY.bloom ? [38, 85] : [22, 55]; // metres: full detail, reduced; beyond that only a few large cards
+const FAR = QUALITY.fine ? [38, 85] : [22, 55]; // metres: full detail, reduced; beyond that only a few large cards
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Light from six sides per item (south, north, west, east, up, down) in a small float texture, one row each. */
@@ -188,14 +188,15 @@ export async function createGarden({ renderer, forest, heightAt, sunDir }) {
   const wild = ['wildA', 'wildB', 'wildC', 'fernA', 'fernB'].map((n) => add(tuft(low, n), leaves, spots.length || 1, `Garden_${n}`)), spin = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
   for (const s of spots) s.matrix = new THREE.Matrix4().compose(v.set(s.x, s.y, s.z), q.setFromAxisAngle(up, s.yaw), sc.setScalar(s.s));
 
-  const last = new THREE.Vector3(Infinity, 0, 0), reach = FAR[1] * 0.9;
+  const last = new THREE.Vector3(Infinity, 0, 0); let seen = 1;
   function put(m, matrix, row) { const i = m.count++; m.setMatrixAt(i, matrix); m.geometry.attributes.aRow.array[i] = row; }
   function flush(m) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = m.geometry.attributes.aRow.needsUpdate = true; }
-  function update(time, camera) {
+  /** `share` of the usual distances: less on slow devices. */
+  function update(time, camera, share = 1) {
     wind.value.x = time;
-    if (camera.position.distanceToSquared(last) < 1.5) return; last.copy(camera.position);
+    if (camera.position.distanceToSquared(last) < 1.5 && share === seen) return; last.copy(camera.position); seen = share; const reach = FAR[1] * 0.9 * share;
     for (const s of sets.values()) for (const m of s) m.count = 0;
-    for (const i of items) { const d = i.at.distanceTo(last), s = sets.get(i.type), far = i.type.startsWith('rock') ? 0.75 * Math.max(0.6, i.size) : 1; put(s[d < FAR[0] * far ? 0 : d < FAR[1] * far ? 1 : 2], i.matrix, i.row); }
+    for (const i of items) { const d = i.at.distanceTo(last) / share, s = sets.get(i.type), far = i.type.startsWith('rock') ? 0.75 * Math.max(0.6, i.size) : 1; put(s[d < FAR[0] * far ? 0 : d < FAR[1] * far ? 1 : 2], i.matrix, i.row); }
     for (const s of sets.values()) s.forEach(flush);
     for (const m of wild) m.count = 0;
     for (const s of spots) if ((s.x - last.x) ** 2 + (s.y - last.y) ** 2 + (s.z - last.z) ** 2 < reach * reach) put(wild[s.fern ? 3 + (s.wild & 1) : s.wild], s.matrix, s.row);

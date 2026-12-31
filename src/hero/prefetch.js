@@ -9,7 +9,7 @@ import { getTier } from './tier.js';
 export const LIVE = './public/live3d/';
 
 // What is needed for the first picture, with the KB to download for the progress bar (a wrong size only makes the bar uneven).
-// tools/live3d/manifest.py rewrites these lists. full = desktops only (tiers ultra and high), small = phones only (tier low).
+// tools/live3d/manifest.py rewrites these lists. full = every tier but low, small = only the tier low.
 const FILES = {
   // <files>
   all: {
@@ -44,33 +44,6 @@ const FILES = {
     'surface/stone.webp': 75,
     'surface/water.webp': 7,
     'surface/wood.webp': 13,
-    'trees/trees.bin': 185,
-  },
-  full: {
-    'ground-light.webp': 602,
-    'plants/bark.webp': 13,
-    'plants/trees.bin': 533,
-    'plants/trees.json': 5,
-    'plants/trees.webp': 244,
-    'trees/128/arecaA.webp': 95,
-    'trees/128/arecaB.webp': 84,
-    'trees/128/ashoka.webp': 172,
-    'trees/128/cocoA.webp': 197,
-    'trees/128/cocoB.webp': 181,
-    'trees/128/cocoC.webp': 225,
-    'trees/128/jackA.webp': 338,
-    'trees/128/jackB.webp': 345,
-    'trees/128/mangoA.webp': 428,
-    'trees/128/mangoB.webp': 343,
-    'trees/128/mangoC.webp': 460,
-    'trees/128/rainA.webp': 355,
-    'trees/128/rainB.webp': 339,
-    'trees/128/shadow.webp': 61,
-    'trees/128/teakA.webp': 289,
-    'trees/128/trees.json': 12,
-  },
-  small: {
-    'ground-light-small.webp': 216,
     'trees/64/arecaA.webp': 37,
     'trees/64/arecaB.webp': 33,
     'trees/64/ashoka.webp': 54,
@@ -87,6 +60,17 @@ const FILES = {
     'trees/64/shadow.webp': 61,
     'trees/64/teakA.webp': 86,
     'trees/64/trees.json': 12,
+    'trees/trees.bin': 185,
+  },
+  full: {
+    'ground-light.webp': 602,
+    'plants/bark.webp': 13,
+    'plants/trees.bin': 533,
+    'plants/trees.json': 5,
+    'plants/trees.webp': 244,
+  },
+  small: {
+    'ground-light-small.webp': 216,
   },
   // </files>
 };

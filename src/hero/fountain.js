@@ -15,7 +15,7 @@ export function createFountain(scene, site, sunDir) {
   const box = new THREE.Box3().setFromObject(marker), origin = box.isEmpty() ? marker.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3((box.min.x + box.max.x) / 2, 9.95, (box.min.z + box.max.z) / 2);
   marker.visible = false;
 
-  const count = QUALITY.bloom ? 5200 : 1100, seed = new Float32Array(count * 4), more = new Float32Array(count * 2);
+  const count = QUALITY.fine ? 5200 : 1100, seed = new Float32Array(count * 4), more = new Float32Array(count * 2);
   let s = 11; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647), wide = () => (rnd() + rnd() + rnd() - 1.5) / 0.5; // about normally distributed, spread 1
   for (let i = 0; i < count; i++) { seed.set([rnd(), i % 3, wide(), wide()], i * 4); more.set([rnd(), Math.exp(wide() * 0.35)], i * 2); }
   const geo = new THREE.InstancedBufferGeometry(); geo.setIndex([0, 1, 2, 0, 2, 3]); geo.instanceCount = count;

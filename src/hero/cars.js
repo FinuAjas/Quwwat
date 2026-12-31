@@ -12,7 +12,7 @@ import { CONFIG, QUALITY } from './config.js';
 const KINDS = ['sedan', 'suv', 'hatch'];
 const PAINTS = [[0.74, 0.74, 0.72], [0.40, 0.41, 0.42], [0.007, 0.007, 0.008], [0.27, 0.007, 0.009], [0.010, 0.040, 0.150], [0.008, 0.085, 0.095], [0.20, 0.085, 0.030], [0.075, 0.08, 0.085]];
 /** Metres from the camera at which the next simpler model takes over. */
-const NEAR = QUALITY.bloom ? [70, 150] : [45, 110];
+const NEAR = QUALITY.fine ? [70, 150] : [45, 110];
 /** colour, roughness, metalness per part number; part 0 is the paint. */
 const PARTS = [
   [1, 1, 1, 0.38, 0], [0.010, 0.012, 0.011, 0.03, 0], [0.006, 0.006, 0.007, 0.08, 0], [0.1, 0.1, 0.11, 0.22, 0.7], [0.3, 0.3, 0.31, 0.18, 1], [0.16, 0.012, 0.01, 0.25, 0.3], [0.010, 0.010, 0.011, 0.55, 0],
@@ -47,7 +47,7 @@ function onePart(g) {
 }
 
 function carMaterial(uniforms, paint, roll) {
-  const coat = QUALITY.bloom; // clear coat over the paint: desktops
+  const coat = QUALITY.fine; // clear coat over the paint: desktops
   const m = new (coat ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ name: 'Car', color: paint ? new THREE.Color().setRGB(...paint) : 0xffffff });
   if (coat) { m.clearcoat = 1; m.clearcoatRoughness = 0.03; }
   m.onBeforeCompile = (shader) => {
@@ -154,13 +154,14 @@ export function createCars({ model, places, open }) {
     return m;
   }));
   const last = new THREE.Vector3(Infinity, 0, 0);
-  /** Choose a level of detail per car whenever the camera has moved a little. */
-  function update(camera) {
-    if (camera.position.distanceToSquared(last) < 4) return;
-    last.copy(camera.position);
+  let seen = 1;
+  /** Choose a level of detail per car whenever the camera has moved a little. `share` of the usual distances: less on slow devices. */
+  function update(camera, share = 1) {
+    if (camera.position.distanceToSquared(last) < 4 && share === seen) return;
+    last.copy(camera.position); seen = share;
     for (const row of meshes) for (const m of row) m.count = 0;
     for (const c of cars) {
-      const d = c.at.distanceTo(last), m = meshes[c.kind][d < NEAR[0] ? 0 : d < NEAR[1] ? 1 : 2], i = m.count++;
+      const d = c.at.distanceTo(last) / share, m = meshes[c.kind][d < NEAR[0] ? 0 : d < NEAR[1] ? 1 : 2], i = m.count++;
       m.setMatrixAt(i, c.matrix); m.setColorAt(i, c.color); m.geometry.attributes.aCar.array[i] = c.row;
     }
     for (const row of meshes) for (const m of row) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = m.geometry.attributes.aCar.needsUpdate = true; }
@@ -172,7 +173,7 @@ export function createCars({ model, places, open }) {
   cars.forEach((c, i) => pick.setMatrixAt(i, c.matrix));
   pick.name = 'Cars_Pick'; pick.visible = false; pick.userData.highlight = [material];
 
-  function moving(kind, paint, lod = QUALITY.bloom ? 1 : 2) {
+  function moving(kind, paint, lod = QUALITY.fine ? 1 : 2) {
     const wheel = { value: new THREE.Vector3(...WHEELS[kind], 0) };
     const car = new THREE.Group(), body = new THREE.Mesh(geometry[KINDS[kind] + lod], carMaterial(uniforms, PAINTS[paint], { uWheel: wheel }));
     car.userData.drive = (metres) => { wheel.value.z = (metres / WHEELS[kind][1]) % (2 * Math.PI); };

@@ -13,7 +13,7 @@ import { track } from './traffic.js';
  * moments nearest to now. Walkers move exactly as far as their feet do, so no foot slides.
  */
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const NEAR = QUALITY.bloom ? [13, 46] : [5, 24]; // metres at which the next simpler body takes over
+const NEAR = QUALITY.fine ? [13, 46] : [5, 24]; // metres at which the next simpler body takes over
 const UNIT = CONFIG.unit.toFixed(6);
 
 const BODY = /* glsl */`
@@ -160,13 +160,14 @@ export async function createPeople({ light, lights, map, traffic }) {
     const f = p.phase * clip.frames, a = Math.floor(f) % clip.frames; p.own.uMoment.value.set(clip.at + a, clip.at + ((a + 1) % clip.frames), f - Math.floor(f), 1); p.own.uPlace.value.set(p.pos.x, p.pos.y, p.pos.z, p.turn); p.feet.position.set(p.pos.x, p.pos.y + 0.012, p.pos.z); p.feet.rotation.y = p.turn;
   }
   list.forEach((p) => put(p, 0, true));
-  function update(dt, camera) {
+  /** `share` of the usual distances: less on slow devices. */
+  function update(dt, camera, share = 1) {
     if (reducedMotion) dt = 0; eye.setFromMatrixPosition(camera.matrixWorld); const zoom = 1 / camera.projectionMatrix.elements[5] / 0.36;
     for (const p of list) step(p, dt);
-    for (const p of list) { put(p, dt); const d = p.pos.distanceTo(eye) * zoom, n = d < NEAR[0] && p.levels[0] ? 0 : d < NEAR[1] ? 1 : 2, on = !p.gone && !p.hidden && d < QUALITY.reach; p.levels.forEach((o, i) => { if (o) o.visible = on && i === n; }); p.caster.visible = on && d < 160; p.feet.visible = on && d < 90; }
+    for (const p of list) { put(p, dt); const d = p.pos.distanceTo(eye) * zoom, n = d < NEAR[0] * share && p.levels[0] ? 0 : d < NEAR[1] * share ? 1 : 2, on = !p.gone && !p.hidden && d < QUALITY.reach; p.levels.forEach((o, i) => { if (o) o.visible = on && i === n; }); p.caster.visible = on && d < 160; p.feet.visible = on && d < 90; }
   }
   /** The bodies for close up: fetched after the start. */
-  const finer = async () => { if (!QUALITY.bloom) return; const f = await pack('people-near'); for (const p of list) if (f.has(`${p.who}.0`)) p.levels[0] = p.body(f, 0); };
+  const finer = async (breathe) => { if (!QUALITY.fine) return; const f = await pack('people-near'); for (const p of list) if (f.has(`${p.who}.0`)) { await breathe(); p.levels[0] = p.body(f, 0); } };
   /** Leave out who stands higher than y, when the building is opened. */
   let top = Infinity, home = [null, null]; const hide = () => { for (const p of list) p.hidden = p.pos.y > top || (p.fixed && home[1] !== null && Math.abs(p.pos.y - floorHeight(home[0])) < 1 && (p.pos.x > 14.2 ? 1 : 0) + (p.pos.z < -7.95 ? 2 : 0) === home[1]); };
   const below = (y) => { top = y; hide(); };

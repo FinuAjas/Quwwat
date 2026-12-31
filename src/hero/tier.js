@@ -1,25 +1,28 @@
 /**
- * Quality-tier choice (ultra / high / low). Deliberately free of three.js: it runs in the small
+ * Quality-tier choice (ultra / high / mid / low). Deliberately free of three.js: it runs in the small
  * bootstrap script, before any of the 3D code is downloaded.
  *
- *  - `?tier=ultra|high|low` in the address bar always wins.
+ *  - `?tier=ultra|high|mid|low` in the address bar always wins.
  *  - Otherwise a short GPU benchmark (well under a second, first visit only — the result is remembered,
  *    except a slow one, which is re-measured on the next visit)
- *    decides: desktops get ultra / high / low, phones and tablets get high / low.
- *  - If the benchmark cannot run, the old rule applies: touch or small screens → low, everything else → high.
+ *    decides: desktops get any of them, phones and tablets get mid / low. How sharp the picture is does not depend
+ *    on the tier: that is measured with the model itself (see performance.js), which also calls `stepDown` when it is
+ *    too slow all the same.
+ *  - If the benchmark cannot run, the old rule applies: touch or small screens → low, everything else → mid.
  *  - Devices with no graphics acceleration (software rendering) are flagged `tooSlow`: main.js keeps the poster
  *    for them and offers the 3D scene behind a button, because it would crawl or crash the tab.
  */
-const TIERS = ['ultra', 'high', 'low'];
-const STORE_KEY = 'mc-hero-tier-v2';
-// Median milliseconds for one benchmark batch (see `benchmark`). Faster than `fast` = strong GPU, slower than `slow` = weak GPU.
-// Only calibrated on one machine so far (RTX 5050 laptop: 0.8 ms); adjust once more devices have been measured (?debug logs the result).
-// Slower than `tooSlow`, or software rendering (no GPU at all): the 3D scene is not started automatically.
-export const BENCH = { fast: 2.5, slow: 16, tooSlow: 150, maxMs: 350, samples: 12, draws: 8, size: 512 };
+const TIERS = ['ultra', 'high', 'mid', 'low'];
+const STORE_KEY = 'mc-hero-tier-v3';
+// Median milliseconds for one benchmark batch (see `benchmark`) that ultra, high and mid may take; slower than that = low.
+// Only one machine has been measured so far (RTX 5050 laptop: 0.8 ms); by their computing power, graphics cards for games stay below
+// 1.4, graphics parts of newer processors below 4.5, those of older office laptops below 30, the fastest phones below 4.5 (?debug logs the result).
+// `slow` = only remembered for this visit. Slower than `tooSlow`, or software rendering (no GPU at all): the 3D scene is not started automatically.
+export const BENCH = { desktop: [1.4, 4.5, 30], handheld: [0, 0, 4.5], slow: 16, tooSlow: 150, maxMs: 350, samples: 12, draws: 8, size: 512 };
 
 const forced = new URLSearchParams(location.search).get('tier');
 const handheld = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 820;
-const fallback = handheld ? 'low' : 'high';
+const fallback = handheld ? 'low' : 'mid';
 let chosen = TIERS.includes(forced) ? forced : null;
 
 /** The tier in use. Before `pickTier()` has run this is the forced tier or the screen-size rule. */
@@ -95,16 +98,22 @@ export function benchmark() {
 export function pickTier() {
   if (chosen) return { tier: chosen, source: 'forced' };
   try {
-    const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? sessionStorage.getItem(STORE_KEY) ?? 'null');
+    const saved = JSON.parse(sessionStorage.getItem(STORE_KEY) ?? localStorage.getItem(STORE_KEY) ?? 'null');
     if (TIERS.includes(saved?.tier)) { chosen = saved.tier; return { ...saved, source: 'remembered' }; }
   } catch { /* storage blocked or corrupt: measure again */ }
   const b = benchmark();
   if (!b) { chosen = fallback; return { tier: chosen, source: 'screen-size rule' }; }
-  const speed = b.software || b.ms > BENCH.slow ? 'slow' : b.ms < BENCH.fast ? 'fast' : 'medium';
-  chosen = handheld ? (speed === 'fast' ? 'high' : 'low') : { fast: 'ultra', medium: 'high', slow: 'low' }[speed];
+  chosen = TIERS[(handheld ? BENCH.handheld : BENCH.desktop).findIndex((ms) => b.ms < ms)] ?? 'low';
   const result = { tier: chosen, ms: Number.isFinite(b.ms) ? Math.round(b.ms * 100) / 100 : null, renderer: b.renderer, tooSlow: b.software || b.ms > BENCH.tooSlow };
   // A tab opened in the background can measure many times slower than the GPU really is, so a slow result
-  // is only kept for this visit and measured again next time; fast and medium results are remembered.
-  try { (speed === 'slow' ? sessionStorage : localStorage).setItem(STORE_KEY, JSON.stringify(result)); } catch { /* private mode */ }
+  // is only kept for this visit and measured again next time; the others are remembered.
+  try { (b.ms > BENCH.slow ? sessionStorage : localStorage).setItem(STORE_KEY, JSON.stringify(result)); } catch { /* private mode */ }
   return { ...result, source: 'benchmark' };
+}
+
+/** The model runs badly even with the fewest pixels: the next pages of this visit use a simpler one, or the pictures if there is none. */
+export function stepDown() {
+  if (forced) return;
+  const next = TIERS[TIERS.indexOf(getTier()) + 1];
+  try { sessionStorage.setItem(STORE_KEY, JSON.stringify(next ? { tier: next } : { tier: 'low', tooSlow: true })); } catch { /* private mode */ }
 }

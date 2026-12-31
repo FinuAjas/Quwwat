@@ -5,7 +5,8 @@ Files that gzip makes clearly smaller also get a packed copy, <name>.gz: that is
     python tools/goodhope3d/manifest.py            after any change in public/goodhope3d or public/live3d
     python tools/goodhope3d/manifest.py --check    only compare; exit code 1 when the list is out of date
 
-Only what the first picture needs is listed: the rooms are fetched when somebody looks inside.
+Only what the first picture needs is listed. The large tree pictures (live3d/trees/128) and the other parts for close views
+follow while the model is on screen, the rooms after that or when somebody looks inside.
 """
 import json
 import re
@@ -21,8 +22,8 @@ LATER = re.compile(r'^(rooms|people-near\.|plants-more\.)')
 FULL = re.compile(r'^((shell-light|windows|curtains)\.webp|sky/[^/]+$)')
 SMALL = re.compile(r'^((shell-light|windows|curtains)-small\.webp|sky/small/)')
 # files of the Mountain Courtyard model that this one uses too
-TOO = {'all': ['birds.bin', 'cars.glb', 'surface/noise.webp', 'surface/ground-detail.webp', 'surface/wood.webp', 'plants/bark.webp', 'plants/trees.bin', 'plants/trees.json', 'plants/trees.webp'],
-       'full': ['trees/128/*'], 'small': ['trees/64/*']}
+TOO = {'all': ['birds.bin', 'cars.glb', 'surface/noise.webp', 'surface/ground-detail.webp', 'surface/wood.webp', 'plants/bark.webp', 'plants/trees.bin', 'plants/trees.json', 'plants/trees.webp', 'trees/64/*'],
+       'full': [], 'small': []}
 
 
 def sent(path):

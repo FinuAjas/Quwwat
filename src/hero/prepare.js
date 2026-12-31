@@ -56,15 +56,23 @@ export function createPreparation({ renderer, scene, camera, post }) {
     try { renderer.render(scene, view); } finally { renderer.setRenderTarget(before); renderer.localClippingEnabled = local; scene.matrixWorldAutoUpdate = auto; if (count === 0) o.count = 0; o.layers.mask = mask; o.frustumCulled = frustumCulled; for (const [p, v] of chain) p.visible = v; }
   }
 
+  /** Resolves when the graphics card has done what it was asked so far. (Any question to it before that would hold up the page.) */
+  const settled = () => new Promise((done) => {
+    const gl = renderer.getContext(), sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+    const look = () => { if (gl.isContextLost() || gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.SIGNALED) { gl.deleteSync(sync); done(); } else setTimeout(look, 8); }; setTimeout(look, 0);
+  });
+
+  const calm = async (breathe) => { if (breathe.hurried) return; await settled(); breathe.rested(); };
+
   /** Hands a picture over to the graphics card, a large one in strips. */
   async function hand(t, breathe) {
-    const { image, source } = t, { width, height } = image, rows = Math.ceil(4e5 / width), gl = renderer.getContext(), { state } = renderer;
+    const { image, source } = t, { width, height } = image, rows = Math.ceil(7e5 / width), gl = renderer.getContext(), { state } = renderer;
     if (!('ImageBitmap' in globalThis && image instanceof ImageBitmap) || rows >= height) { renderer.initTexture(t); return; }
     source.dataReady = false; renderer.initTexture(t); source.dataReady = true; // room for it, still empty
     for (let y = 0; y < height; y += rows) {
       const n = Math.min(rows, height - y); state.bindTexture(gl.TEXTURE_2D, renderer.properties.get(t).__webglTexture); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, width, n, t.format === THREE.RedFormat ? gl.RED : gl.RGBA, gl.UNSIGNED_BYTE, image); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
-      if (y + n === height && t.generateMipmaps) gl.generateMipmap(gl.TEXTURE_2D); state.unbindTexture(); await breathe();
+      if (y + n === height && t.generateMipmaps) gl.generateMipmap(gl.TEXTURE_2D); state.unbindTexture(); await calm(breathe);
     }
   }
 
@@ -85,7 +93,7 @@ export function createPreparation({ renderer, scene, camera, post }) {
     /** Puts pictures and parts into the graphics card's memory, a few at a time (see `createBreath`). Their programs should be ready. When somebody is waiting it stops: the first real picture does the rest. */
     async warm(objects, { cut = false, pictures = [], breathe }) {
       for (const t of pictures) { if (breathe.hurried) return; if (t?.isTexture && t.image) await hand(t, breathe); await breathe(); }
-      for (const o of parts(objects)) { if (breathe.hurried) return; once(o, cut); await breathe(); }
+      const seen = new Set(); for (const o of parts(objects)) { if (breathe.hurried) return; const fresh = materials(o).some((m) => !seen.has(m)); once(o, cut); if (fresh) { materials(o).forEach((m) => seen.add(m)); await calm(breathe); } else await breathe(); }
     },
     as,
   };
@@ -101,6 +109,6 @@ export function createBreath(ms = 5, onPause = () => {}) {
   let from = performance.now(), waiting = null;
   const go = () => { from = performance.now(); const w = waiting; waiting = null; w?.(); };
   const breathe = () => (breathe.hurried || performance.now() - from < ms ? undefined : new Promise((done) => { waiting = done; onPause(); requestAnimationFrame(() => setTimeout(() => { if (waiting === done) go(); })); }));
-  breathe.hurried = false; breathe.hurry = () => { breathe.hurried = true; go(); };
+  breathe.hurried = false; breathe.hurry = () => { breathe.hurried = true; go(); }; breathe.rested = () => { from = performance.now(); onPause(); }; // rested: there was a pause already
   return breathe;
 }
