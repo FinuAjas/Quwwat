@@ -17,7 +17,7 @@ export async function capture(app, { room = 480, cloth = 192, level = 2, only = 
   for (let n = 0; n < OPENINGS.length; n++) {
     if (only.length && !only.includes(n)) continue;
     const o = OPENINGS[n], up = o.flat < 4 ? level : o.room === 'lobby' ? 0 : 1, here = o.eye.clone().setY(o.eye.y + floorHeight(up));
-    if (last !== o.flat) { await tour.room(o.flat, Object.keys(app.roomNames?.(o.flat) ?? {})[0], { level: up, seconds: 0 }); for (let i = 0; i < 9; i++) app.rooms.update(); if (app.glass.back) app.glass.back.visible = false; last = o.flat; scene.fog.color.setRGB(1, 1, 1); app.lights.sky.uniforms.gain.value = CONFIG.unit; }
+    if (last !== o.flat) { await tour.room(o.flat, Object.keys(app.roomNames?.(o.flat) ?? {})[0], { level: up, seconds: 0 }); while (app.rooms.reflections.update()); if (app.glass.back) app.glass.back.visible = false; last = o.flat; scene.fog.color.setRGB(1, 1, 1); app.lights.sky.uniforms.gain.value = CONFIG.unit; }
     eye.position.copy(here); eye.update(renderer, scene); fromCube.uniforms.tCube.value = cube.texture; fromCube.uniforms.R.value.copy(o.right); fromCube.uniforms.I.value.copy(o.in); develop(fromCube, 'rooms', room, n);
     // the curtains alone, seen straight from outside
     const w = o.w + 2 * MARGIN, h = o.z1 - o.z0 + 0.2, hidden = [], keep = new Set(app.rooms.parts.filter((m) => /cloth|sheer/.test(m.material.name))), far = 30;

@@ -3,6 +3,7 @@ import { CONFIG, QUALITY, floorHeight } from './config.js';
 import { pack } from './files.js';
 import { GROUND_LIGHT_GLSL, MOVING_GLSL } from './light.js';
 import { track } from './traffic.js';
+import { viewMatrix } from '../hero/view.js';
 
 /**
  * People: some walk along the footpath, a mother and her daughter visit somebody in the building, others talk near the
@@ -83,7 +84,8 @@ export async function createPeople({ light, lights, map, traffic }) {
   // three texels per bone (the rows of its matrix), one line per moment; the file stores shares of one with 15 bits, moves in 1/8 mm
   for (let i = 0; i < half.length; i++) half[i] = H(m.array[i] / (i % 4 === 3 ? 8000 : 32000 / 1.02));
   const tBones = new THREE.DataTexture(half, B * 3, frames, THREE.RGBAFormat, THREE.HalfFloatType); tBones.needsUpdate = true;
-  const { sunLight } = lights, group = new THREE.Group(), moving = [], list = [], way = new THREE.Vector3(), here = new THREE.Vector3(), eye = new THREE.Vector3(); group.name = 'People';
+  const { sunLight } = lights, group = new THREE.Group(), moving = [], list = [], way = new THREE.Vector3(), here = new THREE.Vector3(), eye = new THREE.Vector3(), frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere(); group.name = 'People';
+  const inView = (at, r) => { ball.center.set(at.x, at.y + 0.9, at.z); ball.radius = r; return frustum.intersectsSphere(ball); };
   const api = { guest: () => null }; // guest: where a visitor on foot is ({ x, z }), or null
   // soft shade under the feet
   const spot = new THREE.PlaneGeometry(1.1, 0.8).rotateX(-Math.PI / 2), shade = new THREE.ShaderMaterial({
@@ -160,11 +162,11 @@ export async function createPeople({ light, lights, map, traffic }) {
     const f = p.phase * clip.frames, a = Math.floor(f) % clip.frames; p.own.uMoment.value.set(clip.at + a, clip.at + ((a + 1) % clip.frames), f - Math.floor(f), 1); p.own.uPlace.value.set(p.pos.x, p.pos.y, p.pos.z, p.turn); p.feet.position.set(p.pos.x, p.pos.y + 0.012, p.pos.z); p.feet.rotation.y = p.turn;
   }
   list.forEach((p) => put(p, 0, true));
-  /** `share` of the usual distances: less on slow devices. */
-  function update(dt, camera, share = 1) {
-    if (reducedMotion) dt = 0; eye.setFromMatrixPosition(camera.matrixWorld); const zoom = 1 / camera.projectionMatrix.elements[5] / 0.36;
+  /** `share` of the usual distances: less on slow devices. `all`: also the shadows of people out of view; from a room on the ground floor one may see the shadow, but not who casts it. */
+  function update(dt, camera, share = 1, all = false) {
+    if (reducedMotion) dt = 0; frustum.setFromProjectionMatrix(viewMatrix(camera, m4)); eye.setFromMatrixPosition(camera.matrixWorld); const zoom = 1 / camera.projectionMatrix.elements[5] / 0.36;
     for (const p of list) step(p, dt);
-    for (const p of list) { put(p, dt); const d = p.pos.distanceTo(eye) * zoom, n = d < NEAR[0] * share && p.levels[0] ? 0 : d < NEAR[1] * share ? 1 : 2, on = !p.gone && !p.hidden && d < QUALITY.reach; p.levels.forEach((o, i) => { if (o) o.visible = on && i === n; }); p.caster.visible = on && d < 160; p.feet.visible = on && d < 90; }
+    for (const p of list) { put(p, dt); const d = p.pos.distanceTo(eye) * zoom, n = d < NEAR[0] * share && p.levels[0] ? 0 : d < NEAR[1] * share ? 1 : 2, on = !p.gone && !p.hidden && d < QUALITY.reach, seen = on && inView(p.pos, 1.4); p.levels.forEach((o, i) => { if (o) o.visible = seen && i === n; }); p.caster.visible = on && d < 160 && (all || inView(p.pos, 6)); p.feet.visible = seen && d < 90; } // the shadow reaches further than the person
   }
   /** The bodies for close up: fetched after the start. */
   const finer = async (breathe) => { if (!QUALITY.fine) return; const f = await pack('people-near'); for (const p of list) if (f.has(`${p.who}.0`)) { await breathe(); p.levels[0] = p.body(f, 0); } };

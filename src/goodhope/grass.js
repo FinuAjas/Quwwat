@@ -4,6 +4,7 @@ import { DIR, pack } from './files.js';
 import { GROUND_LIGHT_GLSL } from './light.js';
 import { NOISE_GLSL } from '../hero/ground.js';
 import { texture } from '../hero/assets.js';
+import { viewMatrix } from '../hero/view.js';
 
 /**
  * Grass, and the dry leaves on road and paths.
@@ -155,7 +156,7 @@ export async function createGrass({ light, lights }) {
   let ground = null; const ready = map.ready.then((t) => { ground = growing(t); }), kx = 1 / (x1 - x0), kz = 1 / (y1 - y0);
   /** `height` = how high the picture is, in pixels. */
   function update(t, camera, height = 1080) {
-    wind.value.x = t; if (!ground) return; camera.updateMatrixWorld(); m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); if (m4.equals(last)) return; last.copy(m4); look(camera);
+    wind.value.x = t; if (!ground) return; viewMatrix(camera, m4); if (m4.equals(last)) return; last.copy(m4); look(camera);
     const { x: ex, y: ey, z: ez } = eye, { w, h, out } = ground;
     for (const { mesh, spots, side, from, to } of rings) {
       if (ey > to) { mesh.visible = false; continue; } const near = (from * 0.8) ** 2 - ey * ey, far = to * to - ey * ey, list = start(mesh);

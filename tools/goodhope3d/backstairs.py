@@ -23,6 +23,7 @@ WALL, PARAPET = 13.25, 15.02  # what they stand between: the wall of the flat, t
 DOWN, NOSE = .14, .022        # the sloping underside, measured straight down from the inner corners of the steps; how far a step reaches over the one below
 SLAB = -.67                   # height of the lowest part of a slab, seen from the floor on it
 LIFT, FRONT, DOOR, SIDE, LOW = 13.44, 14.69, 14.185, (12.36, 16.24), 2.37  # the bay: back of the lift shaft, glass front, inner side of the door on the ground floor, its ends, its ceiling
+WELL = ((12.5, 1.62), (15.03, 5.75))  # where the main stairs go down: on the ground floor there is nothing to go down to
 LAMPS = ((15.82, 13.8), (13.75, 13.8))  # the design has the first one, but above the lower ceiling, where nobody saw it
 MATS = ['soffit', 'step', 'black', 'ochre', 'greywall', 'wall', 'lobbytile', 'ceiling', 'white', 'down']  # the first five belong to the building, the others to the lobby (names of its materials)
 F = lambda n: .6 + 3.05 * n
@@ -229,14 +230,16 @@ def fence(s, last=False):
 
 
 def bay(ground):
-    """behind the lift shaft: back of the shaft, floor, ceiling and the ends; on the ground floor also the wall round the door"""
+    """behind the lift shaft: back of the shaft, floor, ceiling and the ends; on the ground floor also the wall round the door, and
+    the floor under the main stairs"""
     s, (x0, x1), y1, c = Shape(), SIDE, DOOR if ground else FRONT, .34
     cells = lambda *d: [max(1, round(abs(v) / c)) for v in d]
-    w, d = x1 - x0, y1 - LIFT
-    s.quad([15.40, LIFT, 0], [x0 - 15.40, 0, 0], [0, 0, LOW], 'wall', *cells(15.40 - x0, LOW))
-    s.quad([x0, LIFT, 0], [w, 0, 0], [0, d, 0], 'lobbytile', *cells(w, d))
-    s.quad([x0, LIFT, LOW], [0, d, 0], [w, 0, 0], 'ceiling', *cells(d, w))
-    s.quad([x0, LIFT, 0], [0, d, 0], [0, 0, LOW], 'wall', *cells(d, LOW))
+    lift, y0 = OLD_BAY[0][1], OLD_BAY[0][1] - .001  # where the old parts end; floor and ceiling reach a millimetre over them
+    w, d = x1 - x0, y1 - y0
+    s.quad([15.40, lift, 0], [x0 - 15.40, 0, 0], [0, 0, LOW], 'wall', *cells(15.40 - x0, LOW))
+    s.quad([x0, y0, 0], [w, 0, 0], [0, d, 0], 'lobbytile', *cells(w, d))
+    s.quad([x0, y0, LOW], [0, d, 0], [w, 0, 0], 'ceiling', *cells(d, w))
+    s.quad([x0, y0, 0], [0, d, 0], [0, 0, LOW], 'wall', *cells(d, LOW))
     for x, y in LAMPS:
         ring = lambda r, z: [[x + r * np.cos(a), y - r * np.sin(a), LOW - z] for a in np.arange(12) * np.pi / 6]  # seen from below
         s.poly(ring(.052, .003), 'down')
@@ -244,11 +247,13 @@ def bay(ground):
             a, b = ring(r0, z0), ring(r1, z1)
             for i in range(12):
                 s.poly([a[i], b[i], b[i - 11], a[i - 11]], 'white')
-    s.quad([x1 - .0008, 13.256, 0], [0, -.022, 0], [0, 0, LOW], 'wall', 1, 7)  # the wall of the passage ends a finger's breadth before that of the staircase tower
+    s.quad([x1, 13.2505, 0], [0, -.014, 0], [0, 0, LOW], 'wall', 1, 7)  # the wall of the passage ends a finger's breadth before that of the staircase tower
     if ground:  # the door: x 14.35 to 16.10, 2.52 high
         s.quad([x0, y1, 0], [14.36 - x0, 0, 0], [0, 0, LOW], 'wall', *cells(14.36 - x0, LOW))
         s.quad([16.09, y1, 0], [x1 - 16.09, 0, 0], [0, 0, LOW], 'wall', 1, 7)
         s.quad([16.24, y1 + .004, LOW], [x0 - 16.24, 0, 0], [0, 0, .45], 'wall', 6, 1)  # above the ceiling, behind the top of the glass
+        (a, b), (c_, d_) = WELL
+        s.quad([a - .001, b - .001, 0], [c_ - a + .002, 0, 0], [0, d_ - b + .002, 0], 'lobbytile', *cells(c_ - a, d_ - b))
     return s
 
 

@@ -4,7 +4,7 @@ import { DIR, pack } from './files.js';
 import { MOVING_GLSL, UNIT_PI, sunChunk } from './light.js';
 import { MIRROR_GLSL, createMirrors } from './mirrors.js';
 import { REFLECTION_GLSL, createReflections } from './reflections.js';
-import { LOBBY } from './plan.js';
+import { FLATS, LOBBY, SIDES, place } from './plan.js';
 import { CASTERS } from './plants.js';
 import { NOISE_GLSL } from '../hero/ground.js';
 import { bytes } from '../hero/prefetch.js';
@@ -131,9 +131,9 @@ async function pictures(meta) {
 }
 
 /** `breathe` = pauses, so that the view outside keeps moving while the rooms are built (hero/prepare.js). */
-export async function createRooms({ renderer, scene, camera, post, lights, light, garden = [], breathe = () => {} }) {
+export async function createRooms({ renderer, scene, camera, post, lights, light, garden = [], outside, onEnter = () => {}, breathe = () => {} }) {
   const file = await pack('rooms'), { meta } = file, small = QUALITY.fullPictures ? '' : '-small', mats = meta.materials, n = mats.length, of = (m) => LOOK[m] ?? LOOK.white;
-  const reflections = createReflections({ renderer, scene, sky: lights.sky });
+  const reflections = createReflections({ renderer, scene, sky: lights.sky, leaveOut: garden, outside });
   const [closed, open] = ['rooms-light', 'rooms-open'].map((name) => texture(`${DIR}${name}${small}.webp`, { generateMipmaps: false, minFilter: THREE.LinearFilter, format: THREE.RedFormat, colorSpace: THREE.NoColorSpace })); // three grey pictures one above the other: brightness, share of red, share of blue
   const wood = QUALITY.fullPictures ? texture(`${DIR}rooms-wood.webp`, { repeat: true, anisotropy: 8 }) : light.uniforms.tWood.value; // sharper than the one the outside uses
   const lamps = { value: 1 }, cut = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000);
@@ -185,7 +185,29 @@ export async function createRooms({ renderer, scene, camera, post, lights, light
     else { const [thin, thick] = split(g, (id) => id === ID('sheer')), a = g.clone(); if (thick.length) { g.setIndex(thick); put(g, cloth, FIRST + 1); } if (thin.length) { a.setIndex(thin); put(a, sheer, 4).customDepthMaterial = sheerDepth; } }
   }
 
-  await breathe(); const mirrors = createMirrors({ renderer, scene, camera, post, group, meshes: parts.filter((m) => m.material === pane), id: ID('mirror'), solid: parts.filter((m) => m.material === flat || m.material === corner), tops: [{ id: ID('granite'), height: 0.86, reach: 2.5 }, { id: ID('lobbytile'), height: 0 }], leaveOut: garden }); Object.assign(uniforms, mirrors.uniforms); let here = null;
+  // Up and down the stairs one sees the lobbies of the neighbouring storeys: the same one again, a storey lower and a storey higher. The flight between two of them belongs to both, so the copies leave out theirs.
+  const flight = (mesh, by) => { // the triangles without the flight that comes up from below (seen from the storey under it), or without the one that goes up to the next floor
+    const g = mesh.geometry, { position: { array: p, itemSize: n, normalized }, info: { array: id } } = g.attributes, k = mesh.scale.x * (normalized ? 1 / 32767 : 1), at = (i, c) => p[i * n + c] * k + mesh.position.getComponent(c), stairs = [ID('step'), ID('wall')], a = g.index.array, rest = [];
+    for (let i = 0; i < a.length; i += 3) { const t = [a[i], a[i + 1], a[i + 2]], is = (test) => t.every(test); if (!(stairs.includes(id[t[0] * 4 + 2]) && is((v) => at(v, 0) > 12.45 && at(v, 0) < 13.7 && at(v, 2) > -6.1 && (by > 0 ? at(v, 1) < -0.145 : at(v, 1) > 1.42)))) rest.push(...t); }
+    const out = new THREE.BufferGeometry(); for (const [name, attribute] of Object.entries(g.attributes)) out.setAttribute(name, attribute); return out.setIndex(rest);
+  };
+  const beyond = parts.filter((m) => m.userData.zone === LOBBY && !m.userData.opened).flatMap((mesh) => [-1, 1].map((by) => {
+    const copy = new THREE.Mesh(flight(mesh, by), mesh.material); copy.name = `${mesh.name}.${by < 0 ? 'below' : 'above'}`; copy.position.copy(mesh.position); copy.position.y += by * (floorHeight(1) - floorHeight(0)); copy.scale.copy(mesh.scale);
+    for (const key of ['renderOrder', 'receiveShadow', 'castShadow']) copy[key] = mesh[key]; copy.userData = { by, ground: mesh.userData.ground }; group.add(copy); return copy;
+  }));
+  // Behind the doors of the flats and of the lift: without the stop a real door frame has one could look out through the gaps round their leaves. These surfaces count as faces that look down: no sun on them.
+  const stop = (zone, quads) => {
+    const all = quads.flat(), g = new THREE.BufferGeometry(), set = (name, size, one) => g.setAttribute(name, new THREE.Float32BufferAttribute(all.flatMap(one), size));
+    set('position', 3, ([x, y, z]) => [x, y, z]); set('info', 4, () => [0, -1, ID('black') / 127, 0.5]); set('uvm_', 2, () => [0, 0]); set('light', 4, () => [0, 0, 0, 0]); set('open', 4, () => [0, 0, 0, 0]); g.setIndex(quads.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => i * 4 + k)));
+    const mesh = add(new THREE.Mesh(g, corner), zone, FIRST + 1); mesh.name = `stop.${zone}`; mesh.userData.frame = true;
+  };
+  const inWall = (zone, depth, out) => { // inside the wall, wider than the door; out = to be seen from the lobby
+    const { side, back } = FLATS[zone], q = [[6.8, 0], [8, 0], [8, 2.25], [6.8, 2.25]].map(([v, h]) => { const [x, y, z] = place(zone, SIDES[side].c + depth, v, h); return [x, y - floorHeight(0), z]; }); return ((side === 'L') === back) === out ? q.reverse() : q;
+  };
+  FLATS.forEach((_, zone) => stop(zone, [inWall(zone, 0.034, false)]));
+  stop(LOBBY, [...FLATS.map((_, zone) => inWall(zone, 0.012, true)), [[13.3, 0, -10.24], [14.45, 0, -10.24], [14.45, 2.2, -10.24], [13.3, 2.2, -10.24]]]);
+
+  await breathe(); const mirrors = createMirrors({ renderer, scene, camera, post, group, meshes: parts.filter((m) => m.material === pane), id: ID('mirror'), solid: parts.filter((m) => m.material === flat || m.material === corner), tops: [{ id: ID('granite'), height: 0.86, reach: 2.5 }, { id: ID('lobbytile'), height: 0 }], leaveOut: garden, outside }); Object.assign(uniforms, mirrors.uniforms); let here = null;
 
   // ---- furniture ----
   const wide = 512, data = (key) => { const a = file.arrays(key).l.array, rows = Math.ceil(a.length / 4 / wide), out = new Uint8Array(wide * rows * 4); out.set(a); const t = new THREE.DataTexture(out, wide, rows, THREE.RGBAIntegerFormat, THREE.UnsignedByteType); t.internalFormat = 'RGBA8UI'; t.needsUpdate = true; return t; };
@@ -208,7 +230,7 @@ export async function createRooms({ renderer, scene, camera, post, lights, light
   }
   // The lobby is drawn without the flats beside it, whose walls keep the sun out: two plain walls do that in the shadow map only.
   const wall = new THREE.BufferGeometry(), beside = new THREE.Mesh(wall, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); beside.name = 'Lobby_shade'; beside.castShadow = true; beside.layers.set(CASTERS); group.add(beside);
-  wall.setAttribute('position', new THREE.Float32BufferAttribute([12.1, 16.31].flatMap((x) => [[1.7, -0.2], [13.4, -0.2], [13.4, 2.95], [1.7, -0.2], [13.4, 2.95], [1.7, 2.95]].flatMap(([y, z]) => [x, z, -y])), 3)); wall.computeVertexNormals();
+  wall.setAttribute('position', new THREE.Float32BufferAttribute([12.1, 16.31].flatMap((x) => [[1.7, 0], [13.4, 0], [13.4, 1], [1.7, 0], [13.4, 1], [1.7, 1]].flatMap(([y, z]) => [x, z, -y])), 3)); wall.computeVertexNormals();
   // ---- the glow inside the pendant lamps ----
   const hang = meta.items.filter((i) => i.name === 'pendant'), glow = new THREE.InstancedMesh(new THREE.CircleGeometry(0.139, 32).rotateX(Math.PI / 2).translate(0, -0.742, 0), new THREE.ShaderMaterial({
     name: 'Rooms_glow', side: THREE.DoubleSide, vertexShader: 'varying vec2 vAt; void main() { vAt = position.xz / 0.139; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
@@ -217,7 +239,8 @@ export async function createRooms({ renderer, scene, camera, post, lights, light
   /** Draw only what the visitor can see: one flat, or everything that stands below the cut. */
   function choose(zone, opened, level) {
     let lit_ = 0; if (!opened) for (const i of hang) if (zone === null || i.zone === zone) glow.setMatrixAt(lit_++, new THREE.Matrix4().set(...i.m, 0, 0, 0, 1)); glow.count = lit_; glow.visible = lit_ > 0; glow.instanceMatrix.needsUpdate = true;
-    beside.visible = zone === LOBBY;
+    beside.visible = zone === LOBBY; beside.position.y = level > 0 ? -3.25 : -0.2; beside.scale.y = 5.8 - beside.position.y;
+    for (const mesh of beyond) { const n = level + mesh.userData.by; mesh.visible = zone === LOBBY && n >= 0 && (mesh.userData.ground ?? n === 0) === (n === 0); } // above the top floor: the tower on the roof
     for (const mesh of parts) mesh.visible = (mesh.userData.ground ?? level === 0) === (level === 0) && (zone === null ? !mesh.userData.frame && !mesh.userData.high && (opened || !mesh.userData.opened) : mesh.userData.zone === zone && !mesh.userData.opened); // behind the lift the ground floor is different: it has a door there
     for (const { mesh, first, items } of pieces) { let k = 0; for (const i of items) if (zone === null ? !opened || i.low : i.zone === zone) { mesh.setMatrixAt(k, i.matrix); first[k++] = i.first; } mesh.count = k; mesh.visible = k > 0; mesh.instanceMatrix.needsUpdate = true; mesh.geometry.attributes.aFirst.needsUpdate = true; }
   }
@@ -225,12 +248,13 @@ export async function createRooms({ renderer, scene, camera, post, lights, light
 
   return {
     group, cut, uniforms, reflections, mirrors, parts, pieces, meta, pictures: seen,
-    /** level = storey, zone = 0-3 for a flat, LOBBY, or null for the whole floor; opened = the building is cut open above it */
-    show(level, zone = null, { opened = false, first = null } = {}) {
-      group.visible = true; group.position.y = floorHeight(level); group.updateMatrixWorld(true); uniforms.uOpen.value = opened ? 1 : 0; cut.constant = opened ? floorHeight(level) + 1.85 : 1000; uniforms.uHeads.value = !opened && zone !== null && zone !== LOBBY ? floorHeight(level) + 2.31 : 1e4; choose(zone, opened, level); here = opened ? null : zone; mirrors.enter(here);
+    /** level = storey, zone = 0-3 for a flat, LOBBY, or null for the whole floor; opened = the building is cut open above it; `shade` draws the shadows, which the photographs of the rooms need */
+    show(level, zone = null, { opened = false, first = null, shade = () => {} } = {}) {
+      onEnter(opened || zone === null ? null : { flat: zone, level });
+      group.visible = true; group.position.y = floorHeight(level); group.updateMatrixWorld(true); uniforms.uOpen.value = opened ? 1 : 0; cut.constant = opened ? floorHeight(level) + 1.85 : 1000; uniforms.uHeads.value = !opened && zone !== null && zone !== LOBBY ? floorHeight(level) + 2.31 : 1e4; choose(zone, opened, level); here = opened ? null : zone; mirrors.enter(here); shade();
       if (opened || zone === null) reflections.leave(); else reflections.enter(zone, level, first);
     },
-    hide() { group.visible = false; reflections.leave(); },
+    hide() { group.visible = false; reflections.leave(); onEnter(null); },
     update() { if (!group.visible) return 0; if (here !== null) mirrors.update(here); return reflections.update(); },
   };
 }

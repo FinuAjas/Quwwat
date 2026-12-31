@@ -46,7 +46,8 @@ const FILTER = /* glsl */`
     colour = vec4(sum / max(w, 1e-4), 1.0);
   }`;
 
-export function createReflections({ renderer, scene, sky }) {
+/** `leaveOut`: groups without which a photograph is taken, `outside(eye, draw, all)`: see outlook.js. */
+export function createReflections({ renderer, scene, sky, leaveOut = [], outside = (eye, draw) => draw() }) {
   const face = QUALITY.fullPictures ? 256 : 128;
   const atlas = new THREE.WebGLRenderTarget(ATLAS, ATLAS, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
   const cube = new THREE.WebGLCubeRenderTarget(face, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), eye = new THREE.CubeCamera(0.05, 4000, cube);
@@ -54,35 +55,42 @@ export function createReflections({ renderer, scene, sky }) {
   const uniforms = { tRooms: { value: atlas.texture }, uRoomMid: { value: fill(() => new THREE.Vector4(0, 0, 0, 0)) }, uRoomMin: { value: fill(() => new THREE.Vector3()) }, uRoomMax: { value: fill(() => new THREE.Vector3()) }, uFlat: { value: -1 } };
   const filter = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { tCube: { value: cube.texture }, uTile: { value: new THREE.Vector4() }, uRough: { value: 0 }, uFace: { value: face } }, vertexShader: 'in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: FILTER, depthTest: false, depthWrite: false });
   const quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), filter), flat = new THREE.Scene(), cam = new THREE.Camera(); quad.frustumCulled = false; flat.add(quad);
-  let todo = [];
+  let todo = [], side = 0; const black = new THREE.Color(0, 0, 0), dim = new THREE.Color();
 
-  function photograph(k) {
-    const before = renderer.getRenderTarget(), sun = sky.uniforms.sun.value, gain = sky.uniforms.gain.value, dim = scene.fog.color.clone();
-    sky.uniforms.sun.value = new THREE.Color(0, 0, 0); sky.uniforms.gain.value = api.gain; scene.fog.color.setRGB(1, 1, 1); // the outside at its real brightness, without the sun's disc (the sun has its own glint)
-    eye.position.copy(uniforms.uRoomMid.value[k]); eye.update(renderer, scene);
-    sky.uniforms.sun.value = sun; sky.uniforms.gain.value = gain; scene.fog.color.copy(dim);
-    const auto = renderer.autoClear; renderer.autoClear = false;
+  /** One of the six pictures that together show a room in all directions. */
+  function look(k, i) {
+    const before = renderer.getRenderTarget(), sun = sky.uniforms.sun.value, gain = sky.uniforms.gain.value; dim.copy(scene.fog.color);
+    sky.uniforms.sun.value = black; sky.uniforms.gain.value = api.gain; scene.fog.color.setRGB(1, 1, 1); // the outside at its real brightness, without the sun's disc (the sun has its own glint)
+    const shown = leaveOut.filter((o) => o.visible); for (const o of shown) o.visible = false;
+    if (eye.coordinateSystem !== renderer.coordinateSystem) { eye.coordinateSystem = renderer.coordinateSystem; eye.updateCoordinateSystem(); }
+    eye.position.copy(uniforms.uRoomMid.value[k]); eye.updateMatrixWorld(true); cube.texture.generateMipmaps = i === 5; renderer.setRenderTarget(cube, i); outside(eye, () => renderer.render(scene, eye.children[i]), true); renderer.setRenderTarget(before);
+    for (const o of shown) o.visible = true; sky.uniforms.sun.value = sun; sky.uniforms.gain.value = gain; scene.fog.color.copy(dim);
+  }
+  /** Puts them into the picture that the rooms look things up in, sharp and blurred. */
+  function keep(k) {
+    const before = renderer.getRenderTarget(), auto = renderer.autoClear; renderer.autoClear = false;
     LEVELS.forEach((r, n) => {
       const size = n ? 128 : 256, x = (k % 2) * 512 + (n ? 256 + ((n - 1) % 2) * 128 : 0), y = Math.floor(k / 2) * 256 + (n ? Math.floor((n - 1) / 2) * 128 : 0);
       filter.uniforms.uTile.value.set(x, y, size, size); filter.uniforms.uRough.value = r; atlas.viewport.set(x, y, size, size); atlas.scissor.set(x, y, size, size); atlas.scissorTest = true; renderer.setRenderTarget(atlas); renderer.render(flat, cam);
     });
     renderer.autoClear = auto; renderer.setRenderTarget(before); uniforms.uRoomMid.value[k].w = 1;
   }
+  const photograph = (k) => { for (let i = 0; i < 6; i++) look(k, i); keep(k); };
 
   const api = {
     uniforms, gain: sky.uniforms.gain.value,
     /** A flat (or the lobby) on a floor is entered: photograph its rooms, the one the visitor is in first. */
     enter(flatNo, level, first) {
-      uniforms.uFlat.value = flatNo; for (const m of uniforms.uRoomMid.value) m.w = 0; todo = [];
+      uniforms.uFlat.value = flatNo; for (const m of uniforms.uRoomMid.value) m.w = 0; todo = []; side = 0;
       for (const [name, [u0, v0, u1, v1]] of Object.entries(roomBoxes(flatNo))) {
         const k = ROOMS.indexOf(name), a = place(flatNo, u0, v0, 0, level), b = place(flatNo, u1, v1, 2.8, level), lo = a.map((v, i) => Math.min(v, b[i])), hi = a.map((v, i) => Math.max(v, b[i]));
         uniforms.uRoomMin.value[k].fromArray(lo); uniforms.uRoomMax.value[k].fromArray(hi); uniforms.uRoomMid.value[k].set((lo[0] + hi[0]) / 2, lo[1] + 1.4, (lo[2] + hi[2]) / 2, 0); if (name === first) todo.unshift(k); else todo.push(k);
       }
       if (first && ROOMS.indexOf(first) >= 0) photograph(todo.shift());
     },
-    leave() { todo = []; uniforms.uFlat.value = -1; },
-    /** One room per frame at most. */
-    update() { if (todo.length) photograph(todo.shift()); return todo.length; },
+    leave() { todo = []; side = 0; uniforms.uFlat.value = -1; },
+    /** The other rooms follow while the visitor looks round: one direction per frame. */
+    update() { if (todo.length) { look(todo[0], side++); if (side === 6) { side = 0; keep(todo.shift()); } } return todo.length; },
     again(name) { const k = ROOMS.indexOf(name); if (k >= 0) photograph(k); },
     order: (prepare) => prepare.order([quad], { target: atlas, within: flat }), // see hero/prepare.js
   };

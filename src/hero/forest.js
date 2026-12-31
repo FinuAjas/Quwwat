@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG, QUALITY } from './config.js';
 import { LIVE, bitmap, bytes, json } from './prefetch.js';
+import { viewMatrix } from './view.js';
 
 /**
  * The forest: about 19,000 photoreal trees.
@@ -276,7 +277,7 @@ export async function createForest({ renderer, scene, lights, heightAt }) {
   /** Nearest trees first: what stands behind them then costs next to nothing. A tile is sorted again when one looks at it from another side. */
   const eye = new THREE.Vector3(), frustum = new THREE.Frustum(), m4 = new THREE.Matrix4();
   function update(camera) {
-    camera.updateMatrixWorld(); eye.setFromMatrixPosition(camera.matrixWorld); frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    frustum.setFromProjectionMatrix(viewMatrix(camera, m4)); eye.setFromMatrixPosition(camera.matrixWorld);
     let left = 8; // tiles sorted per picture at most
     for (const { mesh, middle, from, near } of tiles) {
       const g = mesh.geometry; if (eye.distanceTo(from) < 3 + 0.2 * eye.distanceTo(middle) || !frustum.intersectsBox(g.boundingBox)) continue; if (!left--) break; from.copy(eye);

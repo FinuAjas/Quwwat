@@ -21,6 +21,7 @@ import { createVehicles } from './vehicles.js';
 import { createPeople } from './people.js';
 import { loadMap } from './walkmap.js';
 import { createRig } from './rig.js';
+import { createOutlook } from './outlook.js';
 import { createTour } from './tour.js';
 import { createUi } from './ui.js';
 import { createWindows } from './windows.js';
@@ -91,23 +92,31 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
 
   /** The furnished floor: fetched, built and got ready a little at a time while the visitor looks at the outside, or at once when somebody wants to look inside. */
   let rooms = null, loading = null, ui = null; const breathe = createBreath(5, perf.ignoreFrame);
+  const outlook = createOutlook({ walls: [shell.group, glass.group, windows.mesh], rest: [forest.group, trees.group, plants.group, grass.group, vehicles.group, people.group, birds.mesh].filter(Boolean), still: [shell.group, glass.group, forest.group, grass.group, vehicles.cars.group], cut: ['building.corner', 'ground.corner', 'ground.far.corner'].map((name) => shell.parts[name]), moving: vehicles.traffic.group.children });
+  /** Draws what a mirror shows, or (`round`) what one sees in all directions from the middle of a room; there trees may be photographs. */
+  function outside(eye, draw, round = false) {
+    if (round) trees.rest(); if (outlook.aim(eye, { all: true, round }) && !round) { trees.update(now, eye, share, true); forest.update(eye); } outlook.draw(draw);
+  }
   async function makeRooms() {
-    const { createRooms } = await import('./rooms.js'), r = await createRooms({ renderer, scene, camera, post, lights, light, garden: [plants.group, grass.group, vehicles.group, people.group], breathe });
-    scene.add(r.group); r.group.updateMatrixWorld(true); await breathe();
+    const { createRooms } = await import('./rooms.js'), r = await createRooms({ renderer, scene, camera, post, lights, light, garden: [plants.group, grass.group, vehicles.group, people.group], outside, onEnter: outlook.at, breathe });
+    scene.add(r.group); r.group.updateMatrixWorld(true); await breathe(); await outlook.survey(breathe);
     const cutting = [shell.group, glass.group, windows.mesh, r.group]; r.reflections.order(prepare); for (const part of cutting) { prepare.order([part], { cut: true }).orderShadows([part], { cut: true }); await breathe(); }
     await prepare.ready(); await prepare.warm([r.group], { cut: true, pictures: r.pictures, breathe }); await prepare.warm(cutting.slice(0, 3), { cut: true, breathe }); return (rooms = r);
   }
   function loadRooms(now = true) { if (now) breathe.hurry(); loading ??= makeRooms().catch((err) => { loading = null; throw err; }); return loading; }
-  const tour = createTour({ renderer, scene, camera, lights, post, light, shell, glass, windows, plants, people, traffic: vehicles.traffic, rig, map, loadRooms, fitSun, soften, drawShadows, onStatus: (text) => ui?.status(text) });
+  const tour = createTour({ renderer, scene, camera, lights, post, light, shell, glass, windows, plants, people, traffic: vehicles.traffic, rig, map, loadRooms, fitSun, soften, drawShadows, onMap: (m) => outlook.learn(m.sight), onStatus: (text) => ui?.status(text) });
 
   vehicles.traffic.guest = people.guest = () => (tour.state.mode === 'walk' ? rig.eye.at : null); // cars and people heed a visitor on foot
   const clock = new THREE.Clock(); let now = 0;
   function draw(t = now, dt = 0) {
-    renderer.info.reset(); rig.update(dt); tour.update(dt); trees.update(t, camera, share); forest.update(camera); plants.update(t, camera, post.picture.height * share); grass.update(t, camera, post.picture.height * share); vehicles.traffic.update(dt); vehicles.update(camera, share); people.update(dt, camera, share); birds.update(t, camera); ui?.update(dt);
-    light.drawMoving([...vehicles.moving, ...people.moving]); post.update(t); perf.look(); post.render();
+    renderer.info.reset(); rig.update(dt); tour.update(dt);
+    const seen = outlook.aim(camera), low = tour.state.mode === 'room' && tour.state.level === 0; // from a room: does a window show anything of what follows? On the ground floor people and cars may also throw shadows into it.
+    if (seen) { trees.update(t, camera, share); forest.update(camera); plants.update(t, camera, post.picture.height * share); grass.update(t, camera, post.picture.height * share); }
+    vehicles.traffic.update(dt); vehicles.update(camera, share); people.update(dt, camera, share, low); birds.update(t, camera); ui?.update(dt);
+    if (seen || low) light.drawMoving([...vehicles.moving.filter((car) => low || outlook.near(car.parent.position, 6)), ...people.moving]); post.update(t); perf.look(); outlook.draw(() => post.render());
   }
   function frame() { const dt = Math.min(clock.getDelta(), 0.1); now += dt; if (perf.tick()) perf.frame(() => draw(now, dt)); }
-  const app = { THREE, CONFIG, QUALITY, OUTSIDE, renderer, scene, camera, lights, light, shell, glass, windows, forest, trees, plants, grass, vehicles, people, map, birds, post, perf, rig, tour, draw, drawShadows, fit, fitSun, get rooms() { return rooms; }, get ui() { return ui; } };
+  const app = { THREE, CONFIG, QUALITY, OUTSIDE, renderer, scene, camera, lights, light, shell, glass, windows, forest, trees, plants, grass, vehicles, people, map, birds, post, perf, rig, tour, outlook, draw, drawShadows, fit, fitSun, get rooms() { return rooms; }, get ui() { return ui; } };
   if (dock) { ui = createUi({ hero, stage, app, dock }); prepare.order([ui.rings.mesh]); }
   if (!still) app.slow = !(await perf.calibrate(() => draw(0, 0))); // the first pictures are drawn behind the loading screen
   /** What nobody needs for the first look follows while the model is on screen: large pictures of the trees, all leaves of plants close by, people in full detail. */

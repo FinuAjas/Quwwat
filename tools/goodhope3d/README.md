@@ -45,8 +45,8 @@ Run in this folder, in this order. A step can be repeated alone when nothing bef
 | 8 | `people_light.py`, `people.py` | people and their movements |
 | 9 | `rooms.py`, `shell_rest.py`, `backstairs.py stairs`, then `shell_pack.py` again | the furnished floor; for the building: faces that step 1 missed (ends of sills and railings) or that are inside out in the approved model (edges of its openings), pieces of roof that it leaves open, and a real staircase at the back instead of its loose steps; all added to `shell.*` |
 | 10 | `rooms_pictures.py` | pictures on the furniture |
-| 11 | `rooms_light.py points`, `rooms_light.py closed 192`, `rooms_light.py opened 96`, `rooms_frames.py 768`, `backstairs.py bay` | light in the rooms, with the floor closed and opened, and on the window frames (long); the lobby behind the lift, with its light |
-| 12 | `rooms_pack.py`, `walkmap.py rooms` | `rooms*`, where visitors can walk inside |
+| 11 | `rooms_light.py points`, `rooms_light.py closed 192`, `rooms_light.py opened 96`, `rooms_frames.py 768`, `backstairs.py bay` | light in the rooms, with the floor closed and opened, and on the window frames (long); the lobby behind the lift and the floor under the stairs, with their light |
+| 12 | `rooms_pack.py`, `walkmap.py rooms` | `rooms*` (wall pieces are put into one plane and reach a millimetre over each other, so no daylight shows at the joints), where visitors can walk inside, and which windows they see from there |
 | 13* | `windows.py` | the rooms as seen through the windows from outside (`windows.py 29 3` only takes these two again; the numbers are those of `OPENINGS` in `src/goodhope/windows.js`) |
 | 14 | `balconies.py` | balcony furniture, and the lobby round the lift, for every floor |
 | 15* | `stills.py` | still pictures and the small pictures on the buttons (`public/assets/images/good-hope/3d/`) |
@@ -63,6 +63,8 @@ Only some plants changed: `plants_pack.py light own <names>`, then `write`. Only
   and stored as the brightness of a white wall, so colours can change without a new light run.
 - The furnished floor exists once. The browser puts it on the floor that is visited; the other floors only have balcony
   furniture, and pictures of rooms behind their windows.
+- Inside, the browser only draws what the windows in view can show of the outside (`src/goodhope/outlook.js`). It takes the
+  list of windows from `rooms-walk.json`: after a window or an inner door has moved, run step 12 again.
 - Furniture is from **Amazon Berkeley Objects** and two cars use parts of **Car Concept**, both CC BY 4.0. The credits at
   the bottom of `good-hope-flats.html` must stay as long as the model is online. All sources:
   [`../mockups/README.md`](../mockups/README.md#credits).

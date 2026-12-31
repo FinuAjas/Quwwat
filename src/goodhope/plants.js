@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG, QUALITY } from './config.js';
 import { pack } from './files.js';
+import { viewMatrix } from '../hero/view.js';
 
 /**
  * Palms, hedges, flowering shrubs, pots: everything in the garden except the big trees and the grass.
@@ -210,7 +211,7 @@ export async function createPlants({ lights, trees }) {
   const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), last = new THREE.Matrix4(), eye = new THREE.Vector3(); let seen = 0;
   /** `height` = how high the picture is, in pixels: the smaller a leaf appears in it, the simpler its plant can be. */
   function update(time, camera, height = 1080) {
-    wind.value.x = time; camera.updateMatrixWorld(); m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); if (m4.equals(last) && height === seen) return; last.copy(m4); seen = height; frustum.setFromProjectionMatrix(m4); eye.setFromMatrixPosition(camera.matrixWorld);
+    wind.value.x = time; viewMatrix(camera, m4); if (m4.equals(last) && height === seen) return; last.copy(m4); seen = height; frustum.setFromProjectionMatrix(m4); eye.setFromMatrixPosition(camera.matrixWorld);
     const zoom = 1 / camera.projectionMatrix.elements[5] / 0.36, fine = 1080 / height; // a long lens sees further
     for (const kind of kinds) {
       for (const m of kind.meshes) m.geometry.instanceCount = 0;

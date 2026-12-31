@@ -16,7 +16,7 @@ const LOOKS = { outside: OUT, walk: { ...OUT, ...looks.walk }, opened: { ...OUT,
 Object.assign(LOOKS, { bedroom2: LOOKS.bedroom, bath2: LOOKS.bath, stairs: LOOKS.lobby, shadySitout: { ...LOOKS.sitout, ...looks.shadySitout }, shade: looks.shade });
 const lookIn = (room, z) => LOOKS[room === 'sitout' && z < -DEPTH / 2 ? 'shadySitout' : room] ?? IN;
 
-export function createTour({ renderer, scene, camera, lights, post, light, shell, glass, windows, plants, people, traffic, rig, map, loadRooms, fitSun, soften, drawShadows, veil = async (fn) => fn(), onStatus = () => {} }) {
+export function createTour({ renderer, scene, camera, lights, post, light, shell, glass, windows, plants, people, traffic, rig, map, loadRooms, fitSun, soften, drawShadows, veil = async (fn) => fn(), onMap = () => {}, onStatus = () => {} }) {
   const state = { mode: 'outside', view: 'front', level: 2, flat: 0, room: null }, listeners = new Set(), look = { ...OUT }, grade = post.grade.uniforms; let want = OUT, rooms = null, roomMap = null, sunNow = 'day', gone = 0;
   const say = () => listeners.forEach((fn) => fn({ ...state }));
 
@@ -49,7 +49,7 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
   /** The furnished floor; false if it cannot be loaded. */
   async function need() {
     if (rooms) return true; onStatus('Loading the rooms…');
-    try { const [a, b] = await Promise.all([loadRooms(), loadMap('rooms-walk')]); rooms = a; roomMap = b; onStatus(''); return true; } catch (err) { console.error(err); onStatus('The rooms could not be loaded. Please try again.'); return false; }
+    try { const [a, b] = await Promise.all([loadRooms(), loadMap('rooms-walk')]); rooms = a; roomMap = b; onMap(b); onStatus(''); return true; } catch (err) { console.error(err); onStatus('The rooms could not be loaded. Please try again.'); return false; }
   }
   const blocked = (x, z) => (traffic.covers(x, z) ? 1 : 0) | (people.covers(x, z) ? 2 : 0), onFoot = { ...map, blocked }; // what moves on the plot is not in the map
   const still = () => gone; // a newer wish has come in meanwhile
@@ -80,7 +80,7 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
     const me = ++gone; if (!(await need()) || me !== still()) return; if (!roomViews(flat)[name]) name = Object.keys(roomViews(flat))[0]; const view = roomView(flat, name, level), was = { ...state };
     if (seconds && !force && was.mode === 'room' && was.flat === flat && was.level === level) { const way = roomMap.path(rig.eye.at, view.pos); if (way) { const d = view.target.clone().sub(view.pos); await rig.walkTo(way, { yaw: Math.atan2(-d.x, -d.z), pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)), fov: view.fov, shift: view.shift }); return; } }
     await veil(async () => {
-      cutAt(null); storey(level, flat); setSun('day'); near(0.05); rooms.show(level, flat, { first: ['sitout'].includes(name) ? 'living' : name }); if (glass.back) glass.back.visible = flat === LOBBY; drawShadows();
+      cutAt(null); storey(level, flat); setSun('day'); near(0.05); if (glass.back) glass.back.visible = flat === LOBBY; rooms.show(level, flat, { first: ['sitout'].includes(name) ? 'living' : name, shade: drawShadows });
       const y = floorHeight(level); const door = (x, z) => level === 0 && x > 12.1 && x < 16.3 && z < -13.97; /* on the ground floor the lobby ends at the back door */ rig.setWalkable({ at: (x, z) => (roomMap.at(x, z) === null || door(x, z) ? null : y), snap: roomMap.snap }); rig.eye.height = view.pos.y - y; rig.eye.ground = y; rig.eye.speed = 1.7;
       Object.assign(state, { mode: 'room', view: null, level, flat, room: name }); want = lookIn(name, view.pos.z); adapt(Infinity); await rig.go(view, { mode: 'eye', seconds: 0 });
     }); say();

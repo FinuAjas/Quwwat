@@ -20,6 +20,7 @@ WIDTH = 2048
 SHARE = 1.6  # the shares of red and blue are stored times this
 THIN = ('linen', 'sheer', 'greencloth', 'ochrecloth')
 GLASS = ('glass', 'frost', 'mirror')
+BUILT = ('wall', 'ceiling', 'sage', 'subway', 'tile', 'greentile', 'whitetile', 'greenfloor', 'oak', 'lobbytile', 'marble', 'step', 'skirting')  # what the building itself is made of
 X0, X1, MID = 12.17, 16.24, 7.95
 CEIL, CUT = 2.80, 1.85  # height of the ceilings, and where the opened floor is cut (interior.py, rooms.py)
 
@@ -61,6 +62,154 @@ def ceiling_border(P, n, mat):
             P[i, :, 1] += np.sign(P[i, :, 1] - (a + b)[1] / 2) * .003
     log('sides of the ceiling border that nobody sees', int(unseen.sum()), 'of', int(border.sum()))
     return P, unseen
+
+
+def flush(P, mat, gap=.0003):
+    """The mockups pull faces that cover each other a hair apart (kit.py, `apart`). Where such pieces follow one another
+    their edges show as thin dark lines: walls, floors and ceilings go back into their planes, unless another material lies on them."""
+    from kit import crossing
+    n, a = face_normals(P)
+    s = np.flatnonzero((a > 1e-7) & (np.abs(n).max(1) > .9999))
+    axis = np.abs(n[s]).argmax(1)
+    way = np.sign(n[s, axis])
+    at, layer = P[s, 0, axis].copy(), np.zeros(len(s), int)
+    for ax in range(3):
+        for w in (1, -1):
+            q = np.flatnonzero((axis == ax) & (way == w))
+            v = np.unique(np.round(at[q], 5))
+            for i in q:  # from layer to layer up to the one in front, which is where it belongs
+                while True:
+                    j = v[np.abs(v - (at[i] + w * gap)).argmin()]
+                    if abs(j - at[i] - w * gap) > 2.5e-5:
+                        break
+                    at[i], layer[i] = j, layer[i] + 1
+    plane = np.unique(np.c_[axis, way, np.round(at, 4)], axis=0, return_inverse=True)[1].ravel()
+    seen = (P[s][..., 2].min(1) < CEIL - .005) & (P[s][..., 2].max(1) > .005)  # neither above the ceilings nor under the floors
+    P, moved, kept = P.copy(), 0, 0
+    for k in np.unique(plane[(layer > 0) & np.isin(mat[s], BUILT)]):
+        own = np.flatnonzero(plane == k)
+        flat = [i for i in range(3) if i != axis[own[0]]]
+        Q = P[s[own]][:, :, flat].astype(float)
+        for i in np.flatnonzero((layer[own] > 0) & np.isin(mat[s[own]], BUILT)):
+            over = np.flatnonzero((layer[own] < layer[own[i]]) & (mat[s[own]] != mat[s[own[i]]]) & seen[own])
+            if len(over) and crossing(np.repeat(Q[i][None], len(over), 0), Q[over]).any():
+                kept += 1
+            else:
+                P[s[own[i]], :, axis[own[i]]] = at[own[i]]
+                moved += 1
+    log('faces put back into their planes', moved, 'left behind another material', kept)
+    return P
+
+
+def doubled(P, mat, group, high):
+    """Where wall pieces meet they often lie on each other in the same plane. A piece that others of its kind cover
+    completely only costs time, and its edge shows as a faint dotted line: it is left out."""
+    n, a = face_normals(P)
+    s = np.flatnonzero((a > 1e-7) & np.isin(mat, BUILT) & (np.abs(n).max(1) > .9999))
+    kind = np.unique(mat, return_inverse=True)[1]
+    plane = np.unique(np.c_[np.round(n[s]) + 0., np.round(np.einsum('ij,ij->i', P[s, 0], n[s]), 4), kind[s], group[s]], axis=0, return_inverse=True)[1].ravel()
+    B = np.array([[i + .02, j + .02, 9 - i - j + .02] for i in range(10) for j in range(10 - i)])  # spots all over the triangle
+    B /= B.sum(1, keepdims=True)
+    out = np.zeros(len(P), bool)
+    for k in np.unique(plane):
+        own = s[plane == k]
+        flat = [i for i in range(3) if i != np.abs(n[own[0]]).argmax()]
+        T = P[own].astype(float)[:, :, flat]
+        box = np.c_[T.min(1), T.max(1)]
+        V = np.round(T, 4)
+        for t in np.argsort(a[own], kind='stable'):
+            mate = [q for q in range(len(own)) if q != t and len({tuple(v) for v in V[t]} & {tuple(v) for v in V[q]}) == 2 and abs(a[own[q]] - a[own[t]]) < 1e-6]
+            pair = [t] + mate[:1]  # a rectangle stays or goes as a whole
+            if out[own[pair]].any():
+                continue
+            q = B @ T[pair]
+            q = q.reshape(-1, 2)
+            near = ~out[own] & (box[:, 0] <= q[:, 0].max()) & (box[:, 2] >= q[:, 0].min()) & (box[:, 1] <= q[:, 1].max()) & (box[:, 3] >= q[:, 1].min())
+            near[pair] = False
+            if not high[own[t]]:
+                near &= ~high[own]  # what stays when the floor is opened needs a cover that stays, too
+            if not near.any():
+                continue
+            A, C, D = (T[near][:, j] for j in range(3))
+            side = lambda p, r: (r[:, 0] - p[:, 0]) * (q[:, None, 1] - p[:, 1]) - (r[:, 1] - p[:, 1]) * (q[:, None, 0] - p[:, 0])
+            f = np.stack([side(A, C), side(C, D), side(D, A)])
+            if ((f >= -1e-9).all(0) | (f <= 1e-9).all(0)).any(1).all():
+                out[own[pair]] = True
+    log('faces that lie on others left out', int(out.sum()))
+    return out
+
+
+def lap(P, mat, by=.001, behind=.003):
+    """Where pieces of one plane meet, each reaches a millimetre over the next one: no daylight comes through the joint.
+    And what ends at the back of a wall's surface ends three millimetres behind it: its edge would show through as a dotted line."""
+    n, a = face_normals(P)
+    s = np.flatnonzero((a > 1e-7) & np.isin(mat, BUILT) & (np.abs(n).max(1) > .9999))
+    turn, dist = np.round(n[s]) + 0., np.einsum('ij,ij->i', P[s, 0], n[s])
+    planes, plane = np.unique(np.c_[turn, np.round(dist, 4)], axis=0, return_inverse=True)
+    plane = plane.ravel()
+    by_place = {(*(int(x) for x in q[:3]), int(round(q[3] * 1e4))): k for k, q in enumerate(planes)}
+    V = np.unique(np.round(P[s].reshape(-1, 3), 4), axis=0, return_inverse=True)[1].reshape(-1, 3)
+    of = [np.flatnonzero(plane == k) for k in range(len(planes))]
+    S, kind = P[s].astype(float), mat[s]
+
+    def covered(k, spots):
+        """which of the spots lie on a face of this plane"""
+        flat = [i for i in range(3) if not planes[k][i]]
+        (A, B, C), q = (S[of[k]][:, j][:, flat] for j in range(3)), spots[:, flat]
+        side = lambda p, r: np.sign((r[:, 0] - p[:, 0]) * (q[:, None, 1] - p[:, 1]) - (r[:, 1] - p[:, 1]) * (q[:, None, 0] - p[:, 0]))
+        f = np.stack([side(A, B), side(B, C), side(C, A)])
+        return ((f >= 0).all(0) | (f <= 0).all(0)).any(1)
+
+    P, over, back = P.copy(), 0, 0
+    for k, own in enumerate(of):
+        T, m = S[own], planes[k][:3]
+        sides, ways = {}, {}
+        for t, v in enumerate(V[own].tolist()):
+            for i in range(3):
+                sides.setdefault((min(v[i], v[(i + 1) % 3]), max(v[i], v[(i + 1) % 3])), []).append((t, i))
+        piece = list(range(len(own)))  # triangles that hang together move together
+        def top(t):
+            while piece[t] != t:
+                t = piece[t]
+            return t
+        for at in sides.values():
+            for t, _ in at[1:]:
+                piece[top(t)] = top(at[0][0])
+        for (u, w), at in sides.items():
+            if len(at) > 1:
+                continue
+            t, i = at[0]
+            d = T[t, (i + 1) % 3] - T[t, i]
+            out = np.cross(d, m)
+            if np.linalg.norm(out) < 1e-4:
+                continue
+            out /= np.linalg.norm(out)
+            spots, much = T[t, i] + np.array([.04, .2, .4, .6, .8, .96])[:, None] * d, 0
+            if covered(k, spots + out * .002).any():  # the wall goes on there
+                much = by
+            elif np.abs(out).max() > .9999 and kind[own[t]] != 'step':  # (the stairs' side walls are seen from both sides)
+                r, h = np.round(out) + 0., spots[0][2]
+                if (r[2] < 0 and h < .02) or (r[2] > 0 and h > CEIL - .2):  # nobody sees the floor from below
+                    continue
+                for j in (0, -1, 1):
+                    q = by_place.get((*(int(x) for x in r), int(round(spots[0] @ r * 1e4)) + j))
+                    if q is not None and covered(q, np.r_[spots + m * .002, spots - m * .002]).all():
+                        much = -behind
+                        break
+            if much:
+                for q in (u, w):
+                    ways.setdefault((top(t), q), []).append((out, much))
+        for t, v in enumerate(V[own].tolist()):
+            for i in range(3):
+                O = sorted(ways.get((top(t), v[i]), []), key=lambda o: -o[1])
+                O = [o for j, o in enumerate(O) if all(o[0] @ p[0] < .999 for p in O[:j])]
+                O = [o for o in O if all(o[0] @ p[0] > -.99 for p in O)]
+                if O:
+                    d = np.linalg.lstsq(np.array([o[0] for o in O]), np.array([o[1] for o in O]), rcond=None)[0]
+                    P[s[own[t]], i] += d * min(1, 2.5 * max(abs(o[1]) for o in O) / max(np.linalg.norm(d), 1e-9))
+                    over, back = over + (O[0][1] > 0), back + (O[-1][1] < 0)
+    log('joints closed: corners moved', over, 'behind a wall', back, 'of', 3 * len(s))
+    return P
 
 
 def enclosed(P, n, hidden, mat):
@@ -299,9 +448,9 @@ def main():
         for q in range(4):
             s = fz == q
             extra(f'frame.{q}', fr['P'][s].astype('f8'), fr['N'][s], len(mats) - 1, fl.reshape(-1, 3, 3)[s], fl.reshape(-1, 3, 3)[s], zone=q, frame=True)
-    # a strip of stone under the doors of the flats, where the floors of lobby and flat leave a gap as wide as the wall
-    steps = [(x, y) for x in (12.02, 16.24) for y in (6.978, 8.078)]
-    sp = np.array([[[(x, y, -.002), (x + .15, y, -.002), (x + .15, y + .844, -.002)], [(x, y, -.002), (x + .15, y + .844, -.002), (x, y + .844, -.002)]] for x, y in steps]).reshape(-1, 3, 3)
+    # a strip of stone under the doors of the flats, where the floors of lobby and flat leave a gap as wide as the wall; it goes on under the frames
+    steps = [(x, y) for x in (12.02, 16.24) for y in (6.938, 8.038)]
+    sp = np.array([[[(x, y, -.002), (x + .15, y, -.002), (x + .15, y + .924, -.002)], [(x, y, -.002), (x + .15, y + .924, -.002), (x, y + .924, -.002)]] for x, y in steps]).reshape(-1, 3, 3)
     up = (part(d['N'], 'flat')[:, 2] > .9) & (part(d['P'], 'flat')[:, 2] < .1) & ~d['hid'][S['flat'][0]:S['flat'][1]] & A['asked'][S['flat'][0]:S['flat'][1]]
     i = cKDTree(part(d['P'], 'flat')[up]).query(sp.mean(1), k=400)[1]
     under = [np.repeat(np.median(part(s['light'], 'flat')[up][i], 1)[:, None] * k, 3, 1) for s, k in ((A, .35), (B, .8))]
@@ -319,9 +468,15 @@ def main():
     for name in ('ground', 'upper'):
         p, n_, m = (b[f'{name}.{k}'] for k in ('P', 'N', 'mat'))
         level = np.abs(n_[..., 2:]) > .7
+        p = lap(p.astype('f8'), np.array(BACK)[m])
         extra(f'back.{name}', p, n_, np.repeat([mats.index(BACK[i]) for i in m], 3), b[f'{name}.light'], sky * np.where(level, 1, .75) * (1 + .25 * p[..., 2:] / 1.84),
               uv=np.where(level, p[..., :2], np.stack([p[..., 0] + p[..., 1], p[..., 2]], -1)), turn=.37, zone=4, ground=name == 'ground')
     glass, thin = np.isin(mat, GLASS), np.isin(mat, THIN)
+    w = np.flatnonzero(~gone & ~inner)
+    P[w] = flush(P[w], mat[w])
+    gone[w] |= doubled(P[w], mat[w], z[w], high[w])
+    w = np.flatnonzero(~gone & ~inner)
+    P[w] = lap(P[w], mat[w])
     for q in range(5):
         for kind, sel, name in [(k, s & t, f'{k}.{q}' + end) for t, end in ((~high & ~inner, ''), (high & ~inner, '.high'), (inner, '.inner'))
                                 for k, s in (('flat', flat), ('cloth', thin & ~flat), ('glass', glass), ('corner', ~flat & ~thin & ~glass))]:

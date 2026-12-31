@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CONFIG, QUALITY } from './config.js';
 import { OCT_GLSL, SITE_LIGHT_GLSL, SOLID, TOO_CLOSE, createCopier } from './forest.js';
 import { bitmap, bytes, json } from './prefetch.js';
+import { viewMatrix } from './view.js';
 
 /**
  * Trees close to the camera: real branches, and leaves in small bunches.
@@ -178,7 +179,7 @@ ${FRONDS}    vec3 sun = uSunColor * mix(uTune.y, 1.0, open) * vMatchSun, sky = u
 const SOFT = 0.07, SHARP = 0.002;
 
 export async function createNearTrees({ renderer, forest, sun = null }) {
-  const range = QUALITY.nearTrees; if (!range) return { group: new THREE.Group(), update() {} };
+  const range = QUALITY.nearTrees; if (!range) return { group: new THREE.Group(), update() {}, rest() {} };
   const [meta, buffer, image, bark] = await Promise.all([json(`${PLANT_PATH}trees.json`), bytes(`${PLANT_PATH}trees.bin`), bitmap(`${PLANT_PATH}trees.webp`), bitmap(`${PLANT_PATH}bark.webp`)]);
   const { colour, facing } = createSheet(renderer, image, meta.size), F = forest.uniforms, types = forest.meta.trees;
 
@@ -213,11 +214,12 @@ export async function createNearTrees({ renderer, forest, sun = null }) {
   const CELL = 30, grid = new Map(), key = (i, j) => i * 4096 + j;
   forest.trees.forEach((t) => { const k = key(Math.floor(t.x / CELL), Math.floor(t.z / CELL)); (grid.get(k) ?? grid.set(k, []).get(k)).push(t); });
   const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere(), last = new THREE.Matrix4(), c = new THREE.Vector3(), found = []; let seen = 1, band = SHARP, before = 0;
-  /** `share` of the usual distance: on slow devices more trees stay photographs. */
-  function update(time, camera, share = 1) {
+  /** `share` of the usual distance: on slow devices more trees stay photographs. `aside`: a look from somewhere else (a mirror); the next one is the visitor's own again. */
+  function update(time, camera, share = 1, aside = false) {
     if (sun?.shadow.map) { const c = sun.shadow.camera; uniforms.tSunMap.value = sun.shadow.map.texture; uniforms.uSunSoft.value.set(0.45 / (c.right - c.left), 0.45 / (c.top - c.bottom), 0.7 / (c.far - c.near)); }
-    wind.value.x = time; camera.updateMatrixWorld(); m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); const rests = m4.equals(last), far = range * share;
-    band += ((rests ? SHARP : SOFT) - band) * (1 - Math.exp(-6 * Math.max(0, Math.min(time - before, 0.1)))); before = time; fade.set(far * (1 - band), far); F.uFade.value.copy(fade); if (rests && share === seen) return; last.copy(m4); seen = share; frustum.setFromProjectionMatrix(m4); c.setFromMatrixPosition(camera.matrixWorld);
+    wind.value.x = time; viewMatrix(camera, m4); const rests = m4.equals(last), far = range * share;
+    if (!aside) { band += ((rests ? SHARP : SOFT) - band) * (1 - Math.exp(-6 * Math.max(0, Math.min(time - before, 0.1)))); before = time; last.copy(m4); }
+    fade.set(far * (1 - band), far); F.uFade.value.copy(fade); if (rests && !aside && share === seen) return; seen = aside ? -1 : share; frustum.setFromProjectionMatrix(m4); c.setFromMatrixPosition(camera.matrixWorld);
     found.length = 0; for (const s of sets) if (s) for (const m of s) m.geometry.instanceCount = 0;
     const near = split * share, r = Math.ceil((far + 9) / CELL), ci = Math.floor(c.x / CELL), cj = Math.floor(c.z / CELL);
     for (let i = ci - r; i <= ci + r; i++) for (let j = cj - r; j <= cj + r; j++) for (const t of grid.get(key(i, j)) ?? []) {
@@ -231,5 +233,7 @@ export async function createNearTrees({ renderer, forest, sun = null }) {
     }
     for (const s of sets) if (s) for (const m of s) { const n = m.geometry.instanceCount; m.visible = n > 0; if (n) for (const k of ['aPos', 'aKind']) { const a = m.geometry.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } }
   }
-  return { group, update, uniforms, sheet: { colour, facing }, meta };
+  /** No tree up close: all of them are photographs until the next `update`. For pictures nobody looks at closely. */
+  function rest() { F.uFade.value.set(-2, -1); seen = -1; for (const s of sets) if (s) for (const m of s) m.visible = false; }
+  return { group, update, rest, uniforms, sheet: { colour, facing }, meta };
 }
