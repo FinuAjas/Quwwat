@@ -1,6 +1,6 @@
-"""Where two pieces of road meet with a step. The parking drive ends half a metre below the ring road: its upper end becomes a ramp.
-The road from the hairpin starts 12 cm below the access road, with a wedge of bare soil in between: it rises to the same height, and a
-piece of asphalt closes the wedge. Used by gate_road.py, which stores the result; heights(V, kind) moves any points (x east, y north, z up)."""
+"""Where two pieces of road meet with a step. The road from the hairpin starts 12 cm below the access road, with a wedge of bare soil in
+between: it rises to the same height, and a piece of asphalt closes the wedge. Used by gate_road.py, which stores the result;
+heights(V, kind) moves any points (x east, y north, z up). (The ramp of the parking drive is in the model itself: `ramp` in src/model/layout.js.)"""
 from live_paths import *
 import site_io,numpy as np
 ROADS={o['name']:o for o in site_io.load() if o['name'].startswith('Road_')}
@@ -15,7 +15,7 @@ def _pieces():
     for i,v in enumerate(map(tuple,S.round(3))): up[root(i)]=root(seen.setdefault(v,i))
     for a,b,c in _f: up[root(b)]=root(a); up[root(c)]=root(a)
     r=np.array([root(f[0]) for f in _f]); return [S[_f[r==k]] for k in dict.fromkeys(r)]
-RING,ACCESS,DRIVE,WEST,HAIRPIN=_pieces()
+_,ACCESS,_,_,HAIRPIN=_pieces()[:5]   # ring, access road, parking drive, road to the west gate, road from the hairpin; then the rounded corners
 def over(T,p):
     """height of the triangles T above the points p (n, 2), nan beside them"""
     out=np.full(len(p),np.nan)
@@ -27,7 +27,7 @@ def over(T,p):
 def beside(T,p):
     """distance to the triangles T seen from above, and their height at the nearest point"""
     e=np.concatenate([T,np.roll(T,-1,1)],-1).reshape(-1,6); t=np.linspace(0,1,24)[:,None,None]; q=(e[None,:,:3]*(1-t)+e[None,:,3:]*t).reshape(-1,3); d=np.linalg.norm(p[:,None]-q[None,:,:2],axis=2); i=d.argmin(1); return d[np.arange(len(p)),i],q[i,2]
-JOINTS=((RING,DRIVE,8.5,.62,(-13,3),15),(ACCESS,HAIRPIN,6.,.14,(37,6),12))   # upper road, lower road, length of the ramp, highest step, where (x, y), points looked at (metres around it)
+JOINTS=((ACCESS,HAIRPIN,6.,.14,(37,6),12),)   # upper road, lower road, length of the ramp, highest step, where (x, y), points looked at (metres around it)
 ABOVE=dict(Road_Surface=0,Road_Markings=.03,Road_Kerbs=.04,Road_Shoulders=-.03,Terrain=-.12)   # usual height over the road
 def heights(V,kind):
     """the new z of points that belong to `kind` (a key of ABOVE)"""
@@ -38,8 +38,8 @@ def heights(V,kind):
         if not len(near): continue
         side,_=beside(lower,p); on=over(lower,p); side=np.where(np.isnan(on),side,0); top=over(upper,p); under=~np.isnan(top); reach=1-np.clip((side-2.4)/2.6,0,1)   # full height on the road, its kerb and shoulder, then back to the old land
         lift=np.clip(h-(z[near]-ABOVE[kind]),0,step)*(1-np.where(under,0,d)/length)*reach
-        if kind=='Road_Surface':   # only the lower road itself; under the upper one it stays just out of sight
-            mine=(np.abs(V[near][:,None]-lower.reshape(-1,3)[None])<(2e-3,2e-3,2e-2)).all(2).any(1); lift=np.where(mine,np.where(under,top-.03-z[near],lift),0)
+        if kind=='Road_Surface':   # only the lower road itself; under the upper one it stays just out of sight. (5 cm: the light scene lays every piece of road a little lower than the one before)
+            mine=(np.abs(V[near][:,None]-lower.reshape(-1,3)[None])<(2e-3,2e-3,5e-2)).all(2).any(1); lift=np.where(mine,np.where(under,top-.03-z[near],lift),0)
         else: lift=np.where(under,0,lift)
         z[near]+=lift
     return z

@@ -87,6 +87,7 @@ console.log('structures: triangles', before, '->', after);
   }
 }
 for (const n of root.listNodes()) if (/^(Rocks_|People_|Cars_)/.test(n.getName()) && n.getMesh()) n.dispose(); // delivered separately
+for (const n of root.listNodes()) if (n.getExtras().removed) { const ex = { ...n.getExtras() }; delete ex.removed; n.setExtras(ex); } // what the gardens replaced (geom.js, takeOut): only the steps before this one need it
 await doc.transform(prune({ keepLeaves: true, keepAttributes: true }), dedup(), unpartition(), reorder({ encoder: MeshoptEncoder, target: 'size' }), quantize({ quantizePosition: 16, quantizeNormal: 10, quantizeTexcoord: 16, pattern: /^(POSITION|NORMAL)$/ }));
 doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER });
 await io.write(process.argv[2], doc); console.log('written', process.argv[2], (fs.statSync(process.argv[2]).size / 1024).toFixed(0), 'KB', 'nodes', root.listNodes().length);

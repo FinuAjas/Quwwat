@@ -1,13 +1,17 @@
 import * as THREE from 'three';
-import { FEATURES, PADS, SITE_BOUNDARY, P, toY } from './layout.js';
+import { FEATURES, FEATURES_BEFORE_GARDENS, PADS, SITE_BOUNDARY, P, toY } from './layout.js';
 import { box, hipRoof, merge, prep, deg } from './geom.js';
-import { roadQuery, roadData } from './terrain.js';
+import { roadQuery } from './terrain.js';
+import { local } from './gardens.js';
 import { building, FLOOR } from './architecture.js';
 import { M } from './materials.js';
 import { blockedBy } from './legacy.js';
 import { PLAY } from './play.js';
 
-/** Obstacles for vegetation placement: circles {x,z,r} and oriented boxes {x,z,hx,hz,rot}. */
+/**
+ * Obstacles for vegetation placement: circles {x,z,r} and oriented boxes {x,z,hx,hz,rot}. As it was before the gardens, like
+ * everything the planting starts from (buildSite.js).
+ */
 export const obstacles = [];
 const padY = (id) => toY(PADS.find((p) => p.id === id).elev);
 
@@ -228,14 +232,16 @@ function playground() {
 }
 
 // ---------- pergola / gates / shades / turning head ----------
-export function pergolaGeometry(length, width, height = 3) {
+/** ground(x, z): level of the ground where a post stands, seen from the middle; the posts are as long as it takes. */
+export function pergolaGeometry(length, width, height = 3, ground = null) {
   const parts = [];
   const nPost = Math.max(2, Math.round(length / 3) + 1);
   for (let i = 0; i < nPost; i++) {
     const x = -length / 2 + (length * i) / (nPost - 1);
     for (const s of [-1, 1]) {
-      parts.push(box(0.3, height, 0.3, x, height / 2, s * width / 2));
-      parts.push(box(0.46, 0.35, 0.46, x, 0.175, s * width / 2));                           // post footing
+      const g = ground?.(x, s * width / 2) ?? 0;
+      parts.push(box(0.3, height - g, 0.3, x, (height + g) / 2, s * width / 2));
+      parts.push(ground ? box(0.46, 0.85, 0.46, x, g - 0.075, s * width / 2) : box(0.46, 0.35, 0.46, x, 0.175, s * width / 2)); // post footing
     }
   }
   for (const s of [-1, 1]) parts.push(box(length + 0.9, 0.3, 0.18, 0, height + 0.05, s * width / 2));
@@ -244,15 +250,15 @@ export function pergolaGeometry(length, width, height = 3) {
   for (const s of [-0.5, 0, 0.5]) parts.push(box(length + 0.5, 0.06, 0.1, 0, height + 0.44, s * width * 0.55));   // battens over the rafters
   return merge(parts);
 }
-function pergolas() {
+function pergolas(heightAt) {
   const g = new THREE.Group(); g.name = 'Pergolas';
   FEATURES.pergolas.forEach((p, i) => {
-    const m = mesh(pergolaGeometry(p.length, p.width), M.timber, `Pergola_${i + 1}`);
-    m.position.set(p.pos[0], 0, p.pos[1]); m.rotation.y = p.rot;
-    m.userData.snapToGround = true;
+    const y = heightAt(...p.pos), ground = i < 2 ? null : (x, z) => heightAt(...local(p, x, z)) - y; // the first two stand on level paving
+    const m = mesh(pergolaGeometry(p.length, p.width, 3, ground), M.timber, `Pergola_${i + 1}`);
+    m.position.set(p.pos[0], y, p.pos[1]); m.rotation.y = p.rot;
     g.add(m);
-    obstacles.push({ x: p.pos[0], z: p.pos[1], hx: p.length / 2 + 0.5, hz: p.width / 2 + 0.5, rot: p.rot });
   });
+  for (const p of FEATURES_BEFORE_GARDENS.pergolas) obstacles.push({ x: p.pos[0], z: p.pos[1], hx: p.length / 2 + 0.5, hz: p.width / 2 + 0.5, rot: p.rot });
   return g;
 }
 function shades() {
@@ -342,10 +348,10 @@ function turningHead() {
 }
 
 /**
- * Steps down the planted bank between the parking drive and the access road, where the render shows a red path.
- * One tread about every 0.6 m, each sitting on the ground, straight across from the drive's kerb to the other road's.
+ * Before the gardens a flight of steps crossed the planted bank between the parking drive and the access road. The planting
+ * beside it keeps clear of its footprint, straight across from the drive's kerb to the other road's.
  */
-function medianSteps(heightAt) {
+function keepStepsClear({ roadData, roadQuery }) {
   const f = FEATURES.median, drive = roadData.find((r) => r.def.id === f.roads[0]);
   const s = drive.samples.reduce((a, b) => (Math.hypot(b.x - f.steps[0], b.z - f.steps[1]) < Math.hypot(a.x - f.steps[0], a.z - f.steps[1]) ? b : a));
   const x0 = s.x + s.nx * (s.hl + 0.7), z0 = s.z + s.nz * (s.hl + 0.7); // outer edge of the drive's kerb
@@ -354,14 +360,7 @@ function medianSteps(heightAt) {
     const q = roadQuery(x0 + s.nx * len, z0 + s.nz * len);
     found = !!q && q.road.id === f.roads[1] && q.d < q.extent + 0.7;
   }
-  if (!found) return new THREE.Group();
-  const n = Math.max(3, Math.round(len / 0.6)), run = len / n, yaw = Math.atan2(s.nx, s.nz), treads = [];
-  for (let k = 0; k < n; k++) {
-    const t = (k + 0.5) * run, x = x0 + s.nx * t, z = z0 + s.nz * t;
-    treads.push(box(1.8, 0.5, run + 0.04, x, heightAt(x, z) - 0.13, z, yaw)); // top 12 cm above the ground at its middle
-  }
-  obstacles.push({ x: x0 + s.nx * len / 2, z: z0 + s.nz * len / 2, hx: 1.6, hz: len / 2 + 0.4, rot: yaw, plan3: 'median-steps' });
-  return mesh(treads, M.path, 'Median_Steps');
+  if (found) obstacles.push({ x: x0 + s.nx * len / 2, z: z0 + s.nz * len / 2, hx: 1.6, hz: len / 2 + 0.4, rot: Math.atan2(s.nx, s.nz), plan3: 'median-steps' });
 }
 
 /**
@@ -409,10 +408,11 @@ function boundaryWall(heightAt) {
   return grp;
 }
 
-export function buildStructures(heightAt) {
+/** before: the roads as they were before the gardens (terrain.js, makeGround). */
+export function buildStructures(heightAt, before) {
   const root = new THREE.Group(); root.name = 'Structures';
-  root.add(mainBuilding(), prayerHall(), pool(), amphitheatre(), playground(), pergolas(), shades(), gateWest(heightAt), gateSouth(), turningHead(), medianSteps(heightAt), boundaryWall(heightAt));
-  root.traverse((o) => { if (o.userData.snapToGround) o.position.y = heightAt(o.position.x, o.position.z); });
+  root.add(mainBuilding(), prayerHall(), pool(), amphitheatre(), playground(), pergolas(heightAt), shades(), gateWest(heightAt), gateSouth(), turningHead(), boundaryWall(heightAt));
+  keepStepsClear(before);
   return root;
 }
 

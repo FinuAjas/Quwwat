@@ -40,7 +40,8 @@ def strip(a,b,n,dz,s0=0,s1=1e9):
     if np.cross(q_[:,1]-q_[:,0],q_[:,2]-q_[:,0])[:,2].mean()<0: F_=F_[:,::-1]
     return W.astype('f4'),F_.astype('i4')
 flat=((-99,99),(0,0)); shoulder=((-5.2,-3.5,3.5,5.2),(-.22,-.012,-.012,-.22)); out=dict(tV=V.astype('f4'),tF=F.astype('i4'),tC=C.astype('f4'),P=P,z=z,soil=soil)
-out['rV'],out['rF']=strip(-3.5,3.5,8,flat); a=strip(-5.2,-3.5,3,shoulder); b=strip(3.5,5.2,3,shoulder); out['sV']=np.r_[a[0],b[0]]; out['sF']=np.r_[a[1],b[1]+len(a[0])]
+out['rV'],out['rF']=strip(-3.5,3.5,8,flat); out['rV'][:9]=np.c_[out['rV'][:9,:2]-.03*T[0],np.full(9,-18.488)]   # it begins under the end of the road inside (at -18.484), so no soil shows between them
+a=strip(-5.2,-3.5,3,shoulder); b=strip(3.5,5.2,3,shoulder); out['sV']=np.r_[a[0],b[0]]; out['sF']=np.r_[a[1],b[1]+len(a[0])]
 MV=[];MF=[];n=0
 for s in np.arange(3.,S[-1]-5,6.):
     v,f=strip(-.09,.09,1,((-9,9),(.012,.012)),s,s+2.); MV.append(v); MF.append(f+n); n+=len(v)

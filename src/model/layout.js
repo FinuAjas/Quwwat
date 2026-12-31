@@ -48,27 +48,42 @@ const SPINE_POINTS = [
 
 // no bays along the south side of the ring (amphitheatre) or beside the children's play area
 const ringNoParking = (x, z) => !(z > -14 && x > -62 && x < -5) && Math.hypot(x + 75, z + 31.8) > 15;
+// The gardens (gardens.js) have no bays either: on both sides of the ring's bend round the hall's east corner, and on the
+// outer side in front of the prayer hall. (x, z) = the middle of a bay; from: the direction in which the bend begins, seen from
+// the hall. On its inside the bays end earlier, as on the plan: in the bend they would be too narrow at the kerb.
+const roundTheHall = (x, z, from) => { const a = Math.atan2(z / PX + 198, x / PX + 185) * 180 / Math.PI; return a > from && a < 75; };
+const innerBays = (x, z) => ringNoParking(x, z) && !roundTheHall(x, z, -27.5);
+const outerBays = (x, z) => ringNoParking(x, z) && !roundTheHall(x, z, -19) && !(z < P(0, 330)[1] && x > P(330, 0)[0] && x < P(580, 0)[0]);
+// The access road's bays begin east of the garden's stairs.
+const SPINE_BAYS_FROM = P(912, 0)[0];
+// Where the bays end at a garden (points on the centre line of the road) they end square, not tapered (terrain.js).
+const GARDEN_ENDS = pts([[797, 285], [823, 330], [589, 215], [907, 621], [709, 580]]);
+const squareBays = (x, z) => GARDEN_ENDS.some(([a, b]) => Math.hypot(x - a, z - b) < 5);
 
 export const ROADS = [
   {
     id: 'ring', closed: true, width: 7, dashes: true, kerb: true,
-    parking: { left: ringNoParking, right: ringNoParking },
+    parking: { left: innerBays, right: outerBays }, squareBays,
+    // The master plan's road passes closer to the hall's east corner than these points do. Between samples `from` and
+    // `to` (they are 2 m apart) the road runs through `points` instead; everywhere else it stays exactly where it was.
+    bend: { from: 2, to: 28, points: pts([[744, 535.2], [763, 529], [787, 519.5], [803, 508], [814.5, 493], [822, 475], [825, 455], [825.5, 427], [825.5, 398], [825.5, 370], [825, 343], [821.5, 323], [814.5, 307]]) },
     points: pts([[700, 545], [800, 522], [860, 458], [852, 360], [800, 288], [710, 232], [600, 214], [480, 248],
       [392, 318], [350, 410], [362, 500], [420, 572], [520, 580], [610, 565]]),
   },
   {
-    // Access road from the hairpin junction to the turning head. Bays on the north side stop at x = 768 px:
-    // west of that the parking drive's own bays fill the wedge between the two roads.
+    // Access road from the hairpin junction to the turning head. Bays on the north side only, east of the pergola garden's
+    // stairs; west of them the garden's planted bank comes down to the road.
     id: 'parking-spine', width: 7, dashes: true, kerb: true,
-    parking: { left: false, right: (x) => x > P(768, 0)[0] && x < 34 },
+    parking: { left: false, right: (x) => x > SPINE_BAYS_FROM && x < 34 }, squareBays,
     points: SPINE_POINTS,
   },
   {
     // Parking drive: leaves the ring, runs south-west along the amphitheatre's straight side (its NW kerb is the
     // amphitheatre's edge) and ends in the turning head. Bays on the SE side only, near the ring end; the model's
     // roads are wider than the render's, so bays on the NW side or further down would overlap the ring or the spine.
-    id: 'amphi-drive', width: 7, dashes: false, kerb: true, banksTo: 'parking-spine', // banksTo: see terrain.js
-    parking: { left: (x, z) => z > P(0, 627)[1] && z < P(0, 661)[1], right: false },
+    // bayInset: metres by which the bays reach into the road, because the bank beside them is too narrow for their depth.
+    id: 'amphi-drive', width: 7, dashes: false, kerb: true, banksTo: 'parking-spine', bayInset: 2, ramp: { to: 'ring', length: 11 }, // banksTo, ramp: see terrain.js
+    parking: { left: (x, z) => z > P(0, 627)[1] && z < P(0, 661)[1], right: false }, squareBays,
     points: pts([[724, 541], [719, 562], [707, 584], [689.6, 606.6], [661.6, 635.2], [633.6, 663.7], [605.6, 692.3], [582.5, 715.9]]),
   },
   {
@@ -82,6 +97,17 @@ export const ROADS = [
     points: pts([[1040, 550], [1150, 455], [1250, 352], [1318, 300], [1358, 282], [1392, 305], [1380, 360],
       [1320, 472], [1250, 600], [1170, 750], [1100, 880], [1060, 990], [1050, 1125]]),
   },
+];
+
+// The road network as it was before the gardens: bays all round the ring, and a single path to the prayer hall. Parked
+// cars, plants, lamps and rocks are still scattered on this one (buildSite.js), so that nothing moves outside the gardens.
+export const ROADS_BEFORE_GARDENS = [
+  ...ROADS.map((r) => {
+    if (r.id === 'ring') { const { bend, squareBays, ...ring } = r; return { ...ring, parking: { left: ringNoParking, right: ringNoParking } }; }
+    if (r.id === 'parking-spine') { const { squareBays, ...spine } = r; return { ...spine, parking: { left: false, right: (x) => x > P(768, 0)[0] && x < 34 } }; }
+    if (r.id === 'amphi-drive') { const { ramp, squareBays, ...drive } = r; return drive; }
+    return r;
+  }),
   {
     id: 'prayer-path', width: 2.6, dashes: false, kerb: false, surface: 'path',
     points: pts([[425, 140], [445, 180], [490, 200], [535, 212]]),
@@ -99,8 +125,8 @@ export const FEATURES = {
   // 0.5 m wall = 10.6 m: all that fits between the drive and the ring road, whose roads are wider than the render's.
   // arc: the seats stop 14 deg short at the SW end, where the turning head's rim comes in.
   amphitheatre: { pos: P(586.6, 671.4), rot: deg(45), r0: 4.2, tiers: 5, tierDepth: 1.0, tierRise: 0.5, walkway: 0.9, arc: [0, 166] },
-  // Planted bank between the parking drive and the access road (the render's median); steps: where a flight of
-  // steps crosses it, at the render's red path.
+  // Planted bank between the parking drive and the access road (the render's median). Its upper part is now the pergola
+  // garden (gardens.js); steps: where a flight of steps crossed it before, which its planting still keeps clear of.
   median: { roads: ['amphi-drive', 'parking-spine'], steps: P(712, 582) },
   turningHead: { pos: P(560, 752), radius: 7.5 }, // paved bulb where the parking drive and the spine meet
   pergolas: [
@@ -108,12 +134,15 @@ export const FEATURES = {
     { pos: P(668, 330), rot: deg(-60), length: 9, width: 3 },
     { pos: P(820, 572), rot: deg(26), length: 11, width: 3.2 },
     { pos: P(915, 515), rot: deg(26), length: 10, width: 3.2 },
-    { pos: P(868, 548), rot: deg(-64), length: 8, width: 3 },
+    { pos: P(865.6, 543.1), rot: deg(-64), length: 5.4, width: 3 }, // across the long one, over the steps from the ring road to the parking
   ],
   shades: [{ pos: P(478, 470) }, { pos: P(705, 300) }],
   gateWest: { pos: P(548, 884), rot: deg(-53) },
   gateSouth: { pos: P(1050, 1108), rot: deg(0) },
 };
+
+// The features that belong to ROADS_BEFORE_GARDENS.
+export const FEATURES_BEFORE_GARDENS = { ...FEATURES, pergolas: [...FEATURES.pergolas.slice(0, 4), { pos: P(868, 548), rot: deg(-64), length: 8, width: 3 }] };
 
 // Clickable hotspots (anchor heights are added to ground level).
 export const HOTSPOTS = [

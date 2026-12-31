@@ -3,12 +3,12 @@
 // random sequences, so moving one road reshuffles them across the whole site. To stop that, every scatter is
 // run twice: once on this old layout, which gives exactly the old result, and once on the current layout.
 // mergeScatter() then keeps the old items outside the work area and the new ones inside it.
-import { P, PADS, ROADS, FEATURES, PLAN3_AREA } from './layout.js';
+import { P, PADS, ROADS_BEFORE_GARDENS, FEATURES_BEFORE_GARDENS, PLAN3_AREA } from './layout.js';
 import { makeGround, heightField } from './terrain.js';
 import { signedDistToPolygon, distToSegment, samplePath, deg } from './geom.js';
 
 const pts = (arr) => arr.map(([x, y]) => P(x, y));
-const keep = (id) => ROADS.find((r) => r.id === id); // a road Plan 3 does not touch
+const keep = (id) => ROADS_BEFORE_GARDENS.find((r) => r.id === id); // a road Plan 3 does not touch
 
 const LEGACY_ROADS = [
   keep('ring'),
@@ -46,7 +46,7 @@ const LEGACY_PADS = PADS.flatMap((p) => {
 });
 
 const LEGACY_FEATURES = {
-  ...FEATURES,
+  ...FEATURES_BEFORE_GARDENS,
   amphitheatre: { pos: P(585, 672), rot: deg(33), r0: 4.5, tiers: 7, tierDepth: 1.05, tierRise: 0.5 },
   plaza: { pos: P(630, 732), radius: 6 },
 };

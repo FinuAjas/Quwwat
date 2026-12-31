@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { FEATURES, SITE_BOUNDARY, PADS, toY } from './layout.js';
 import { mergeScatter, blockedBy } from './legacy.js';
-import { box, merge, prep, paint, signedDistToPolygon, mulberry32 } from './geom.js';
+import { BENCHES, FOOTPATH, SHAPED } from './gardens.js';
+import { box, merge, prep, paint, signedDistToPolygon, pointInPolygon, mulberry32 } from './geom.js';
 import { M } from './materials.js';
 
 /**
@@ -79,7 +80,7 @@ function placeFurniture(world) {
         const off = (side > 0 ? s.hl : s.hr) + 1.15;
         const x = s.x + s.nx * side * off, z = s.z + s.nz * side * off;
         if (!inPlot(x, z) || !offRoad(x, z, 0.7) || isBlocked(x, z, 0.6)) continue;
-        lamps.push({ x, z, r: 0.9, yaw: Math.atan2(-s.nx * side, -s.nz * side) });
+        lamps.push({ x, z, r: 0.9, yaw: Math.atan2(-s.nx * side, -s.nz * side), road: def.id, sample: i, side });
         obstacles.push({ x, z, r: 0.9 });
         side = -side;
         break;
@@ -145,10 +146,13 @@ function placeFurniture(world) {
 }
 
 /**
- * world: the current site; legacy: the site before Plan 3 (legacy.js). Outside the Plan 3 work area the
- * furniture is what the old site had; inside it, it follows the current roads.
+ * world: the site before the gardens; legacy: before Plan 3 (legacy.js). Outside the Plan 3 work area the furniture is what the
+ * old site had; inside it, it follows the later roads. Where the gardens changed something (garden: gardenClearance in
+ * garden-build.js) a lamp goes with its kerb, and the benches in front of the prayer hall get new places; the planting still
+ * keeps clear of the old ones.
+ * roadData: the roads as they are now.
  */
-export function buildFurniture(heightAt, world, legacy) {
+export function buildFurniture(heightAt, world, legacy, garden, roadData) {
   const group = new THREE.Group(); group.name = 'Furniture';
   const { obstacles } = world, structures = obstacles.length;
   const old = placeFurniture(legacy), now = placeFurniture(world);
@@ -157,6 +161,16 @@ export function buildFurniture(heightAt, world, legacy) {
   const bollards = mergeScatter(old.bollards, now.bollards, { gap: 0.5 });
   obstacles.length = structures; // replace the trial placement's footprints with those of what is really built
   for (const o of [...lamps, ...benches]) obstacles.push({ x: o.x, z: o.z, r: o.r });
+  for (const o of lamps) {
+    if (!garden.changed(o.x, o.z)) continue;
+    const s = roadData.find((r) => r.def.id === o.road).samples[o.sample], walk = o.road === FOOTPATH.road && o.side < 0 && o.sample >= FOOTPATH.from && o.sample <= FOOTPATH.to;
+    const off = walk ? -FOOTPATH.offset + FOOTPATH.width / 2 + 0.5 : (o.side > 0 ? s.hl : s.hr) + 1.15; // behind the footpath, or just behind the kerb
+    Object.assign(o, { x: s.x + s.nx * o.side * off, z: s.z + s.nz * o.side * off, yaw: Math.atan2(-s.nx * o.side, -s.nz * o.side) });
+  }
+  const facing = ([[x, z], [lx, lz]]) => ({ x, z, yaw: Math.atan2(lx - x, lz - z) });
+  benches.filter((o) => pointInPolygon(o.x, o.z, SHAPED.prayer)).forEach((o, k) => {
+    Object.assign(o, facing(BENCHES.prayer[k]));
+  });
 
   // ---- instanced meshes ----
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
@@ -169,6 +183,7 @@ export function buildFurniture(heightAt, world, legacy) {
   };
   instanced('Street_Lamps', lampGeometry(), lamps);
   instanced('Benches', benchGeometry(), benches);
+  instanced('Garden_Benches', benchGeometry(), BENCHES.pergola.map(facing));
   instanced('Bollards', bollardGeometry(), bollards);
 
   // ---- gate signs: a low monument sign on the left of the road, outside each gate ----

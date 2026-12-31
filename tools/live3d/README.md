@@ -62,13 +62,29 @@ are the scripts that made those files, but they were not repeated from here from
 
 | Change | Steps to run again |
 |---|---|
-| Something in `public/models/` moved, or was added | `make_trees`, then every part except `trees`, `plants` and `birds` |
+| Something in `public/models/` moved, or was added | `make_trees`, then every part except `trees`, `plants` and `birds`; or only what is near it, see below |
 | Colours of roofs, walls or stone | nothing: change `surfaces` in `src/hero/config.js` (the light they throw on their surroundings stays as it was) |
 | Clothes or people | parts `scene`, `people`, `ground` |
 | The road outside the south gate | parts `gate`, `buildings`, `rocks`, `ground` |
 | Height of a road where two roads meet (`road_joints.py`) | `gate_road`, `ground_kind`, `pack_structures`, `export_site`, `add_pots`, `pack_kind`, `ground_spots`, `pack_light`, `publish` |
 | The way the cars drive | nothing: change `traffic` in `src/hero/config.js` |
 | A file in `public/live3d/` replaced by hand | `python tools/live3d/manifest.py` |
+
+### When only a part of the site changed
+
+Baking everything again takes hours and makes the light a little different everywhere. `changes.py` keeps a change to its
+surroundings: beyond 14 m every building, plant, car and person keeps the light it had. The two gardens (the long pergola and the
+prayer hall, `src/model/gardens.js`) were added this way.
+
+1. Before anything else copy the work folder: `cp -a .cache/live3d .cache/live3d_old`.
+2. Save the changed model (`tools/model-builder.html?save`), then run `make_trees`, `gate_road`, `python tools/live3d/changes.py
+   heights .cache/live3d_old`, and `ground_kind`, `gate_trees`, `world` and `world2`.
+3. `python tools/live3d/changes.py find .cache/live3d_old` lists what came, went or moved.
+4. New light: `structures_garden` for the parts that are new (their names are in `build.py`), `python tools/live3d/changes.py
+   relight .cache/live3d_old` for the old buildings next to them, then `place_light`, `rock_light`, `cars_place` and `people_bake`.
+5. `python tools/live3d/changes.py keep .cache/live3d_old` puts the old light back wherever nothing changed nearby.
+6. `ground_spots` with rectangles around the change (they are in `build.py`), then all steps that pack, export or encode something,
+   and `publish`.
 
 `data/gate_trees.json` lists the trees next to the south gate that were removed or made smaller by hand.
 `data/leaf_match.json` makes close-up trees as bright as their photographs from afar (`match.py`).

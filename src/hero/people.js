@@ -102,7 +102,8 @@ function lights({ glow, wires }) {
 /** The carpet of the couple and the petals around it: a picture taken from straight above, with all its light and shadows. */
 function carpet() {
   const map = texture(`${DIR}stage.webp`, { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 });
-  const g = new THREE.PlaneGeometry(7.8, 3.9).rotateX(-Math.PI / 2).rotateY(Math.PI / 4), mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ name: 'Carpet', map, color: new THREE.Color().setScalar(4 * K), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const g = new THREE.PlaneGeometry(7.8, 3.9).rotateX(-Math.PI / 2).rotateY(Math.PI / 4), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i)); // the picture's first row lies at the guests' end
+  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ name: 'Carpet', map, color: new THREE.Color().setScalar(4 * K), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   mesh.position.set(-32.051 - Math.SQRT1_2 * 2.15, 5.066, -(-10.654 + Math.SQRT1_2 * 2.15)); mesh.name = 'Carpet'; mesh.renderOrder = 2; mesh.updateMatrix(); mesh.matrixAutoUpdate = false;
   return mesh;
 }

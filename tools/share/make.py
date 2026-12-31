@@ -1,7 +1,8 @@
 """The pictures a browser or an app shows for the site:
 
   public/assets/images/share/<page>.jpg   the card under a shared link (WhatsApp, Facebook, ...), 1200 x 630
-  favicon.ico, public/assets/icons/       the icon in the browser tab and on a phone's home screen
+  favicon.ico                             the icon of the Quwwat Group, for whatever has none of its own: the pages
+                                          name that of their project (public/assets/icons/, not made here)
 
     python serve.py                      # in another window
     python tools/share/make.py           # everything; "cards" or "icons": only these
@@ -21,7 +22,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
 WORK = os.environ.get('SHARE_WORK', os.path.join(HERE, 'work'))
 CARDS = os.path.join(ROOT, 'public', 'assets', 'images', 'share')
-ICONS = os.path.join(ROOT, 'public', 'assets', 'icons')
 W, H = 1200, 630
 MOST = 290_000  # bytes: WhatsApp leaves out pictures that are too large
 
@@ -68,19 +68,17 @@ def write(path, text):
 
 def main():
     what = [a for a in sys.argv[1:] if a in ('cards', 'icons')] or ['cards', 'icons']
-    for d in (WORK, CARDS, ICONS):
+    for d in (WORK, CARDS):
         os.makedirs(d, exist_ok=True)
     if 'icons' in what:
-        for size, shape in ((16, (60, .54, 96)), (32, (44, .54, 96)), (48, (30, .54, 96)), (180, (16, .5, 0))):  # phones round the corners themselves
+        for size, shape in ((16, (60, .54, 96)), (32, (44, .54, 96)), (48, (30, .54, 96))):
             write(os.path.join(WORK, f'icon-{size}.svg'), icon(*shape))
     shots = [w for w in what if w == 'icons' or 'again' not in sys.argv]
     if shots:
         subprocess.run(['node', os.path.join(HERE, 'photograph.cjs'), WORK, *shots], check=True)
     if 'icons' in what:
-        write(os.path.join(ICONS, 'icon.svg'), icon(44, .54, 96))
         small = [Image.open(os.path.join(WORK, f'icon-{n}.png')).convert('RGBA') for n in (16, 32, 48)]
         small[2].save(os.path.join(ROOT, 'favicon.ico'), sizes=[i.size for i in small], append_images=small[:2])
-        Image.open(os.path.join(WORK, 'icon-180.png')).convert('RGB').save(os.path.join(ICONS, 'apple-touch-icon.png'), optimize=True)
         print('icons')
     if 'cards' in what:
         for name in LOGO:
