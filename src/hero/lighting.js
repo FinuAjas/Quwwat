@@ -202,9 +202,7 @@ function installSoftShadows() {
     console.warn('Distance-based soft shadows are off: this three.js version has a different shadow shader.');
     return;
   }
-  const shared = /* glsl */`
-	float softNoise( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) ); }
-	// The pixels of a 2 x 2 block share what they find: three or four times the samples, far less grain. A graphics card works out
+  const cells = /* glsl */`// The pixels of a 2 x 2 block share what they find: three or four times the samples, far less grain. A graphics card works out
 	// differences between pixels either for each pixel or once per block, from three of the four. cell.z = 1: for each pixel;
 	// cell.xy = place in the block, counted from the corner the card measures from.
 	vec3 softCell() {
@@ -212,12 +210,15 @@ function installSoftShadows() {
 		float corner = c.x * c.y, dx = dFdx( corner ), dy = dFdy( corner );
 		return abs( dFdy( dx ) ) > 0.5 ? vec3( c, 1.0 ) : vec3( abs( c - abs( vec2( dy, dx ) ) ), 0.0 );
 	}
-	float softShare( float v, vec3 cell ) {
-		float three = ( abs( dFdx( v * ( 1.0 - cell.x ) ) ) + abs( dFdx( v * cell.x ) ) + abs( dFdy( v * cell.y ) ) ) / 3.0;
-		float four = v + dFdx( v ) * dFdx( cell.x ) * ( 0.5 - cell.x );
+	vec2 softShare( vec2 v, vec3 cell ) {
+		vec2 three = ( abs( dFdx( v * ( 1.0 - cell.x ) ) ) + abs( dFdx( v * cell.x ) ) + abs( dFdy( v * cell.y ) ) ) / 3.0;
+		vec2 four = v + dFdx( v ) * dFdx( cell.x ) * ( 0.5 - cell.x );
 		four += dFdy( four ) * dFdy( cell.y ) * ( 0.5 - cell.y );
 		return mix( three, four, cell.z );
-	}
+	}`;
+  const shared = /* glsl */`
+	float softNoise( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) ); }
+	${cells}
 	vec2 softDisk( float i, float count, float turn ) { float a = floor( i ) * 2.39996323 + turn; return vec2( cos( a ), sin( a ) ) * sqrt( ( i + 0.125 ) / count ); }
 	float softShadow( sampler2D map, vec2 mapSize, float packed, vec3 coord, bool asked ) {
 		float maxR = floor( packed ) / 16384.0; // widest blur, in shadow-map UV
@@ -239,7 +240,7 @@ function installSoftShadows() {
 			float d = unpackRGBAToDepth( textureLod( map, coord.xy + o, 0.0 ) ); // explicit LOD: no screen-space gradients inside a loop
 			if ( d < coord.z + clamp( dot( slope, o ), -0.02, 0.02 ) - margin ) { sum += d; hits += 1.0; }
 		}
-		sum = softShare( sum, cell ); hits = softShare( hits, cell );
+		vec2 both = softShare( vec2( sum, hits ), cell ); sum = both.x; hits = both.y;
 		float lit = 1.0;
 		if ( hits > 0.1 ) {
 			float radius = clamp( ( coord.z - sum / hits ) * spread, texel * 1.25, maxR );
@@ -252,7 +253,7 @@ function installSoftShadows() {
 				lit /= ${taps}.0;
 			}
 		}
-		return clamp( softShare( lit, cell ), 0.0, 1.0 );
+		return clamp( softShare( vec2( lit ), cell ).x, 0.0, 1.0 );
 	}
 
 `;
@@ -263,6 +264,7 @@ function installSoftShadows() {
 		vec2 s = mod( floor( gl_FragCoord.xy ), 2.0 ) * 2.0 - 1.0;
 		return ( dFdy( dFdx( v * s.x ) * s.y ) + dFdx( dFdy( v * s.y ) * s.x ) ) * 0.125;
 	}
+	${cells}
 	float softNoise( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) ); }
 	vec2 softDisk( int i, float count, float turn ) {
 		float a = float( i ) * 2.39996323 + turn;
@@ -284,21 +286,34 @@ function installSoftShadows() {
 			float ref = coord.z + clamp( dot( slope, o ), -0.004, 0.004 );
 			if ( d < ref - ${(CONFIG.shadows.gap ?? 0.0004).toFixed(6)} ) { sum += d; hits += 1.0; }
 		}
-		float lit = 1.0; vec2 team2 = softTeam( vec2( sum, hits ) ); sum = team2.x; hits = team2.y;
-		if ( hits > 0.01 ) {
-			float radius = clamp( ( coord.z - sum / hits ) * spread, texel * 1.25, maxR );
-			lit = 0.0; // everything near is blocked: full shade, no need to look closer
-			if ( hits < ${blockers}.0 - 0.01 || radius > maxR * 0.6 ) {
+		vec2 lit = vec2( 1.0 ); float radius = texel, slit = 0.0; vec2 team2 = softTeam( vec2( sum, hits ) ); sum = team2.x; hits = team2.y; // lit = the sun that comes through, out of how much
+		vec3 cell = softCell(), mid = coord + dx * ( 0.5 - team.x ) + dy * ( 0.5 - team.y ); // the middle of the four pixels
+		bool blocked = hits > 0.01, crisp = false, all = false;
+		if ( blocked ) { lit.x = 0.0; radius = clamp( ( mid.z - sum / hits ) * spread, texel * 2.2, maxR ); crisp = radius < texel * 2.3; all = ! crisp && hits > ${blockers}.0 - 0.01 && radius <= maxR * 0.6; }
+		// everything near seems to be blocked: full shade, no need to look closer. Unless a first look with the fine pattern finds a slit that the sun shines through
+		if ( all ) for ( int i = 0; i < ${taps}; i += ${Math.ceil(taps / 5)} ) {
+			vec2 o = softDisk( i * 4 + own, ${taps * 4}.0, turn + 1.7 ) * radius;
+			slit += step( coord.z + clamp( dot( slope, o ), -0.004, 0.004 ), unpackRGBAToDepth( textureLod( map, coord.xy + o, 0.0 ) ) );
+		}
+		slit = softTeam( vec2( slit ) ).x;
+		if ( blocked && ( ! all || slit > 0.01 ) ) {
+			if ( crisp ) { // 6 x 6 dots of the map, which count less the further away they are, shared out among the pixels. That is exact: no grain, and the dots themselves do not show
+				vec2 at = mid.xy * mapSize - 0.5, first = floor( at ) - 2.0; lit = vec2( 0.0 );
+				for ( int i = int( cell.x + 2.0 * cell.y ), n = cell.z > 0.5 ? 4 : 3; i < 36; i += n ) {
+					vec2 spot = first + vec2( float( i % 6 ), float( i / 6 ) ), o = spot - at, k = max( 1.0 - o * o / 9.0, 0.0 ); float w = k.x * k.x * k.y * k.y;
+					lit += w * vec2( step( mid.z + clamp( dot( slope, o * texel ), -0.004, 0.004 ), unpackRGBAToDepth( textureLod( map, ( spot + 0.5 ) * texel, 0.0 ) ) ), 1.0 );
+				}
+			} else {
 				for ( int i = 0; i < ${taps}; i ++ ) {
 					vec2 o = softDisk( i * 4 + own, ${taps * 4}.0, turn + 1.7 ) * radius;
-					lit += step( coord.z + clamp( dot( slope, o ), -0.004, 0.004 ), unpackRGBAToDepth( textureLod( map, coord.xy + o, 0.0 ) ) );
+					lit.x += step( coord.z + clamp( dot( slope, o ), -0.004, 0.004 ), unpackRGBAToDepth( textureLod( map, coord.xy + o, 0.0 ) ) );
 				}
-				lit /= ${taps}.0;
+				lit.y = ${taps}.0;
 			}
 		}
 		// share the result with the three pixels next to this one: four times the samples, a quarter of the grain
-		lit = softTeam( vec2( lit ) ).x;
-		return clamp( lit, 0.0, 1.0 );
+		vec2 exact = softShare( lit, cell ), loose = softTeam( lit ); lit = crisp ? exact : loose;
+		return clamp( lit.x / max( lit.y, 1e-4 ), 0.0, 1.0 );
 	}
 
 `;
