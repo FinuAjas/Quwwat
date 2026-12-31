@@ -56,6 +56,18 @@ export function createPreparation({ renderer, scene, camera, post }) {
     try { renderer.render(scene, view); } finally { renderer.setRenderTarget(before); renderer.localClippingEnabled = local; scene.matrixWorldAutoUpdate = auto; if (count === 0) o.count = 0; o.layers.mask = mask; o.frustumCulled = frustumCulled; for (const [p, v] of chain) p.visible = v; }
   }
 
+  /** Hands a picture over to the graphics card, a large one in strips. */
+  async function hand(t, breathe) {
+    const { image, source } = t, { width, height } = image, rows = Math.ceil(4e5 / width), gl = renderer.getContext(), { state } = renderer;
+    if (!('ImageBitmap' in globalThis && image instanceof ImageBitmap) || rows >= height) { renderer.initTexture(t); return; }
+    source.dataReady = false; renderer.initTexture(t); source.dataReady = true; // room for it, still empty
+    for (let y = 0; y < height; y += rows) {
+      const n = Math.min(rows, height - y); state.bindTexture(gl.TEXTURE_2D, renderer.properties.get(t).__webglTexture); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, width, n, t.format === THREE.RedFormat ? gl.RED : gl.RGBA, gl.UNSIGNED_BYTE, image); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+      if (y + n === height && t.generateMipmaps) gl.generateMipmap(gl.TEXTURE_2D); state.unbindTexture(); await breathe();
+    }
+  }
+
   const api = {
     /** `objects`: groups or meshes. `within`: the scene they are drawn in, if it is not the main one. */
     order(objects, { cut = false, target = post.picture, within = scene } = {}) { const list = parts(objects); compile(cut ? list.filter(cutting) : list, target, within, cut); return api; },
@@ -70,10 +82,10 @@ export function createPreparation({ renderer, scene, camera, post }) {
     orderPasses() { for (const [pass, target] of post.passes) compile([pass.mesh], target, pass.mesh, false); return api; },
     /** Resolves when all programs that were ordered are there. */
     ready: () => new Promise((done) => { const look = () => (renderer.info.programs.every((p) => p.isReady()) ? done() : setTimeout(look, 8)); look(); }),
-    /** Puts pictures and parts into the graphics card's memory, a few at a time (see `createBreath`). Their programs should be ready. */
+    /** Puts pictures and parts into the graphics card's memory, a few at a time (see `createBreath`). Their programs should be ready. When somebody is waiting it stops: the first real picture does the rest. */
     async warm(objects, { cut = false, pictures = [], breathe }) {
-      for (const t of pictures) { if (t?.isTexture && t.image) renderer.initTexture(t); await breathe(); }
-      for (const o of parts(objects)) { once(o, cut); await breathe(); }
+      for (const t of pictures) { if (breathe.hurried) return; if (t?.isTexture && t.image) await hand(t, breathe); await breathe(); }
+      for (const o of parts(objects)) { if (breathe.hurried) return; once(o, cut); await breathe(); }
     },
     as,
   };
@@ -86,9 +98,9 @@ export function createPreparation({ renderer, scene, camera, post }) {
  * the result: no more pauses.
  */
 export function createBreath(ms = 5, onPause = () => {}) {
-  let from = performance.now(), waiting = null, hurried = false;
+  let from = performance.now(), waiting = null;
   const go = () => { from = performance.now(); const w = waiting; waiting = null; w?.(); };
-  const breathe = () => (hurried || performance.now() - from < ms ? undefined : new Promise((done) => { waiting = done; onPause(); requestAnimationFrame(() => setTimeout(() => { if (waiting === done) go(); })); }));
-  breathe.hurry = () => { hurried = true; go(); };
+  const breathe = () => (breathe.hurried || performance.now() - from < ms ? undefined : new Promise((done) => { waiting = done; onPause(); requestAnimationFrame(() => setTimeout(() => { if (waiting === done) go(); })); }));
+  breathe.hurried = false; breathe.hurry = () => { breathe.hurried = true; go(); };
   return breathe;
 }
