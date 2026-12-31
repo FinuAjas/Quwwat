@@ -3,14 +3,16 @@
 // corner, y is up, z points from the building to the road (the front wall is z = 0).
 import { getTier } from '../hero/tier.js';
 
-// 'ultra' | 'high' | 'low', chosen by a short test of the graphics card (see src/hero/tier.js); ?tier=low forces one.
+// 'ultra' | 'high' | 'mid' | 'low', chosen by a short test of the graphics card (see src/hero/tier.js); ?tier=low forces one.
 export const TIER = getTier();
 
-// plants = share of the leaves that are drawn, grass = blades of grass near the camera, tufts = share of the tufts of wild grass, moving = size of the shadow map for cars and people.
+// pixelRatio / maxPixels = the sharpest picture (pixels per page pixel / in all; performance.js makes it less sharp where that is too slow), calm = pictures per second while nobody moves the view, fine = people and cars in full detail up close,
+// plants = share of the leaves that are drawn, grass = blades of grass near the camera, tufts = share of the tufts of wild grass, moving = size of the shadow map for cars and people, ahead = the rooms are loaded while the visitor looks at the outside.
 export const QUALITY = {
-  ultra: { pixelRatio: 2, antialias: true, msaa: 4, bloom: true, shadows: true, softShadows: [14, 22], shadowMapSize: 6144, nearTrees: 118, fullPictures: true, plants: 1, grass: 90000, tufts: 1, moving: 2048, reach: 330 },
-  high: { pixelRatio: 2, antialias: true, msaa: 4, bloom: true, shadows: true, softShadows: [10, 14], shadowMapSize: 4096, nearTrees: 96, fullPictures: true, plants: 0.7, grass: 50000, tufts: 1, moving: 1536, reach: 330 },
-  low: { pixelRatio: 1.5, antialias: true, msaa: 2, bloom: false, shadows: true, shadowMapSize: 2048, nearTrees: 36, treePx: 64, fullPictures: false, plants: 0.36, grass: 12000, tufts: 0.4, moving: 768, reach: 240 },
+  ultra: { pixelRatio: 2, maxPixels: 6.5e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [14, 22], shadowMapSize: 6144, nearTrees: 118, fullPictures: true, ahead: true, plants: 1, grass: 90000, tufts: 1, moving: 2048, reach: 330 },
+  high: { pixelRatio: 2, maxPixels: 4.2e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [10, 14], shadowMapSize: 4096, nearTrees: 96, fullPictures: true, ahead: true, plants: 0.7, grass: 50000, tufts: 1, moving: 1536, reach: 330 },
+  mid: { pixelRatio: 2, maxPixels: 2.6e6, calm: 30, msaa: 2, bloom: false, fine: true, shadows: true, softShadows: [6, 8], shadowMapSize: 3072, nearTrees: 62, palms: 0.7, fullPictures: true, ahead: true, plants: 0.5, grass: 24000, tufts: 0.7, moving: 1024, reach: 300 },
+  low: { pixelRatio: 1.5, maxPixels: 1.8e6, calm: 30, msaa: 2, bloom: false, fine: false, shadows: true, shadowMapSize: 2048, nearTrees: 36, treePx: 64, fullPictures: false, plants: 0.36, grass: 12000, tufts: 0.4, moving: 768, palms: 0.5, reach: 240 },
 }[TIER];
 
 export const LOOKS = {}, LOOK_NAME = 'day', DESKTOP_ZOOM = 1;
@@ -35,12 +37,11 @@ const UNIT = 1 / 8.861; // the offline renderer's brightness -> this scene's
 export const CONFIG = {
   unit: UNIT,
   siteCenter: [11, 0, -5],
-  perf: { minPixelRatio: 1, step: 0.25, slowMs: 24, fastMs: 13, sampleFrames: 90 },
   camera: { fov: lens(28.5), near: 1, far: 9000, position: [-17, 9.5, 43], target: [10.8, 7.7, 4], viewShift: 0 },
 
   // sun, sky and haze are the ones of the design pictures (tools/mockups/good-hope/shots_gh.py)
   sun: { color: [1, 0.824, 0.604], intensity: 2.918, position: [-127.7, 101.7, 189.3], shadowExtent: 60, shadowFar: 500 },
-  sky: { halo: !QUALITY.bloom, path: `./public/goodhope3d/sky/${QUALITY.fullPictures ? '' : 'small/'}`, strip: [-1, 48], gain: UNIT, ground: [0.05, 0.05, 0.03], top: [0.03, 0.055, 0.1], horizon: [0.22, 0.2, 0.17] },
+  sky: { halo: true, path: `./public/goodhope3d/sky/${QUALITY.fullPictures ? '' : 'small/'}`, strip: [-1, 48], gain: UNIT, ground: [0.05, 0.05, 0.03], top: [0.03, 0.055, 0.1], horizon: [0.22, 0.2, 0.17] },
   haze: { density: 0.00022, height: 60, tint: [0.86, 1, 1.22], sun: [0.817, 0.673, 0.494], sky: [0.0282, 0.0507, 0.0926] },
   ground: { brightest: 5 }, // only read by the shared ground module when it loads
   // the sun for the opened building stands higher, so that it shines into the rooms
@@ -51,8 +52,9 @@ export const CONFIG = {
   // moods of the places, as in the design pictures: ev = exposure, dim = how much darker the outside looks from a room (the way a photographer balances a bright window)
   looks: {
     outside: { ev: -0.85, dim: 1, punch: 1.24, saturation: 1.3, greens: 0.6, vignette: 0.26, grain: 0.012, bloom: 0.1, threshold: 2.7 },
-    walk: { ev: -0.8 }, opened: { ev: -1.0 }, sitout: { ev: -0.05 },
+    walk: { ev: -0.8 }, opened: { ev: -1.0 }, sitout: { ev: -0.05 }, shadySitout: { ev: 1.45 }, // the back gets no sun
     room: { ev: 2.3, dim: 0.17, punch: 1.1, saturation: 1.14, greens: 0.35, vignette: 0.16, grain: 0.006, bloom: 0.14, threshold: 1.8 },
+    shade: { outside: [1.2, 0.08, 0.45], walk: [1.5, 0.15, 0.75], lobby: 1.6, flats: 1 }, // on the side without sun: how much is added to ev, and from which share of shade in the picture to which (eyes.js); from inside, how much brighter the garden behind the building looks (in steps of 2x)
     kitchen: { ev: 2.65 }, bedroom: { ev: 2.22, dim: 0.17 }, bath: { ev: 2.6 }, lobby: { ev: 1.75 },
   },
   dust: 0.07, // on the lower parts of the cars

@@ -4,10 +4,10 @@ import { bitmap, json } from '../hero/prefetch.js';
 /**
  * Where a visitor can stand (walk.png, rooms.png; one pixel per 10 or 5 cm): green = free, red = height of the floor in cm.
  * at(x, z) gives the floor height, or null where a wall, a plant, a parked car or furniture is; path(from, to) finds a way
- * round them, and round everything else that `blocked(x, z)` names.
+ * round them, and round everything else that `blocked(x, z)` names. `sight`: which windows can be seen from where (outlook.js).
  */
 export async function loadMap(name) {
-  const [{ rect: [x0, , , y1], step }, image] = await Promise.all([json(`${DIR}${name}.json`), bitmap(`${DIR}${name}.png`)]), W = image.width, H = image.height;
+  const [{ rect, step, sight }, image] = await Promise.all([json(`${DIR}${name}.json`), bitmap(`${DIR}${name}.png`)]), W = image.width, H = image.height, [x0, , , y1] = rect;
   const canvas = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), { width: W, height: H }), ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(image, 0, 0); const px = ctx.getImageData(0, 0, W, H).data, free = new Uint8Array(W * H), floor = new Float32Array(W * H); for (let i = 0; i < W * H; i++) { free[i] = px[i * 4 + 1] > 127 ? 1 : 0; floor[i] = px[i * 4] / 100; }
   const col = (x) => Math.floor((x - x0) / step), row = (z) => Math.floor((y1 + z) / step), centre = (k) => ({ x: x0 + ((k % W) + 0.5) * step, z: -(y1 - (Math.floor(k / W) + 0.5) * step) });
@@ -35,5 +35,5 @@ export async function loadMap(name) {
     const out = []; let here = a, i = 0; while (i < cells.length) { let j = cells.length - 1; while (j > i && !clear(here, cells[j], shut)) j = i + Math.floor((j - i) / 2); here = cells[j]; out.push(here); i = j + 1; }
     return out;
   }
-  return { at, path, snap, clear };
+  return { at, path, snap, clear, sight: sight && { rect, ...sight } };
 }

@@ -17,7 +17,7 @@ export function createRig({ camera, dom, size, walkable }) {
   const state = { mode: 'orbit', pos: new THREE.Vector3(), target: new THREE.Vector3(), fov: CONFIG.camera.fov, shift: 0, yaw: 0, pitch: 0 };
   const want = { yaw: 0, pitch: 0, dist: 0, target: new THREE.Vector3() }, now = { yaw: 0, pitch: 0, dist: 1 }; // orbit, in polar numbers
   const limits = { minPitch: 0.02, maxPitch: 1.5, minDist: 8, maxDist: 150, floor: 1.1, box: null, area: null };
-  const eye = { at: new THREE.Vector3(), yaw: 0, pitch: 0, wantYaw: 0, wantPitch: 0, move: new THREE.Vector2(), speed: 1.5, height: 1.6, vel: new THREE.Vector2(), ground: 0, steps: 0 };
+  const eye = { at: new THREE.Vector3(), yaw: 0, pitch: 0, wantYaw: 0, wantPitch: 0, move: new THREE.Vector2(), speed: 2.6, height: 1.6, vel: new THREE.Vector2(), ground: 0, steps: 0 };
   const aim = { shift: 0 }; // where the picture's upward move is going
   const keys = new Set(), listeners = new Set(), joy = new THREE.Vector2(); let flight = null, glide = null, idle = 0, touched = false;
   const say = (what) => listeners.forEach((fn) => fn(what));
@@ -93,14 +93,14 @@ export function createRig({ camera, dom, size, walkable }) {
     } else if (eye.vel.lengthSq() > 1e-5) { if (step(eye.vel.x * dt, eye.vel.y * dt)) eye.steps += eye.vel.length() * dt; }
     const g = walkable?.at?.(eye.at.x, eye.at.z); if (g !== null && g !== undefined) eye.ground += (g - eye.ground) * (1 - Math.exp(-dt * 8));
     const e2 = 1 - Math.exp(-dt * 14); eye.yaw += (eye.wantYaw - eye.yaw) * e2; eye.pitch += (eye.wantPitch - eye.pitch) * e2;
-    const bob = reducedMotion ? 0 : Math.sin(eye.steps * 4.4) * 0.012 * Math.min(1, eye.vel.length() / 1.2 + (glide ? 1 : 0));
+    const bob = reducedMotion ? 0 : Math.sin(eye.steps * 3) * 0.01 * Math.min(1, eye.vel.length() / 1.2 + (glide ? 1 : 0));
     if (walkable) eye.at.y = eye.ground + eye.height + bob;
     state.pos.copy(eye.at); state.yaw = eye.yaw; state.pitch = eye.pitch; if (eye.vel.lengthSq() > 0.01 || drag) aim.shift = 0; state.shift += (aim.shift - state.shift) * (1 - Math.exp(-dt * 1.4));
   }
   /** Walk to a spot on the ground; `path` = list of points from the way finder. */
   function walkTo(path, { yaw, pitch, speed, turn = true, fov, shift } = {}) {
     let length = 0; path.reduce((a, b) => { length += Math.hypot(b.x - a.x, b.z - a.z); return b; }, eye.at);
-    glide?.done?.(false); return new Promise((done) => { glide = { path: path.map((p) => ({ x: p.x, z: p.z })), yaw, pitch, turn, fov, shift, speed: speed ?? Math.min(9, Math.max(1.7, length / 3.2)), done }; });
+    glide?.done?.(false); return new Promise((done) => { glide = { path: path.map((p) => ({ x: p.x, z: p.z })), yaw, pitch, turn, fov, shift, speed: speed ?? Math.min(10, Math.max(2.2, length / 2.6)), done }; });
   }
 
   // ---- orbit ----

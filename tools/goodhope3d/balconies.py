@@ -1,8 +1,9 @@
 """Step 14: what one sees of the rooms from outside without looking through a window -> balconies.bin: chairs and tables on
-the sit-outs, the open staircase at the back and the lift lobby behind it.
+the sit-outs, and the lobby round the lift, which one sees through the back door and from the back stairs.
 
 The same things as in the rooms (steps 9 to 12 come first); the furniture has fewer triangles and one colour per part. One
-storey is written; src/goodhope/shell.js puts it on every floor and leaves out the one whose real rooms are on view.
+storey is written ("floor"), and the place behind the lift, which has a door on the ground floor ("ground", "upper");
+src/goodhope/shell.js puts them together on every floor and leaves out the one whose real rooms are on view.
 """
 import io
 import json
@@ -10,6 +11,7 @@ import subprocess
 
 import numpy as np
 from common import *
+from backstairs import MATS as BACK, OLD_BAY, PASSAGE, after, carve
 from interior import SIDES
 from PIL import Image
 from rooms_pack import soften, spread, zone
@@ -17,8 +19,8 @@ from webfile import WebFile, oct8, to_three
 
 TRIANGLES = dict(cane=760, sidetable=220, bowl=130)
 STUFF = {'cane': ('cane', 'caneseat'), 'sidetable': ('blackmetal', 'blackmetal'), 'bowl': ('bowl', 'bowl')}  # dark and light parts
-CORE = {'wall': 'corewall', 'ceiling': 'corewall', 'step': 'corestep', 'lobbytile': 'corefloor', 'marble': 'coremarble', 'steel': 'coresteel', 'brushed': 'coresteel', 'sill': 'coredark', 'blackglass': 'coredark'}
-MATS = ['cane', 'caneseat', 'blackmetal', 'bowl'] + sorted(set(CORE.values()))
+CORE = {'wall': 'corewall', 'ceiling': 'corewall', 'lobbytile': 'corefloor', 'marble': 'coremarble', 'steel': 'coresteel', 'brushed': 'coresteel', 'sill': 'coredark', 'blackglass': 'coredark'}
+MATS = ['cane', 'caneseat', 'blackmetal', 'bowl', 'lamp'] + sorted(set(CORE.values()))
 
 
 def fewer(P, N, I, n):
@@ -38,15 +40,12 @@ def outside(name, M):
 
 
 def core(info, d, A, S):
-    """the second staircase and the large faces round the lifts, with the light of their corners"""
+    """the large faces round the lifts, with the light of their corners"""
     from scipy.spatial import cKDTree
     r = load('rooms')
     P, N, m = r['P'].astype('f8'), r['N'].astype('f8'), np.array(info['mats'])[r['mat']]
     n, a = face_normals(P)
-    x, y = P[..., 0], P[..., 1]
-    stairs = (x > 16.36).all(1) & (x < 20.42).all(1) & (y > 13.25).all(1) & (y < 15.75).all(1) & np.isin(m, ('wall', 'step'))
-    lifts = (zone(P.mean(1) + n * .08) == 4) & (y.max(1) > 9.9) & (a > .02)
-    q = (stairs | lifts) & np.isin(m, list(CORE))
+    q = (zone(P.mean(1) + n * .08) == 4) & (P[..., 1].max(1) > 9.9) & (a > .02) & np.isin(m, list(CORE))
     E = np.zeros((len(P), 3, 3))
     c, bad = A['light'][S['corner'][0]:S['corner'][1]].astype('f8').copy(), d['hid'][S['corner'][0]:S['corner'][1]]
     E[np.flatnonzero(d['rest'])] = spread(c, bad, d['P'][S['corner'][0]:S['corner'][1]])[d['inv']].reshape(-1, 3, 3)
@@ -55,8 +54,10 @@ def core(info, d, A, S):
     at, no, li = d['P'][S['flat'][0]:S['flat'][1]][ok], d['N'][S['flat'][0]:S['flat'][1]][ok], A['light'][S['flat'][0]:S['flat'][1]][ok]
     i = cKDTree(np.c_[at, no]).query(np.c_[P[f].reshape(-1, 3), np.repeat(n[f], 3, 0)], k=80)[1]
     E[f] = li[i].mean(1).reshape(-1, 3, 3)
-    log('staircase', int(stairs.sum()), 'and lifts', int((lifts & q).sum()), 'triangles')
-    return dict(P=P[q].reshape(-1, 3), N=N[q].reshape(-1, 3), L=E[q].reshape(-1, 3), m=np.repeat([MATS.index(CORE[k]) for k in m[q]], 3), r=np.full(int(q.sum()) * 3, .5))
+    cut = carve(P[q], [OLD_BAY, (np.array(PASSAGE[0]) - .01, np.array(PASSAGE[1]) + .1)])
+    P, N, E, m = after(P[q], *cut), after(N[q], *cut), after(E[q], *cut), after(m[q], *cut[:2])
+    log('lifts', len(P), 'triangles')
+    return dict(P=P.reshape(-1, 3), N=N.reshape(-1, 3), L=E.reshape(-1, 3), m=np.repeat([MATS.index(CORE[k]) for k in m], 3), r=np.full(len(P) * 3, .5))
 
 
 def main():
@@ -95,11 +96,16 @@ def main():
         rows['r'].append(np.full(len(I), (i * .37) % 1))
     for k, v in core(info, d, A, S).items():
         rows[k].append(v)
-    r = {k: np.concatenate(v) for k, v in rows.items()}
-    p = to_three(r['P'])
-    mid = np.round((p.min(0) + p.max(0)) / 2, 2)
-    out = WebFile('balconies')
-    out.mesh('floor', dict(position=(np.round((p - mid) / .0005), 'i2'), info=(np.c_[oct8(to_three(r['N'])), r['m'], np.round(r['r'] * 127)], 'i1'), light=(np.round(np.sqrt(np.clip(np.c_[r['L'], np.zeros(len(p))] / 3, 0, 1)) * 255), 'u1', True)), scale=.0005, middle=mid.tolist())
+    parts, bay = dict(floor={k: np.concatenate(v) for k, v in rows.items()}), load('backbay')
+    look = np.array([MATS.index(dict(CORE, white='corewall', down='lamp').get(m, 'corewall')) for m in BACK])
+    for end in ('upper', 'ground'):  # behind the lift: a door on the ground floor, the glass front further up
+        q = {k: np.concatenate([bay[f'{end}.{k}'], bay[f'{end}.passage.{k}']]) for k in ('P', 'N', 'mat', 'light')}
+        parts[end] = dict(P=q['P'].reshape(-1, 3), N=q['N'].reshape(-1, 3), L=q['light'].reshape(-1, 3), m=np.repeat(look[q['mat']], 3), r=np.full(q['mat'].size * 3, .5))
+    out, all_ = WebFile('balconies'), np.concatenate([to_three(r['P']) for r in parts.values()])
+    mid = np.round((all_.min(0) + all_.max(0)) / 2, 2)
+    for name, r in parts.items():
+        p = to_three(r['P'])
+        out.mesh(name, dict(position=(np.round((p - mid) / .0005), 'i2'), info=(np.c_[oct8(to_three(r['N'])), r['m'], np.round(r['r'] * 127)], 'i1'), light=(np.round(np.sqrt(np.clip(np.c_[r['L'], np.zeros(len(p))] / 3, 0, 1)) * 255), 'u1', True)), scale=.0005, middle=mid.tolist())
     out.meta = dict(materials=MATS)
     out.write()
 

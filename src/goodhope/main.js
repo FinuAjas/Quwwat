@@ -5,12 +5,12 @@ import { createDock } from './dock.js';
 /**
  * Start of the Good Hope page (small, no three.js). A picture of the model is on screen from the first paint; this script
  * decides whether the live model takes its place, by the same rules as on the Mountain Courtyard page (src/hero/main.js):
- * no WebGL 2, data saver or no graphics acceleration → the pictures stay and can be turned over with the bar at the
+ * no WebGL 2, data saver, no graphics acceleration or a device that is far too slow → the pictures stay and can be turned over with the bar at the
  * bottom; otherwise the 3D code and the model are fetched and the picture fades out.
  */
 const hero = document.getElementById('hero'), loader = document.getElementById('loader'), fill = document.getElementById('loader-fill'), text = document.getElementById('loader-text');
-const params = new URLSearchParams(location.search);
-let app = null;
+const params = new URLSearchParams(location.search), want3d = params.get('3d'); // ?3d=off shows the pictures as visitors with data saver see them; ?3d forces the model on
+let app = null, asked = want3d !== null; // asked = the visitor wants the live model in any case
 bindNav(document);
 
 // ---------- the picture book ----------
@@ -31,7 +31,7 @@ function show() { hero.dataset.mode = book.mode; dock.set(book); turnTo(book.roo
 /** Keep the pictures. `action` adds a button that starts the live model. */
 function stayStill(message, action, run = start) {
   hero.classList.remove('is-loading'); hero.classList.add('is-static'); text.textContent = message; loader.querySelector('.loader__action')?.remove(); show(); if (!action) return;
-  const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn--sand loader__action', textContent: action }); b.addEventListener('click', () => { b.remove(); run(); }); text.after(b);
+  const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn--sand loader__action', textContent: action }); b.addEventListener('click', () => { asked = true; b.remove(); run(); }); text.after(b);
 }
 
 async function start() {
@@ -40,12 +40,12 @@ async function start() {
     pickTier(); const { prefetchModel } = await import('./downloads.js'); prefetchModel(); // the model's files download alongside its code
     const { startGoodHope } = await import('./app.js');
     app = await startGoodHope({ hero, dock, onProgress: (p) => { fill.style.width = `${Math.round(p * 100)}%`; }, onStatus: (msg) => { text.textContent = msg; } });
-    hero.classList.remove('is-loading'); loader.classList.add('is-done');
+    const live = app, open = () => { app = live; live.perf.setPaused(false); hero.dataset.mode = 'outside'; dock.set({ mode: 'outside', view: 'front', room: null, flat: 0 }); hero.classList.remove('is-loading', 'is-static'); loader.classList.add('is-done'); };
+    if (live.slow && !asked) { app = null; live.perf.setPaused(true); stayStill('The live 3D model is too slow on this device. You are seeing pictures of it.', 'Show 3D anyway', open); } else open();
   } catch (err) { console.error(err); app = null; stayStill('The 3D model could not be loaded.', 'Try again', () => location.reload()); }
 }
 
-// ?3d=off shows the pictures as visitors with data saver see them; ?3d forces the model on
-const saveData = navigator.connection?.saveData === true || matchMedia('(prefers-reduced-data: reduce)').matches, want3d = params.get('3d');
+const saveData = navigator.connection?.saveData === true || matchMedia('(prefers-reduced-data: reduce)').matches;
 if (!hasWebGL2()) stayStill('Interactive 3D is not available in this browser.');
 else if (want3d === 'off' || (saveData && want3d === null)) stayStill(saveData ? 'Data saver is on. You are seeing pictures of the model.' : 'You are seeing pictures of the model.', 'Load 3D model');
 else {

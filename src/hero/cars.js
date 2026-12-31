@@ -12,7 +12,7 @@ import { CONFIG, QUALITY } from './config.js';
 const KINDS = ['sedan', 'suv', 'hatch'];
 const PAINTS = [[0.74, 0.74, 0.72], [0.40, 0.41, 0.42], [0.007, 0.007, 0.008], [0.27, 0.007, 0.009], [0.010, 0.040, 0.150], [0.008, 0.085, 0.095], [0.20, 0.085, 0.030], [0.075, 0.08, 0.085]];
 /** Metres from the camera at which the next simpler model takes over. */
-const NEAR = QUALITY.bloom ? [70, 150] : [45, 110];
+const NEAR = QUALITY.fine ? [70, 150] : [45, 110];
 /** colour, roughness, metalness per part number; part 0 is the paint. */
 const PARTS = [
   [1, 1, 1, 0.38, 0], [0.010, 0.012, 0.011, 0.03, 0], [0.006, 0.006, 0.007, 0.08, 0], [0.1, 0.1, 0.11, 0.22, 0.7], [0.3, 0.3, 0.31, 0.18, 1], [0.16, 0.012, 0.01, 0.25, 0.3], [0.010, 0.010, 0.011, 0.55, 0],
@@ -34,8 +34,20 @@ export function plainGeometry(mesh) {
   return g;
 }
 
+/** Every triangle shows the part its last corner belongs to: that goes into `_part.w`, and corners shared by different parts are doubled. */
+function onePart(g) {
+  const { count } = g.attributes._part, part = g.attributes._part.array, index = Array.from(g.index.array), shown = new Float32Array(count).fill(-1), copies = new Map(), from = [];
+  for (let i = 0; i < index.length; i += 3) {
+    const p = part[index[i + 2] * 4];
+    for (let k = i; k < i + 3; k++) { const v = index[k], key = v * 64 + p; if (shown[v] < 0) shown[v] = p; else if (shown[v] !== p) { if (!copies.has(key)) { copies.set(key, count + from.length); from.push([v, p]); } index[k] = copies.get(key); } }
+  }
+  for (const [name, a] of Object.entries(g.attributes)) { const n = a.itemSize, out = new Float32Array((count + from.length) * n); out.set(a.array); from.forEach(([v], i) => out.copyWithin((count + i) * n, v * n, (v + 1) * n)); g.setAttribute(name, new THREE.BufferAttribute(out, n)); }
+  const all = g.attributes._part.array; for (let i = 0; i < count; i++) all[i * 4 + 3] = shown[i] < 0 ? all[i * 4] : shown[i]; from.forEach(([, p], i) => { all[(count + i) * 4 + 3] = p; });
+  g.setIndex(index); return g;
+}
+
 function carMaterial(uniforms, paint, roll) {
-  const coat = QUALITY.bloom; // clear coat over the paint: desktops
+  const coat = QUALITY.fine; // clear coat over the paint: desktops
   const m = new (coat ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ name: 'Car', color: paint ? new THREE.Color().setRGB(...paint) : 0xffffff });
   if (coat) { m.clearcoat = 1; m.clearcoatRoughness = 0.03; }
   m.onBeforeCompile = (shader) => {
@@ -43,7 +55,7 @@ function carMaterial(uniforms, paint, roll) {
     if (roll) shader.defines = { ...shader.defines, ROLL: '' };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 _part;
+        attribute vec4 _part; // the corner's own part, light that gets there, -, part of the triangle
         #ifdef USE_INSTANCING
           attribute float aCar;
         #endif
@@ -51,7 +63,7 @@ function carMaterial(uniforms, paint, roll) {
         #ifdef ROLL
           uniform vec3 uWheel; // axle distance, wheel radius, how far the wheels have turned (radians)
         #endif
-        varying vec4 vState; flat varying int vPart; varying float vOpen;`)
+        varying vec4 vState; varying float vPart, vOpen; // no flat values, here or anywhere else: on Windows and Apple devices they slow down all triangles of a shader`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef ROLL
           if (_part.x == 17.0 || _part.x == 20.0) {
@@ -68,24 +80,24 @@ function carMaterial(uniforms, paint, roll) {
           vec3 n = normalize(normal), w = n * n; // light from six sides: front, back, left, right, top, bottom (z, x, y)
           vAmbient = w.z * texelFetch(tCarLight, ivec2(n.z > 0.0 ? 0 : 1, row), 0).rgb + w.x * texelFetch(tCarLight, ivec2(n.x > 0.0 ? 2 : 3, row), 0).rgb + w.y * texelFetch(tCarLight, ivec2(n.y > 0.0 ? 4 : 5, row), 0).rgb;
           vOpen = clamp(dot(texelFetch(tCarLight, ivec2(4, row), 0).rgb, vec3(0.3, 0.5, 0.2)) * 1.1, 0.0, 1.0);
-          vPart = int(_part.x + 0.5); vState = vec4(position, _part.y / 255.0);
+          vPart = _part.w; vState = vec4(position, _part.y / 255.0);
         }`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vAmbient; varying vec4 vState; flat varying int vPart; varying float vOpen;
+        varying vec3 vAmbient; varying vec4 vState; varying float vPart, vOpen;
         const vec3 PART_COLOR[21] = vec3[21](${PARTS.map((p) => `vec3(${f(p[0])}, ${f(p[1])}, ${f(p[2])})`).join(', ')});
         const vec2 PART_FINISH[21] = vec2[21](${PARTS.map((p) => `vec2(${f(p[3])}, ${f(p[4])})`).join(', ')});
         float carRough, carMetal, carCoat;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
-          vec2 finish = PART_FINISH[vPart]; carRough = finish.x; carMetal = finish.y; carCoat = 0.0;
+          int part = int(vPart + 0.5); vec2 finish = PART_FINISH[part]; carRough = finish.x; carMetal = finish.y; carCoat = 0.0;
           float dust = (1.0 - smoothstep(0.18, 0.75, vState.y)) * ${f(CONFIG.dust ?? 0.34)};
-          if (vPart == 0) {
+          if (part == 0) {
             vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), s = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
             carMetal = 0.55 * clamp((0.7 - l) / 0.68, 0.0, 1.0) * mix(1.0, 0.45, clamp((s - 0.05) * 5.0, 0.0, 1.0)) * (1.0 - dust); carCoat = 1.0 - dust * 1.6;
             diffuseColor.rgb = mix(c, vec3(0.30, 0.22, 0.15), dust * 0.55); carRough = mix(carRough, 0.75, dust);
           } else {
-            diffuseColor.rgb = mix(PART_COLOR[vPart], vec3(0.20, 0.15, 0.10), (vPart == 7 || vPart == 17) ? dust : 0.0);
+            diffuseColor.rgb = mix(PART_COLOR[part], vec3(0.20, 0.15, 0.10), (part == 7 || part == 17) ? dust : 0.0);
           }
         }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = carRough;')
@@ -116,7 +128,7 @@ function carMaterial(uniforms, paint, roll) {
 export function createCars({ model, places, open }) {
   const geometry = {};
   model.updateMatrixWorld(true);
-  model.traverse((o) => { if (o.isMesh) geometry[o.name] = plainGeometry(o); });
+  model.traverse((o) => { if (o.isMesh) geometry[o.name] = onePart(plainGeometry(o)); });
   // six light values per car; row 0 is the average of the cars in the open, for the moving ones
   const rows = [open ?? Array.from({ length: 6 }, (_, k) => [0, 1, 2].map((c) => places.reduce((s, p) => s + p.light[k][c], 0) / places.length)), ...places.map((p) => p.light)];
   const data = new Uint16Array(rows.length * 24);
@@ -142,13 +154,14 @@ export function createCars({ model, places, open }) {
     return m;
   }));
   const last = new THREE.Vector3(Infinity, 0, 0);
-  /** Choose a level of detail per car whenever the camera has moved a little. */
-  function update(camera) {
-    if (camera.position.distanceToSquared(last) < 4) return;
-    last.copy(camera.position);
+  let seen = 1;
+  /** Choose a level of detail per car whenever the camera has moved a little. `share` of the usual distances: less on slow devices. */
+  function update(camera, share = 1) {
+    if (camera.position.distanceToSquared(last) < 4 && share === seen) return;
+    last.copy(camera.position); seen = share;
     for (const row of meshes) for (const m of row) m.count = 0;
     for (const c of cars) {
-      const d = c.at.distanceTo(last), m = meshes[c.kind][d < NEAR[0] ? 0 : d < NEAR[1] ? 1 : 2], i = m.count++;
+      const d = c.at.distanceTo(last) / share, m = meshes[c.kind][d < NEAR[0] ? 0 : d < NEAR[1] ? 1 : 2], i = m.count++;
       m.setMatrixAt(i, c.matrix); m.setColorAt(i, c.color); m.geometry.attributes.aCar.array[i] = c.row;
     }
     for (const row of meshes) for (const m of row) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = m.geometry.attributes.aCar.needsUpdate = true; }
@@ -160,7 +173,7 @@ export function createCars({ model, places, open }) {
   cars.forEach((c, i) => pick.setMatrixAt(i, c.matrix));
   pick.name = 'Cars_Pick'; pick.visible = false; pick.userData.highlight = [material];
 
-  function moving(kind, paint, lod = QUALITY.bloom ? 1 : 2) {
+  function moving(kind, paint, lod = QUALITY.fine ? 1 : 2) {
     const wheel = { value: new THREE.Vector3(...WHEELS[kind], 0) };
     const car = new THREE.Group(), body = new THREE.Mesh(geometry[KINDS[kind] + lod], carMaterial(uniforms, PAINTS[paint], { uWheel: wheel }));
     car.userData.drive = (metres) => { wheel.value.z = (metres / WHEELS[kind][1]) % (2 * Math.PI); };

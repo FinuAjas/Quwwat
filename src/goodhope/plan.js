@@ -30,6 +30,7 @@ export function roomBoxes(flat) {
 export function roomAt(x, z) {
   const y = -z; if (x < 0 || x > WIDTH || y < 0 || y > DEPTH) return null;
   if (x > 12.095 && x < 16.315) return [LOBBY, y > 5.75 ? 'lobby' : 'stairs'];
+  if (x > 16.3 && x < 17.4 && y > 13.25) return [LOBBY, 'backstairs']; // open to the air, where flat D has no sit-out
   const right = x > 14.2, back = y > DEPTH / 2, flat = (right ? 1 : 0) + (back ? 2 : 0), { b, s, c } = SIDES[right ? 'R' : 'L'], u = right ? WIDTH - x : x, v = back ? DEPTH - y : y, k = c - 2.97, h = WALL / 2;
   if (v < (u < b + h ? 1.7 : u < s - h ? 0.1 : 2.76) || u < h) return [flat, 'sitout'];
   return [flat, u > k + h && v < 6.235 ? 'kitchen' : u < b + h ? (v < 5.565 ? 'bedroom' : 'bath') : u < s - h && v < 3.415 ? 'bedroom2' : u < b + 1.62 - h && v > 5.565 ? 'bath2' : 'living'];

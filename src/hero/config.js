@@ -2,17 +2,19 @@
 import { getTier } from './tier.js';
 import { LIVE } from './prefetch.js';
 
-// 'ultra' | 'high' | 'low' — chosen by a GPU benchmark before this file loads (see tier.js).
-// Force one for testing from the address bar: ?tier=ultra, ?tier=high or ?tier=low
+// 'ultra' | 'high' | 'mid' | 'low' — chosen by a GPU benchmark before this file loads (see tier.js).
+// Force one for testing from the address bar: ?tier=ultra, ?tier=high, ?tier=mid or ?tier=low
 export const TIER = getTier();
 
 // ultra = strong desktop GPUs: smoother edges, finer shadows and ambient occlusion, a little more mist and traffic.
-// high = ordinary desktops and the fastest phones. low = phones and weak GPUs (no AO / bloom / blur).
+// high = ordinary desktops. mid = office laptops and the fastest phones: the same pictures, no glow. low = phones and weak GPUs (no bloom / blur, small pictures).
 // Ultra used 8× MSAA and a 6144² shadow map (~150 MB of GPU memory); 4× and 4096² look the same from the aerial view.
+// pixelRatio / maxPixels = the sharpest picture (pixels per page pixel / in all; performance.js makes it less sharp where that is too slow), calm = pictures per second while nobody moves the view, fine = people, cars and plants in full detail up close.
 export const QUALITY = {
-  ultra: { pixelRatio: 2, antialias: true, msaa: 4, bloom: true, shadows: true, softShadows: [24, 64], shadowMapSize: 4096, cars: 7, tufts: 5200, nearTrees: 80, hillTrees: 1, fullPictures: true },
-  high: { pixelRatio: 2, antialias: true, msaa: 4, bloom: true, shadows: true, softShadows: [16, 48], shadowMapSize: 4096, cars: 5, tufts: 3600, nearTrees: 62, hillTrees: 0.8, fullPictures: true },
-  low: { pixelRatio: 1.5, antialias: true, msaa: 2, bloom: false, shadows: true, shadowMapSize: 2048, cars: 3, tufts: 0, nearTrees: 0, hillTrees: 0.3, treePx: 64, fullPictures: false },
+  ultra: { pixelRatio: 2, maxPixels: 6.5e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [24, 64], shadowMapSize: 4096, cars: 7, tufts: 5200, nearTrees: 80, hillTrees: 1, fullPictures: true },
+  high: { pixelRatio: 2, maxPixels: 4.2e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [16, 48], shadowMapSize: 4096, cars: 5, tufts: 3600, nearTrees: 62, hillTrees: 0.8, fullPictures: true },
+  mid: { pixelRatio: 2, maxPixels: 2.6e6, calm: 30, msaa: 2, bloom: false, fine: true, shadows: true, softShadows: [8, 20], shadowMapSize: 3072, cars: 4, tufts: 2400, nearTrees: 44, hillTrees: 0.6, fullPictures: true },
+  low: { pixelRatio: 1.5, maxPixels: 1.8e6, calm: 30, msaa: 2, bloom: false, fine: false, shadows: true, shadowMapSize: 2048, cars: 3, tufts: 0, nearTrees: 0, hillTrees: 0.3, treePx: 64, fullPictures: false },
 }[TIER];
 
 // ---------- light, sky and colour ----------
@@ -23,13 +25,14 @@ export const QUALITY = {
 // unit; `exposure` brings it to the screen), taken from the design pictures.
 const LIGHT = {
   // the cloud pictures in public/live3d/sky, `gain` = brightness; until they arrive a gradient horizon -> top. ground = light coming up from the sunlit land
-  sky: { gain: 0.0959, ground: [0.026, 0.028, 0.0113], top: [0.03, 0.055, 0.10], horizon: [0.22, 0.20, 0.17] },
+  sky: { band: QUALITY.fullPictures ? 'sky-horizon.webp' : 'sky-horizon-small.webp', gain: 0.0959, ground: [0.026, 0.028, 0.0113], top: [0.03, 0.055, 0.10], horizon: [0.22, 0.20, 0.17] },
   // compass bearing 238 degrees, 20 degrees high
   sun: { color: [1, 0.796, 0.549], intensity: 3.6, position: [-207.2, 88.9, 129.5], shadowExtent: 160, shadowFar: 700 },
   // density per metre, height over which it thins, tint = how much more blue than red it takes away, sun / sky = the light it scatters towards the viewer
   haze: { density: 0.00025, height: 60, tint: [0.86, 1.0, 1.22], sun: [0.796, 0.632, 0.438], sky: [0.0271, 0.0463, 0.0813] },
   // sun = share of the sunlight that reaches the trees, sky = sky light on them; deepSky / deepSun = how much of it is left deep inside the forest
-  forest: { sun: 0.77, sky: [0.250, 0.227, 0.205], deepSky: 0.03, deepSun: 0.01 },
+  // corners = metres from the middle beyond which the list of trees ends: the corners of the land are planted at load
+  forest: { sun: 0.77, sky: [0.250, 0.227, 0.205], deepSky: 0.03, deepSun: 0.01, corners: 680 },
   exposure: 13.06,
   // punch (contrast), saturation, slope (white level per channel), shadows / highlights (tints added to dark and light parts), greens (0-1, pulls bright greens towards olive)
   grade: { punch: 1.34, saturation: 1.40, slope: [1.0, 0.985, 0.985], shadows: [-0.07, 0.01, 0.07], highlights: [0.02, -0.005, -0.015], greens: 0.8 },
@@ -52,7 +55,6 @@ export const CONFIG = {
   basisPath: 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/basis/',
 
   siteCenter: [15, 0, 0],
-  perf: { minPixelRatio: 1, step: 0.25, slowMs: 24, fastMs: 13, sampleFrames: 90 },
   camera: {
     fov: 35, near: 1, far: 3000,
     target: [-27.3, 8, -21.75], // the Convention Centre, kept at the exact centre of the screen
@@ -80,8 +82,6 @@ export const CONFIG = {
     'play-closeup': { target: [-75, 8.3, -31.6], position: [-65.5, 13.8, -18], after: 'recreation', caption: "Children's Play Area — close-up", alt: 'Children playing on the slide, swings and roundabout, with parents on the benches' },
     'wedding-closeup': { target: [-33.4, 5.4, 8.6], position: [-45.8, 17.6, -4.8], after: 'amphitheater', caption: 'A wedding in the Amphitheatre — close-up', alt: 'A bride and groom under a flower arch on the amphitheatre stage, with guests on the tiers' },
   },
-  // The picture shown with a link to the site (WhatsApp and others): hall, amphitheatre, pool and the pergola garden.
-  sharePicture: closer({ target: [-20, 4, -10], position: [22, 70, 62] }),
   // Camera presets: [target], [position]. `mobile` overrides apply to portrait/narrow screens.
   // The desktop positions below are brought DESKTOP_ZOOM times closer to their targets (see `closer`).
   presets: {

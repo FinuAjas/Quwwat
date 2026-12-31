@@ -27,7 +27,9 @@ if __name__ == '__main__':
     s = cloudsky.Sky(el=d['sun'][0], az=d['sun'][1], **d['sky'])
     log('sky ready')
     # left edge = north = +y, as in src/hero/lighting.js
-    for name, W, H, lo, hi, steps in (('dome', 1536, 384, 0., 90., 70), ('strip', WIDTH, round(WIDTH / 360 * (HIGH - LOW)), LOW, HIGH, 90)):
+    for name, W, H, lo, hi, steps in (('dome', 3072, 768, 0., 90., 90), ('strip', WIDTH, round(WIDTH / 360 * (HIGH - LOW)), LOW, HIGH, 90)):
+        if len(sys.argv) > 1 and name not in sys.argv[1:]:  # only one of the two: python sky.py dome
+            continue
         az, el = np.meshgrid((np.arange(W) + .5) / W * 360, hi - (np.arange(H) + .5) / H * (hi - lo))
         c = np.concatenate([s.rad(directions(az[i:i + 48], np.maximum(el[i:i + 48], .03)), steps, 0.) for i in range(0, H, 48)])
         save('sky_' + name, sky=graded(c).astype('f2'), lo=lo, hi=hi, T=s.T, E=s.E, amb=s.amb, sun=s.sun)

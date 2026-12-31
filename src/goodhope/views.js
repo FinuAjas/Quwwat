@@ -17,7 +17,7 @@ export const OUTSIDE = {
 };
 /** A view from outside, for the present shape of the screen. */
 export const outsideView = (name) => (isNarrowView() && OUTSIDE[name].phone) || OUTSIDE[name];
-export const WALK = { start: fromPlan({ pos: [3.6, -7.75, 1.62], target: [14.2, -0.9, 1.62], mm: 17.5, shift: 0.10 }), phone: fromPlan({ pos: [6.6, -8.1, 1.62], target: [14.6, -0.6, 1.62], mm: 22, shift: 0.16 }) };
+export const WALK = { start: fromPlan({ pos: [3.6, -7.75, 1.62], target: [14.2, -0.9, 1.62], mm: 17.5, shift: 0.10 }), phone: fromPlan({ pos: [16.4, -7.4, 1.62], target: [14.0, -0.6, 1.62], mm: 17, shift: 0.16 }) };
 
 /** Rooms, in flat coordinates (see plan.js): eye [u, v], looks at [u, v], height of the eye, lens, picture moved up; `phone` = lens and shift for upright screens, where panels cover the lower part; `upright` = another place there. */
 const ROOM_VIEWS = {

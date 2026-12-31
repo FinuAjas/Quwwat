@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG, QUALITY } from './config.js';
 import { pack } from './files.js';
+import { viewMatrix } from '../hero/view.js';
 
 /**
  * Palms, hedges, flowering shrubs, pots: everything in the garden except the big trees and the grass.
@@ -12,67 +13,89 @@ import { pack } from './files.js';
  */
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const CASTERS = 5; // layer of things that are only drawn into the sun's shadow map
-const LEVELS = [{ share: 1, grow: 1, reach: 22 }, { share: 0.36, grow: 1.5, reach: 58 }, { share: 0.12, grow: 2.35, reach: Infinity }], NOTHING = new Float32Array(0);
+// share of the leaves, up to which distance (metres, in a picture 1080 pixels high), and which of the three trunks. The fewer leaves, the larger they are.
+const LEVELS = [[1, 15, 0], [0.6, 21, 0], [0.36, 30, 1], [0.21, 44, 1], [0.12, 72, 2], [0.07, Infinity, 2]].map(([share, reach, solid]) => ({ share, reach, solid, grow: share ** -0.4 })), NOTHING = new Float32Array(0);
 
 /** How wide a leaf is along its length, and the same for the long leaflets of palms, which are folded into a V. */
 const profile = (t) => Math.sin(Math.PI * t ** 0.85) ** 0.75, strap = (t) => Math.min(1, t * 8, (1 - t) * 3 + 0.05);
 const TRUNK = { greytrunk: 1, bark: 2 }; // solid parts that carry a bark picture
+const FOLD = [[0.28, 0.72], [0.25, 0.5, 0.75], [0.17, 0.42, 0.67, 0.84]]; // where along a leaflet the V has corners: few, usual, long ones
+
+const byte = (v) => Math.round(Math.min(1, Math.max(0, v)) * 255), root = (v) => byte(Math.sqrt(v));
+/** Lists of corners that are filled one after the other: place, offset from the leaf's middle, direction, colours, light. */
+function corners(most) {
+  const At = new Int16Array(most * 4), Off = new Int16Array(most * 4), Nor = new Int8Array(most * 4), Col = new Uint8Array(most * 4), Thr = new Uint8Array(most * 4), Lig = new Uint8Array(most * 4);
+  return { At, Off, Nor, Col, Thr, Lig, n: 0 };
+}
 
 function build(name, meta, first, more, full) {
-  const k = meta.kinds[name], lists = [first, more].filter((f) => f?.has(`leaf.${name}`)).map((f) => f.arrays(`leaf.${name}`)), S = k.scale;
-  const total = Math.min(lists.reduce((n, l) => n + l.foot.array.length / l.foot.size, 0), Math.ceil((k.leaves ?? 0) * full)), At = [], Off = [], Nor = [], Col = [], Thr = [], Lig = [], leafIndex = [], leafEnd = new Uint32Array(total + 1);
-  const byte = (v) => Math.round(Math.min(1, Math.max(0, v)) * 255), root = (v) => byte(Math.sqrt(v)), mats = meta.leafs.map((m) => meta.leaf[m]);
-  const push = (c, o, n, col, thr, thin, gloss, l) => { At.push(...c.map((v) => Math.round(v / S)), 1); Off.push(...o.map((v) => Math.round(v / S)), 0); Nor.push(...n.map((v) => Math.round(v * 127)), 0); Col.push(...col, byte(thin)); Thr.push(...thr, byte(gloss)); Lig.push(l[0], l[1], l[2], 255); return At.length / 4 - 1; };
-  let i = 0;
+  const k = meta.kinds[name], lists = [first, more].filter((f) => f?.has(`leaf.${name}`)).map((f) => f.arrays(`leaf.${name}`)), S = k.scale, mats = meta.leafs.map((m) => meta.leaf[m]);
+  const total = Math.min(lists.reduce((n, l) => n + l.foot.array.length / l.foot.size, 0), Math.ceil((k.leaves ?? 0) * full)), leafEnd = new Uint32Array(total + 1), steps = (points) => (points > 4 ? FOLD[2] : full > 0.5 ? FOLD[1] : FOLD[0]);
+  const stems = [0, 1, 2].map((n) => (first.has(`solid.${name}.${n}`) ? first.arrays(`solid.${name}.${n}`) : null));
+  let i = 0, most = stems.reduce((n, f) => n + (f ? f.at.array.length / 4 : 0), 0), ends = 0;
+  for (const l of lists) for (let j = 0; j < l.foot.array.length / l.foot.size && i < total; j++, i++) { const points = l.light.array[4 * j + 3] & 15, n = k.fold ? steps(points).length : 0; most += k.fold ? 2 + 3 * n : 2 * points - 2; ends += k.fold ? 12 * n : Math.max(1, points - 2) * 6; }
+  const list = corners(most), { At, Off, Nor, Col, Thr, Lig } = list, leafIndex = new Uint32Array(ends); let e = 0;
+  const three = (a, b, c) => { leafIndex[e++] = a; leafIndex[e++] = b; leafIndex[e++] = c; };
+
+  // one leaf: middle (m), tip (t) and half its width (s), seen from its foot (f); colour and light
+  let fx, fy, fz, mx, my, mz, tx, ty, tz, sx, sy, sz, cr, cg, cb, tr, tg, tb, thin, gloss, l0, l1, l2;
+  /** A corner at `u` of the way along the midrib, moved by (x, y, z), facing (a, b, c) of any length. */
+  function corner(u, x, y, z, a, b, c, p, q) {
+    const o = list.n * 4, v = 4 * u * (1 - u) - 1, w = u * (2 * u - 1), len = Math.hypot(a, b, c) || 1;
+    At[o] = Math.round((fx + mx) / S); At[o + 1] = Math.round((fy + my) / S); At[o + 2] = Math.round((fz + mz) / S); At[o + 3] = 1;
+    Off[o] = Math.round((mx * v + tx * w + x) / S); Off[o + 1] = Math.round((my * v + ty * w + y) / S); Off[o + 2] = Math.round((mz * v + tz * w + z) / S);
+    Nor[o] = Math.round((a / len) * 127); Nor[o + 1] = Math.round((b / len) * 127); Nor[o + 2] = Math.round((c / len) * 127);
+    Col[o] = cr; Col[o + 1] = cg; Col[o + 2] = cb; Col[o + 3] = thin; Thr[o] = tr; Thr[o + 1] = tg; Thr[o + 2] = tb; Thr[o + 3] = gloss; Lig[o] = p; Lig[o + 1] = q; Lig[o + 2] = l2; Lig[o + 3] = 255;
+    return list.n++;
+  }
+  i = 0;
   for (const l of lists) for (let j = 0; j < l.foot.array.length / l.foot.size && i < total; j++, i++) {
-    const f = l.foot.size * j, a = 4 * j, what = l.light.array[a + 3], points = what & 15, m = mats[what >> 4], r = l.bend.array[a + 3] / 127, R = k.reach / 127, W = k.wide / 127;
-    const foot = [0, 1, 2].map((q) => l.foot.array[f + q] * S), mid = [0, 1, 2].map((q) => l.bend.array[a + q] * R), tip = [0, 1, 2].map((q) => l.tip.array[a + q] * R), side = [0, 1, 2].map((q) => l.side.array[a + q] * W);
+    const f = l.foot.size * j, a = 4 * j, F = l.foot.array, B = l.bend.array, T = l.tip.array, D = l.side.array, G = l.light.array, what = G[a + 3], points = what & 15, m = mats[what >> 4], r = B[a + 3] / 127, R = k.reach / 127, W = k.wide / 127;
+    fx = F[f] * S; fy = F[f + 1] * S; fz = F[f + 2] * S; mx = B[a] * R; my = B[a + 1] * R; mz = B[a + 2] * R; tx = T[a] * R; ty = T[a + 1] * R; tz = T[a + 2] * R; sx = D[a] * W; sy = D[a + 1] * W; sz = D[a + 2] * W; l0 = G[a]; l1 = G[a + 1]; l2 = G[a + 2];
     let s = 0; while (s < m.ramp.length - 2 && r > m.ramp[s + 1][0]) s++;
-    const [p, q] = [m.ramp[s], m.ramp[s + 1]], t = Math.min(1, Math.max(0, (r - p[0]) / (q[0] - p[0] || 1))), c = [1, 2, 3].map((e) => p[e] + (q[e] - p[e]) * t), col = c.map(root), thr = c.map((v, e) => root(0.65 * m.through[e] + 0.35 * (0.5 * v + 0.5 * v * m.through[e]))), light = l.light.array.subarray(a, a + 3);
-    // the leaf's midrib: a curve through foot (0), middle and tip
-    const at = (u) => mid.map((v, e) => v * 4 * u * (1 - u) + tip[e] * u * (2 * u - 1)), way = (u) => mid.map((v, e) => v * 4 * (1 - 2 * u) + tip[e] * (4 * u - 1)), centre = foot.map((v, e) => v + mid[e]);
-    const normal = (u) => { const d = way(u), n = [side[1] * d[2] - side[2] * d[1], side[2] * d[0] - side[0] * d[2], side[0] * d[1] - side[1] * d[0]], e = Math.hypot(...n) || 1; return n.map((v) => v / e); };
+    const p = m.ramp[s], q = m.ramp[s + 1], t = Math.min(1, Math.max(0, (r - p[0]) / (q[0] - p[0] || 1))), c0 = p[1] + (q[1] - p[1]) * t, c1 = p[2] + (q[2] - p[2]) * t, c2 = p[3] + (q[3] - p[3]) * t, [h0, h1, h2] = m.through;
+    cr = root(c0); cg = root(c1); cb = root(c2); tr = root(0.65 * h0 + 0.175 * c0 * (1 + h0)); tg = root(0.65 * h1 + 0.175 * c1 * (1 + h1)); tb = root(0.65 * h2 + 0.175 * c2 * (1 + h2)); thin = byte(m.thin); gloss = byte(1 - m.rough);
     if (k.fold) { // two blades that meet in the middle: their edges rise by `fold` of the leaf's length
-      const d0 = way(0), up = [side[1] * d0[2] - side[2] * d0[1], side[2] * d0[0] - side[0] * d0[2], side[0] * d0[1] - side[1] * d0[0]], h = (k.fold * Math.hypot(...d0)) / (Math.hypot(...up) || 1);
-      const shade = (e) => [Math.min(255, light[0] * Math.sqrt(k.rim[e])), Math.min(255, light[1] * Math.sqrt(k.rim[2 + e])), light[2]], mids = shade(0), rims = shade(1);
-      const put = (u, w, s) => { // s: -1 left edge, 0 middle, 1 right edge
-        const d = way(u), b = side.map((v, e) => v + up[e] * h * s), n = s ? [b[1] * d[2] - b[2] * d[1], b[2] * d[0] - b[0] * d[2], b[0] * d[1] - b[1] * d[0]] : normal(u), l = Math.hypot(...n) || 1;
-        return push(centre, at(u).map((v, e) => v - mid[e] + (side[e] * s + up[e] * h * Math.abs(s)) * w), n.map((v) => v / l), col, thr, m.thin, 1 - m.rough, s ? rims : mids);
+      const dx = mx * 4 - tx, dy = my * 4 - ty, dz = mz * 4 - tz, ux = sy * dz - sz * dy, uy = sz * dx - sx * dz, uz = sx * dy - sy * dx, h = (k.fold * Math.hypot(dx, dy, dz)) / (Math.hypot(ux, uy, uz) || 1);
+      const in0 = Math.min(255, l0 * Math.sqrt(k.rim[0])), in1 = Math.min(255, l1 * Math.sqrt(k.rim[2])), out0 = Math.min(255, l0 * Math.sqrt(k.rim[1])), out1 = Math.min(255, l1 * Math.sqrt(k.rim[3]));
+      const put = (u, w, side) => { // side: -1 left edge, 0 middle, 1 right edge
+        const v = 4 * (1 - 2 * u), g = 4 * u - 1, x = mx * v + tx * g, y = my * v + ty * g, z = mz * v + tz * g, bx = sx + ux * h * side, by = sy + uy * h * side, bz = sz + uz * h * side, up = side ? h : 0;
+        return corner(u, (sx * side + ux * up) * w, (sy * side + uy * up) * w, (sz * side + uz * up) * w, by * z - bz * y, bz * x - bx * z, bx * y - by * x, side ? out0 : in0, side ? out1 : in1);
       };
-      const start = put(0, 0, 0); let l = start, c0 = start, r0 = start;
-      for (const u of points > 4 ? [0.17, 0.42, 0.67, 0.84] : full > 0.5 ? [0.25, 0.5, 0.75] : [0.28, 0.72]) {
-        const w = strap(u), l2 = put(u, w, -1), c2 = put(u, w, 0), r2 = put(u, w, 1);
-        if (c0 === start) leafIndex.push(start, r2, c2, start, c2, l2); else leafIndex.push(c0, r0, r2, c0, r2, c2, l, c0, c2, l, c2, l2);
-        l = l2; c0 = c2; r0 = r2;
+      const start = put(0, 0, 0); let l = start, c = start, right = start;
+      for (const u of steps(points)) {
+        const w = strap(u), l3 = put(u, w, -1), c3 = put(u, w, 0), r3 = put(u, w, 1);
+        if (c === start) { three(start, r3, c3); three(start, c3, l3); } else { three(c, right, r3); three(c, r3, c3); three(l, c, c3); three(l, c3, l3); }
+        l = l3; c = c3; right = r3;
       }
-      const end = put(1, 0, 0); leafIndex.push(c0, r0, end, l, c0, end); leafEnd[i + 1] = leafIndex.length; continue;
+      const end = put(1, 0, 0); three(c, right, end); three(l, c, end); leafEnd[i + 1] = e; continue;
     }
-    const put = (u, w) => push(centre, at(u).map((v, e) => v - mid[e] + side[e] * w), normal(u), col, thr, m.thin, 1 - m.rough, light);
+    const put = (u, w) => { const v = 4 * (1 - 2 * u), g = 4 * u - 1, x = mx * v + tx * g, y = my * v + ty * g, z = mz * v + tz * g; return corner(u, sx * w, sy * w, sz * w, sy * z - sz * y, sz * x - sx * z, sx * y - sy * x, l0, l1); };
     const wide = points === 3 ? 1.25 : 1.06, start = put(0, 0); let left = start, right = start;
     for (let n = 1; n < points - 1; n++) {
       const u = n / (points - 1), w = profile(u) * wide, a2 = put(u, -w), b2 = put(u, w);
-      if (n === 1) leafIndex.push(start, b2, a2); else leafIndex.push(left, right, b2, left, b2, a2);
+      if (n === 1) three(start, b2, a2); else { three(left, right, b2); three(left, b2, a2); }
       left = a2; right = b2;
     }
-    const end = put(1, 0); leafIndex.push(left, right, end); leafEnd[i + 1] = leafIndex.length;
+    const end = put(1, 0); three(left, right, end); leafEnd[i + 1] = e;
   }
   // trunks, stems and pots
-  const solids = [0, 1, 2].map((n) => {
-    if (!first.has(`solid.${name}.${n}`)) return NOTHING;
-    const { at, dir, light, index } = first.arrays(`solid.${name}.${n}`), base = At.length / 4;
+  const solids = stems.map((file) => {
+    if (!file) return NOTHING;
+    const { at, dir, light, index } = file, base = list.n, looks = meta.solid.map((m) => { const leaf = meta.leaf[m]; return { colour: [...(leaf ? leaf.ramp[1].slice(1) : meta.colour[m]).map(root), leaf ? byte(leaf.thin) : 0], through: [...(leaf ? leaf.through.map(root) : [0, 0, 0]), m === 'pot' || m === 'terra' ? 90 : leaf ? 150 : 20], bark: TRUNK[m] ?? 0, leaf: leaf ? 128 : 0 }; });
     for (let v = 0; v < at.array.length / 4; v++) {
-      const m = meta.solid[at.array[v * 4 + 3]], leaf = meta.leaf[m], c = leaf ? leaf.ramp[1].slice(1) : meta.colour[m], x = dir.array[v * dir.size] / 127, y = dir.array[v * dir.size + 1] / 127, d = [x, y, 1 - Math.abs(x) - Math.abs(y)];
-      if (d[2] < 0) { const o = d[0]; d[0] = (1 - Math.abs(d[1])) * (o >= 0 ? 1 : -1); d[1] = (1 - Math.abs(o)) * (d[1] >= 0 ? 1 : -1); } const e = Math.hypot(...d);
-      At.push(at.array[v * 4], at.array[v * 4 + 1], at.array[v * 4 + 2], leaf ? 0.4 : 0); Off.push(0, 0, 0, TRUNK[m] ?? 0); Nor.push(...d.map((q) => Math.round((q / e) * 127)), 0); Col.push(...c.map(root), leaf ? byte(leaf.thin) : 0); Thr.push(...(leaf ? leaf.through.map(root) : [0, 0, 0]), m === 'pot' || m === 'terra' ? 90 : leaf ? 150 : 20);
-      Lig.push(light.array[v * light.size], light.array[v * light.size], light.array[v * light.size + 1], leaf ? 128 : 0);
+      const look = looks[at.array[v * 4 + 3]], o = list.n++ * 4, u = v * light.size; let x = dir.array[v * dir.size] / 127, y = dir.array[v * dir.size + 1] / 127; const z = 1 - Math.abs(x) - Math.abs(y);
+      if (z < 0) { const x0 = x; x = (1 - Math.abs(y)) * (x0 >= 0 ? 1 : -1); y = (1 - Math.abs(x0)) * (y >= 0 ? 1 : -1); } const len = Math.hypot(x, y, z);
+      At[o] = at.array[v * 4]; At[o + 1] = at.array[v * 4 + 1]; At[o + 2] = at.array[v * 4 + 2]; Off[o + 3] = look.bark; Nor[o] = Math.round((x / len) * 127); Nor[o + 1] = Math.round((y / len) * 127); Nor[o + 2] = Math.round((z / len) * 127);
+      Col.set(look.colour, o); Thr.set(look.through, o); Lig[o] = Lig[o + 1] = light.array[u]; Lig[o + 2] = light.array[u + 1]; Lig[o + 3] = look.leaf;
     }
     return index.map((q) => q + base);
   });
-  const attributes = { aAt: [new Int16Array(At), 4, false], aOff: [new Int16Array(Off), 4, false], aNor: [new Int8Array(Nor), 4, true], aCol: [new Uint8Array(Col), 4, true], aThr: [new Uint8Array(Thr), 4, true], aLig: [new Uint8Array(Lig), 4, true] };
-  for (const key in attributes) { const [a, n, u] = attributes[key]; attributes[key] = new THREE.BufferAttribute(a, n, u); }
-  return LEVELS.map(({ share, grow }, n) => {
-    const count = leafEnd[Math.min(total, Math.ceil((k.leaves ?? 0) * share))] ?? 0, I = new Uint32Array(count + solids[n].length); I.set(solids[n]); I.set(leafIndex.slice(0, count), solids[n].length);
-    const g = new THREE.InstancedBufferGeometry(); for (const key in attributes) g.setAttribute(key, attributes[key]); g.setIndex(new THREE.BufferAttribute(At.length / 4 < 65536 ? new Uint16Array(I) : I, 1));
+  const attributes = Object.fromEntries(Object.entries({ aAt: At, aOff: Off, aNor: Nor, aCol: Col, aThr: Thr, aLig: Lig }).map(([key, a]) => [key, new THREE.BufferAttribute(a, 4, true)]));
+  const Index = most < 65536 ? Uint16Array : Uint32Array, leaves = new Index(leafIndex);
+  return LEVELS.map(({ share, grow, solid }) => {
+    const trunk = solids[solid], count = leafEnd[Math.min(total, Math.ceil((k.leaves ?? 0) * share))] ?? 0, I = new Index(count + trunk.length); I.set(trunk); I.set(leaves.subarray(0, count), trunk.length);
+    const g = new THREE.InstancedBufferGeometry(); for (const key in attributes) g.setAttribute(key, attributes[key]); g.setIndex(new THREE.BufferAttribute(I, 1));
     g.userData.grow = Math.max(grow, Math.min(grow * 1.6, 0.92 / Math.sqrt(Math.min(1, total / (k.leaves || 1))))); return g;
   });
 }
@@ -81,9 +104,13 @@ const PLACE = /* glsl */`
   attribute vec4 aAt, aOff, aNor, aCol, aThr, aLig; attribute vec4 m0, m1, m2, aVary; // aVary: row in the light table, brightness, hue, size of the leaves
   uniform float uScale; uniform vec2 uWind;
   vec3 plantAt(out mat3 turn) {
-    vec3 p = (aAt.xyz + aOff.xyz * aVary.w) * uScale; vec4 q = vec4(p, 1.0); vec3 w = vec3(dot(m0, q), dot(m1, q), dot(m2, q)); turn = transpose(mat3(m0.xyz, m1.xyz, m2.xyz));
+    float size = aVary.w;
+    #ifdef SEEN // leaves right in front of a visitor's face make way
+      if (aAt.w > 0.0) { vec4 c = vec4(aAt.xyz * uScale, 1.0); size *= smoothstep(0.35, 1.15, distance(vec3(dot(m0, c), dot(m1, c), dot(m2, c)), cameraPosition)); }
+    #endif
+    vec3 p = (aAt.xyz + aOff.xyz * size) * uScale; vec4 q = vec4(p, 1.0); vec3 w = vec3(dot(m0, q), dot(m1, q), dot(m2, q)); turn = transpose(mat3(m0.xyz, m1.xyz, m2.xyz));
     float h = w.y - m1.w, a = uWind.x + m0.w * 0.7 + m2.w * 0.9; w.xz += uWind.y * h * h * 0.0011 * vec2(sin(a * 1.1), cos(a * 0.83));
-    if (aAt.w > 0.5) w += uWind.y * min(h, 1.5) * 0.0045 * vec3(sin(uWind.x * 2.3 + w.x * 5.0 + w.z * 3.0), sin(uWind.x * 2.9 + w.z * 6.0), cos(uWind.x * 1.9 + w.z * 5.0 - w.y * 4.0));
+    if (aAt.w > 0.0) w += uWind.y * min(h, 1.5) * 0.0045 * vec3(sin(uWind.x * 2.3 + w.x * 5.0 + w.z * 3.0), sin(uWind.x * 2.9 + w.z * 6.0), cos(uWind.x * 1.9 + w.z * 5.0 - w.y * 4.0));
     return w;
   }`;
 const VERT = /* glsl */`
@@ -97,12 +124,12 @@ const VERT = /* glsl */`
     vec3 w = n * n; return w.z * texelFetch(tCube, ivec2(n.z > 0.0 ? 0 : 1, row), 0).rgb + w.x * texelFetch(tCube, ivec2(n.x > 0.0 ? 3 : 2, row), 0).rgb + w.y * texelFetch(tCube, ivec2(n.y > 0.0 ? 4 : 5, row), 0).rgb;
   }
   void main() {
-    mat3 turn; vWorld = plantAt(turn); vN = normalize(turn * aNor.xyz); int row = int(aVary.x + 0.5); vTrunk = vec4(aAt.xyz * uScale, aOff.w);
+    mat3 turn; vWorld = plantAt(turn); vN = normalize(turn * aNor.xyz); int row = int(aVary.x + 0.5); vTrunk = vec4(aAt.xyz * uScale, aOff.w * 32767.0);
     vec3 l = aLig.xyz * aLig.xyz; vOwn = l; vFrontSky = six(vN, row) * l.x * uTint; vBackSky = six(-vN, row) * l.y * uTint; vShare = texelFetch(tCube, ivec2(6, row), 0).r;
     vec3 vary = vec3(1.0 + 0.10 * aVary.z, 1.0, 1.0 - 0.10 * aVary.z) * aVary.y; vCol = vec4(aCol.rgb * aCol.rgb * mix(vec3(1.0), vary, step(0.01, aLig.w)), aCol.a); vThr = vec4(aThr.rgb * aThr.rgb * vary, aThr.a);
     vec4 mvPosition = viewMatrix * vec4(vWorld, 1.0); gl_Position = projectionMatrix * mvPosition;
     #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
-      vDirectionalShadowCoord[0] = directionalShadowMatrix[0] * vec4(vWorld + uSun * 0.03 + (aAt.w < 0.5 ? vN * 0.03 : vec3(0.0)), 1.0);
+      vDirectionalShadowCoord[0] = directionalShadowMatrix[0] * vec4(vWorld + uSun * 0.03 + (aAt.w > 0.0 ? vec3(0.0) : vN * 0.03), 1.0);
     #endif
     #include <fog_vertex>
   }`;
@@ -125,9 +152,9 @@ const FRAG = /* glsl */`
   float sunHere() {
     #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
       vec3 c = vDirectionalShadowCoord[0].xyz / vDirectionalShadowCoord[0].w; vec2 e = min(c.xy, 1.0 - c.xy); float k = smoothstep(0.0, 0.03, min(e.x, e.y)); if (k <= 0.0) return vShare * 0.55;
-      vec2 t = 1.0 / directionalLightShadows[0].shadowMapSize; float a = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853; vec2 x = vec2(cos(a), sin(a)) * t * 1.6, y = vec2(-x.y, x.x);
-      float s = texture2DCompare(directionalShadowMap[0], c.xy + x, c.z) + texture2DCompare(directionalShadowMap[0], c.xy - x, c.z) + texture2DCompare(directionalShadowMap[0], c.xy + y * 0.6, c.z) + texture2DCompare(directionalShadowMap[0], c.xy - y * 0.6, c.z);
-      return mix(vShare * 0.55, s * 0.25, k);
+      vec2 m = directionalLightShadows[0].shadowMapSize, q = c.xy * m - 0.5, f = fract(q), a = (floor(q) + 0.5) / m, b = a + 1.0 / m; // the four nearest dots of the map, blended: no grain, however close one looks
+      float s = mix(mix(texture2DCompare(directionalShadowMap[0], a, c.z), texture2DCompare(directionalShadowMap[0], vec2(b.x, a.y), c.z), f.x), mix(texture2DCompare(directionalShadowMap[0], vec2(a.x, b.y), c.z), texture2DCompare(directionalShadowMap[0], b, c.z), f.x), f.y);
+      return mix(vShare * 0.55, s, k);
     #else
       return vShare * 0.55;
     #endif
@@ -151,7 +178,7 @@ const DEPTH_FRAG = /* glsl */`
   void main() { gl_FragColor = packDepthToRGBA(gl_FragCoord.z); }`;
 
 export async function createPlants({ lights, trees }) {
-  const full = QUALITY.plants, [first, more] = await Promise.all([pack('plants'), full > 0.37 ? pack('plants-more') : null]), meta = first.meta, names = Object.keys(meta.kinds);
+  const full = QUALITY.plants, first = await pack('plants'), meta = first.meta, names = Object.keys(meta.kinds);
   const wind = { value: new THREE.Vector2(0, reducedMotion ? 0 : 1) }, group = new THREE.Group(), kinds = [], rows = []; group.name = 'Plants';
   let seed = 5; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (const name of names) {
@@ -170,10 +197,10 @@ export async function createPlants({ lights, trees }) {
   const shared = { tCube: { value: table }, uWind: wind, uSun: { value: lights.sunDir }, uSunLight: { value: lights.sunLight } };
 
   for (const kind of kinds) {
-    const k = meta.kinds[kind.name], n = kind.items.length, uniforms = () => ({ ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...shared, uScale: { value: k.scale }, uTint: { value: new THREE.Vector3(...(k.tint ?? [1, 1, 1])) }, uGlow: { value: new THREE.Vector3(...(k.glow ?? [1, 1, 1])) }, uOwn: { value: k.light ?? 1.2 }, uScatter: { value: k.scatter ?? 1 }, ...(trees.uniforms && { tBark: trees.uniforms.tBark, uBarkColour: trees.uniforms.uColour }) });
-    const material = new THREE.ShaderMaterial({ name: `Plant_${kind.name}`, defines: trees.uniforms && k.solid?.length ? { BARK: '' } : {}, uniforms: uniforms(), vertexShader: VERT, fragmentShader: FRAG, fog: true, lights: true, side: THREE.DoubleSide });
-    const depth = new THREE.ShaderMaterial({ uniforms: { uScale: { value: k.scale }, uWind: { value: new THREE.Vector2() } }, vertexShader: `#include <common>\n${PLACE}\nvoid main() { mat3 turn; gl_Position = projectionMatrix * viewMatrix * vec4(plantAt(turn), 1.0); }`, fragmentShader: DEPTH_FRAG, side: THREE.DoubleSide });
-    const levels = build(kind.name, meta, first, more, full);
+    const k = meta.kinds[kind.name], n = kind.items.length, uniforms = () => ({ ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...shared, uScale: { value: k.scale * 32767 }, uTint: { value: new THREE.Vector3(...(k.tint ?? [1, 1, 1])) }, uGlow: { value: new THREE.Vector3(...(k.glow ?? [1, 1, 1])) }, uOwn: { value: k.light ?? 1.2 }, uScatter: { value: k.scatter ?? 1 }, ...(trees.uniforms && { tBark: trees.uniforms.tBark, uBarkColour: trees.uniforms.uColour }) });
+    const material = new THREE.ShaderMaterial({ name: `Plant_${kind.name}`, defines: { SEEN: '', ...(trees.uniforms && k.solid?.length && { BARK: '' }) }, uniforms: uniforms(), vertexShader: VERT, fragmentShader: FRAG, fog: true, lights: true, side: THREE.DoubleSide });
+    const depth = new THREE.ShaderMaterial({ uniforms: { uScale: { value: k.scale * 32767 }, uWind: { value: new THREE.Vector2() } }, vertexShader: `#include <common>\n${PLACE}\nvoid main() { mat3 turn; gl_Position = projectionMatrix * viewMatrix * vec4(plantAt(turn), 1.0); }`, fragmentShader: DEPTH_FRAG, side: THREE.DoubleSide });
+    const levels = build(kind.name, meta, first, null, full);
     const mesh = (g, extra) => { for (const a of ['m0', 'm1', 'm2', 'aVary']) g.setAttribute(a, new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(extra ? THREE.StaticDrawUsage : THREE.DynamicDrawUsage)); const m = new THREE.Mesh(g, material); m.frustumCulled = false; m.matrixAutoUpdate = false; group.add(m); return m; };
     const put = (g, item, grow) => { const i = g.instanceCount++, a = g.attributes; a.m0.array.set(item.M.subarray(0, 4), i * 4); a.m1.array.set(item.M.subarray(4, 8), i * 4); a.m2.array.set(item.M.subarray(8, 12), i * 4); a.aVary.array.set([item.row, item.light, item.hue, grow], i * 4); };
     kind.put = put; kind.meshes = levels.map((g, i) => { g.instanceCount = 0; const m = mesh(g); m.name = `${kind.name}_${i}`; m.visible = false; m.receiveShadow = true; m.layers.set(2); return m; });
@@ -181,19 +208,32 @@ export async function createPlants({ lights, trees }) {
     const c = mesh(caster, true); c.name = `${kind.name}_shadow`; c.castShadow = true; c.customDepthMaterial = depth; c.layers.set(CASTERS); for (const item of kind.items) if (Math.hypot(item.ball.center.x - 12, item.ball.center.z) < 70) put(caster, item, caster.userData.grow); kind.caster = c;
   }
 
-  const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), last = new THREE.Matrix4(), eye = new THREE.Vector3();
-  function update(time, camera, force) {
-    wind.value.x = time; camera.updateMatrixWorld(); m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); if (m4.equals(last) && !force) return; last.copy(m4); frustum.setFromProjectionMatrix(m4); eye.setFromMatrixPosition(camera.matrixWorld);
-    const zoom = 1 / camera.projectionMatrix.elements[5] / 0.36; // a long lens sees further
+  const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), last = new THREE.Matrix4(), eye = new THREE.Vector3(); let seen = 0;
+  /** `height` = how high the picture is, in pixels: the smaller a leaf appears in it, the simpler its plant can be. */
+  function update(time, camera, height = 1080) {
+    wind.value.x = time; viewMatrix(camera, m4); if (m4.equals(last) && height === seen) return; last.copy(m4); seen = height; frustum.setFromProjectionMatrix(m4); eye.setFromMatrixPosition(camera.matrixWorld);
+    const zoom = 1 / camera.projectionMatrix.elements[5] / 0.36, fine = 1080 / height; // a long lens sees further
     for (const kind of kinds) {
       for (const m of kind.meshes) m.geometry.instanceCount = 0;
       for (const item of kind.items) {
         if (!item.off && frustum.intersectsSphere(item.ball)) {
-          const d = Math.max(0, item.ball.center.distanceTo(eye) - item.ball.radius * 0.6) * zoom / Math.max(1, item.ball.radius / 1.6), i = d < LEVELS[0].reach ? 0 : d < LEVELS[1].reach ? 1 : 2; if (d > QUALITY.reach) continue;
+          const d = Math.max(0, item.ball.center.distanceTo(eye) - item.ball.radius * 0.6) * zoom / Math.max(1, item.ball.radius / 1.6); if (d > QUALITY.reach) continue; let i = 0; while (d * fine >= LEVELS[i].reach) i++;
           kind.put(kind.meshes[i].geometry, item, kind.meshes[i].geometry.userData.grow);
         }
       }
       for (const m of kind.meshes) { const n = m.geometry.instanceCount; m.visible = n > 0 && m.geometry.index.count > 0; if (n) for (const k of ['m0', 'm1', 'm2', 'aVary']) { const a = m.geometry.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } }
+    }
+  }
+  /** The rest of the leaves, for plants right next to the visitor: fetched after the start and built one kind at a time. (Their shadows need no more than the first ones.) */
+  async function finer(breathe) {
+    if (full <= 0.37) return; const more = await pack('plants-more');
+    for (const kind of kinds) {
+      await breathe();
+      build(kind.name, meta, first, more, full).forEach((g, i) => {
+        const m = kind.meshes[i], old = m.geometry; for (const a of ['m0', 'm1', 'm2', 'aVary']) g.setAttribute(a, old.attributes[a]); g.instanceCount = 0; m.geometry = g;
+        for (const a of Object.keys(old.attributes)) old.deleteAttribute(a); if (!i) old.setIndex(null); old.dispose(); // the shadow goes on using the lists of the old one
+      });
+      last.identity();
     }
   }
   /** Leave out what stands higher than y, when the building is opened. */
@@ -205,5 +245,5 @@ export async function createPlants({ lights, trees }) {
     }
     last.identity();
   }
-  return { group, update, below, kinds, wind };
+  return { group, update, finer, below, kinds, wind };
 }

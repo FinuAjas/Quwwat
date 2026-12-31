@@ -18,7 +18,7 @@ const X = { L: [[0, 32], [0.15, 40], [3.24, 220], [3.39, 229], [4.86, 321], [6.5
 const FRONT = [[0, 975], [1.62, 878], [1.82, 868], [2.65, 796], [2.87, 787], [3.34, 776], [3.49, 767], [5.49, 645], [5.64, 636], [6.16, 608], [6.31, 599], [7.95, 488]], BACK = [[0, 24], [1.62, 118], [1.82, 127], [2.65, 180], [2.87, 189], [3.34, 225], [3.49, 233], [5.49, 342], [5.64, 350], [6.16, 368], [6.31, 376], [7.95, 488]];
 const HALL_X = [[12.17, 779], [16.24, 1020]], HALL_Y = [[1.62, 886], [5.75, 631], [7.95, 488], [10.15, 368], [13.44, 182]];
 function through(table, v) { let i = 1; while (i < table.length - 1 && v > table[i][0]) i++; const [a, A] = table[i - 1], [b, B] = table[i]; return A + ((v - a) / (b - a)) * (B - A); }
-const BOXES = ['14 478 780 520', '1006 478 780 520', '14 6 780 500', '1006 6 780 500', '590 340 620 413'];
+const BOXES = ['14 478 780 520', '1006 478 780 520', '14 6 780 500', '1006 6 780 500', '590 340 620 413'], HALL = [[5.2, '590 560 620 413'], [10.4, BOXES[4]], [99, '640 12 620 413']]; // the lobby is longer than the picture: entrance, lift, back stairs
 const PICTURE = './public/assets/images/good-hope/floor-plan-1200.webp';
 
 /** The floor plan, showing the part of one flat (or of the lift lobby). */
@@ -29,7 +29,7 @@ export function flatPlan() {
     el: box,
     show(flat) { if (!image.hasAttribute('href')) image.setAttribute('href', PICTURE); svg.setAttribute('viewBox', BOXES[flat]); }, // the picture is fetched when it is needed
     set(at, yaw) {
-      const flat = roomAt(at.x, at.z)?.[0] ?? 0, y = -at.z; if (flat === LOBBY) return place(you, through(HALL_X, at.x), through(HALL_Y, y), yaw);
+      const flat = roomAt(at.x, at.z)?.[0] ?? 0, y = -at.z; if (flat === LOBBY) { const part = HALL.find(([to]) => y < to)[1]; if (svg.getAttribute('viewBox') !== part) svg.setAttribute('viewBox', part); return place(you, through(HALL_X, at.x), through(HALL_Y, y), yaw); }
       const { side, back } = FLATS[flat]; place(you, through(X[side], side === 'R' ? WIDTH - at.x : at.x), through(back ? BACK : FRONT, back ? DEPTH - y : y), yaw);
     },
   };

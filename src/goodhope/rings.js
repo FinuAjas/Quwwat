@@ -6,7 +6,7 @@ const MOST = 28;
 export function createRings({ scene, renderer }) {
   const geometry = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), strength = new THREE.InstancedBufferAttribute(new Float32Array(MOST), 1); geometry.setAttribute('strength', strength);
   const material = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { bright: { value: 1 } },
+    name: 'Rings', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { bright: { value: 1 } },
     vertexShader: 'attribute float strength; varying vec2 p; varying float s; void main() { p = position.xz; s = strength; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */`
       uniform float bright; varying vec2 p; varying float s;

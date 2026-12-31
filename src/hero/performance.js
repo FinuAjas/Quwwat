@@ -1,53 +1,103 @@
-import { CONFIG, QUALITY, TIER } from './config.js';
+import { QUALITY, TIER } from './config.js';
+import { stepDown } from './tier.js';
 
 /**
- * Runtime performance helpers:
- *  - adaptive pixel ratio (drops resolution when frames are slow, recovers when fast)
- *  - pauses rendering when the hero is scrolled off-screen or the tab is hidden
- *  - optional ?debug HUD with fps / draw calls / triangles
+ * Keeps the model fluid on every device: the picture gets only as many pixels as the graphics card manages, fewer while
+ * the view moves, more when it rests and one looks closely. If that is not enough, the model itself gets simpler.
+ *
+ * What a picture costs is measured by waiting for the graphics card before and after it. The time from one picture to the
+ * next would not tell: screens hold it at their own pace, and phones and laptops that save power at half of it. It only
+ * says when to look closer. `calibrate` measures before the model is shown, `frame` now and then afterwards.
+ *
+ * Also: no drawing while the model is scrolled out of view or covered; ?debug shows the numbers.
  */
-export function createPerformance(renderer, container, { onPixelRatio = () => {} } = {}) {
-  const p = CONFIG.perf;
-  const maxRatio = Math.min(devicePixelRatio, QUALITY.pixelRatio);
-  let ratio = maxRatio;
-  let frames = 0, acc = 0, last = performance.now(), cooldown = 0;
-  let visible = true, paused = false, ignore = false;
+const MOVING = 14, RESTING = 30; // milliseconds a picture may take: while the view moves, and while only people, cars and leaves do
+const BLURRED = [0.95, 0.8]; // with fewer pixels than this per pixel of the page (width and height), rather draw a simpler model: the first step, the second
+const NOTE = 0.08, HOPELESS = 400, POOR = 45, USELESS = 160; // changes smaller than this are not worth the effort; a picture that takes this long (ms) needs no closer look; if it takes that long with the fewest pixels, a lower tier is better next time; or no live model at all
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-  new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { threshold: 0.01 }).observe(container);
-  const active = () => visible && !paused; // hidden tabs already stop requestAnimationFrame
+/** `setShare` comes from createScene. `setDetail(n)` makes the model simpler: 0 = all of it, up to `details` steps. */
+export function createPerformance({ renderer, container, camera, post, setShare, setDetail = () => {}, details = 0 }) {
+  const gl = renderer.getContext(), pixel = new Uint8Array(4);
+  let still = 1, moving = 1, detail = 0, fixed = 4; // shares of the full width and height, at rest and in motion; fixed = ms of a picture that do not depend on its size
+  let shown = true, paused = false, ignore = 0, last = 0, sum = 0, count = 0, longest = 0, next = 0, cost = 0, rest = 0, simplified = 0;
+  new IntersectionObserver(([e]) => { shown = e.isIntersecting; }, { threshold: 0.01 }).observe(container);
 
-  const debug = new URLSearchParams(location.search).has('debug');
+  const settle = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); // the answer only comes when everything is drawn
+  function measure(draw) { settle(); const t = performance.now(); draw(); settle(); return performance.now() - t; }
+
+  // ---- does the view move? ----
+  const seen = new Float32Array(16), resting = () => rest > 8 || moving >= still;
+  /** Call when the camera stands where the next picture is taken from. */
+  function look() {
+    const e = camera.matrixWorld.elements; let turn = 0, step = 0;
+    for (let i = 0; i < 15; i++) { const d = Math.abs(e[i] - seen[i]); if (i < 12) turn = Math.max(turn, d); else step = Math.max(step, d); }
+    seen.set(e); rest = turn > 6e-5 || step > 8e-4 ? 0 : rest + 1; post.setSharpness(resting() ? 1 : moving / still);
+  }
+
+  // ---- how many pixels? ----
+  const full = () => renderer.getPixelRatio() / still; // pixels of the picture per pixel of the page when nothing is saved
+  const least = () => { const page = container.clientWidth * container.clientHeight || 1e6; return clamp(Math.max(0.62, Math.sqrt(3e5 / page)) / full(), 0.3, 1); };
+  /** The share at which a picture takes `goal` ms, when it took `ms` with `share`. */
+  function fitting(ms, share, goal) { const f = Math.min(fixed, ms * 0.6, goal * 0.7); return clamp(share * Math.sqrt((goal - f) / Math.max(ms - f, 0.1)), least(), 1); }
+  function set(s, m) { if (s < 1 && Math.abs(s / still - 1) < NOTE) s = Math.max(still, m); still = s; moving = Math.min(m, s); setShare(still); post.setSharpness(resting() ? 1 : moving / still); }
+  /** Would `share` make the picture so blurred that the model should rather get simpler? */
+  const blurred = (share) => detail < details && (share * full() < BLURRED[detail] || share <= least() * 1.02);
+  function simpler() { setDetail(++detail); simplified = performance.now(); }
+  function adapt(ms, slow) {
+    const idle = resting() && moving < still, goal = idle ? RESTING : MOVING, now = idle ? still : moving;
+    if (ms > goal * 0.7 && ms < goal * (slow ? 1.02 : 1.25)) return false;
+    const want = fitting(ms, now, goal);
+    if (ms > goal && blurred(want)) simpler();
+    else if (detail && now === 1 && ms < goal * 0.45 && performance.now() - simplified > 20000) setDetail(--detail);
+    else if (Math.abs(want / now - 1) < NOTE && !(want === 1 && now < 1)) return false;
+    if (idle) set(Math.max(want, moving), moving); else set(ms > goal ? Math.max(want, Math.min(still, fitting(ms, now, RESTING))) : Math.max(still, want), want);
+    ignore = 3; return true;
+  }
+
+  /** Before the model is shown: finds the right number of pixels with a few pictures. Returns false if it is too slow for this device whatever one does. */
+  async function calibrate(draw) {
+    await search(draw); if (cost > POOR && detail === details && moving <= least() * 1.05) stepDown(); return cost < USELESS;
+  }
+  async function search(draw) {
+    if (document.hidden) await new Promise((done) => { document.addEventListener('visibilitychange', done, { once: true }); }); // browsers slow down tabs in the background
+    const time = () => { const a = measure(draw); return a > 80 ? a : Math.min(a, measure(draw)); };
+    rest = 99; post.setSharpness(1); const ms = cost = time(); if (ms <= MOVING) return;
+    if (ms > HOPELESS) { while (detail < details) simpler(); set(least(), least()); cost = measure(draw); return; }
+    const small = clamp(0.9 / full(), least(), 0.7); post.setSharpness(small); let less = time(); // the same with fewer pixels: what is left does not depend on their number
+    fixed = clamp(less - ((ms - less) * small * small) / (1 - small * small), 0, less);
+    while (blurred(fitting(less, small, MOVING))) { simpler(); const t = time(); fixed = Math.max(0, fixed - Math.max(0, less - t)); less = t; }
+    const m = fitting(less, small, MOVING), s = fitting(less, small, RESTING); cost = less; set(s < m * 1.15 ? m : s, m);
+    post.setSharpness(moving / still); draw(); rest = 0; // both pictures have been used once: no pause when the view starts to move
+  }
+
+  // ---- the running picture ----
   let hud = null;
-  if (debug) {
+  if (new URLSearchParams(location.search).has('debug')) {
     hud = document.createElement('pre');
     hud.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99;margin:0;padding:6px 8px;background:rgba(0,0,0,.6);color:#9f9;font:11px/1.35 ui-monospace,monospace;border-radius:6px;pointer-events:none';
     document.body.appendChild(hud);
   }
+  const pace = () => (rest > 30 && QUALITY.calm ? 1000 / QUALITY.calm - 4 : TIER === 'ultra' ? 0 : 9); // ms between two pictures at least: very fast screens get every second one, and so do phones at rest, which keeps them cool
 
-  /** Call once per rendered frame. Returns false when rendering should be skipped. */
+  /** Once per refresh of the screen: is a picture due? */
   function tick() {
     const now = performance.now();
-    const dt = now - last; last = now;
-    if (!active()) return false;
-    if (dt < 250 && !ignore) { acc += dt; frames++; } // ignore stalls (tab switches, GC)
-    ignore = false;
-    if (frames >= p.sampleFrames) {
-      const avg = acc / frames;
-      if (cooldown-- <= 0) {
-        let next = ratio;
-        if (avg > p.slowMs && ratio > p.minPixelRatio) next = Math.max(p.minPixelRatio, ratio - p.step);
-        else if (avg < p.fastMs && ratio < maxRatio) next = Math.min(maxRatio, ratio + p.step);
-        if (next !== ratio) { ratio = next; renderer.setPixelRatio(ratio); renderer.setSize(container.clientWidth, container.clientHeight, false); onPixelRatio(ratio); cooldown = 2; }
-      }
-      if (hud) {
-        const i = renderer.info.render;
-        hud.textContent = `${TIER} tier\nfps   ${(1000 / avg).toFixed(0)}\ndpr   ${ratio.toFixed(2)}\ncalls ${i.calls}\ntris  ${(i.triangles / 1e6).toFixed(2)}M`;
-      }
-      frames = 0; acc = 0;
-    }
-    return true;
+    if (!shown || paused) { last = 0; return false; }
+    if (now - last < pace()) return false;
+    if (ignore) ignore--; else if (last) { sum += now - last; longest = Math.max(longest, now - last); count++; }
+    last = now; return true;
   }
-  /** This frame does extra work (a thumbnail): it says nothing about how fast the scene runs. */
-  const ignoreFrame = () => { ignore = true; };
-  return { tick, ignoreFrame, setPaused: (v) => { paused = v; }, get pixelRatio() { return ratio; } };
+  /** Draws a picture. If they come slowly, or could perhaps be sharper, it is timed as well. */
+  function frame(draw) {
+    if (ignore || !(count >= 20 || (sum > 500 && count > 1))) return draw();
+    const now = performance.now(), mean = (sum - longest) / (count - 1), calm = rest > 30 && QUALITY.calm, slow = mean > (resting() && moving < still ? RESTING : MOVING) * 1.45 && !calm; // without the longest one: a hiccup says nothing
+    sum = count = longest = 0;
+    if (hud) { const i = renderer.info.render; hud.textContent = `${TIER} tier, detail ${detail}\n${(1000 / mean).toFixed(0)} pictures/s, ${cost.toFixed(1)} ms\n${(renderer.getPixelRatio() * post.sharpness).toFixed(2)} of ${full().toFixed(2)} pixels\n${i.calls} calls, ${(i.triangles / 1e6).toFixed(2)} M triangles`; }
+    if ((!slow && still === 1 && moving === 1) || now < next) return draw();
+    cost = Math.min(measure(draw), mean * 1.3); next = adapt(cost, slow) ? 0 : now + 2500;
+  }
+  /** The next picture does extra work: it says nothing about how fast the scene runs. */
+  const ignoreFrame = () => { ignore = 2; sum = count = longest = 0; };
+  return { tick, frame, look, calibrate, ignoreFrame, setPaused: (v) => { paused = v; }, get state() { return { still, moving, detail, cost, fixed, sharp: resting() }; } };
 }

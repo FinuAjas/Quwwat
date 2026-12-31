@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG, QUALITY } from './config.js';
 import { LIVE, bitmap, bytes, json } from './prefetch.js';
+import { viewMatrix } from './view.js';
 
 /**
  * The forest: about 19,000 photoreal trees.
@@ -8,13 +9,15 @@ import { LIVE, bitmap, bytes, json } from './prefetch.js';
  * Every tree type was modelled leaf by leaf and photographed offline (tools/live3d) from 64 directions, once lit by
  * the sun and once by the sky. Here each tree is one flat card that always faces the camera and blends the three
  * photographs taken nearest to the current viewing direction, shifted by their stored depth, so a tree turns and
- * keeps its volume as the camera moves. That costs two triangles per tree, and its leaves carry path-traced light.
+ * keeps its volume as the camera moves. That costs eight triangles per tree, and its leaves carry path-traced light.
  * (Trees close to the camera are replaced by real branch-and-leaf models: see trees.js.)
  *
  * What the photographs cannot know is the light around each tree. `createSiteLight` works that out once at load, for
  * the whole valley: how high the shade of the surrounding trees and hills reaches, and how closed the canopy is.
  */
-const PATH = `${LIVE}trees/`;
+const PATH = `${LIVE}trees/`, FIRST = 64; // pixels of the photographs the scene starts with, see `finer`
+/** Drawing order (renderOrder) of the solid things: whatever hides others first, so that hidden parts need not be computed. */
+export const ORDER = { forest: 1, ground: 2 };
 /** A tree so close that it would fill the whole view dissolves: gone / fully there at these distances from the camera, in tree radii (or CONFIG.forest.tooClose). */
 export const TOO_CLOSE = CONFIG.forest?.tooClose ?? [1.8, 2.5];
 
@@ -58,6 +61,17 @@ function readTrees(buffer) {
   const list = new Array(n);
   for (let i = 0; i < n; i++) list[i] = { x: q[i * 3] / 40, y: q[i * 3 + 1] / 100, z: q[i * 3 + 2] / 40, s: b[i] / 80, type: b[n + i] & 127, mirror: b[n + i] >> 7, light: (b[2 * n + i] - 128) / 32, hue: (b[3 * n + i] - 128) / 32 };
   return list;
+}
+
+/** The trees of the list stand in a circle, the land is a square: its corners get trees like those at the rim of the circle. */
+function plantCorners(trees, heightAt, reach, gap = 10.5) {
+  const { minX, maxX, minZ, maxZ } = heightAt.bounds, rim = trees.filter((t) => Math.hypot(t.x, t.z) > reach - 150), key = (x, z) => Math.round(x / gap) * 4096 + Math.round(z / gap), taken = new Set();
+  for (const t of rim) for (const dx of [-0.8, 0, 0.8]) for (const dz of [-0.8, 0, 0.8]) taken.add(key(t.x + dx * gap, t.z + dz * gap));
+  let seed = 41; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let gx = minX + 3; gx < maxX - 3; gx += gap) for (let gz = minZ + 3; gz < maxZ - 3; gz += gap) {
+    const x = gx + rnd() * gap * 0.7, z = gz + rnd() * gap * 0.7; if (Math.hypot(x, z) < reach || taken.has(key(x, z)) || rnd() > 0.95) continue;
+    trees.push({ ...rim[(rnd() * rim.length) | 0], x, y: heightAt(x, z), z });
+  }
 }
 
 /**
@@ -105,10 +119,12 @@ const VERT = /* glsl */`
   attribute vec4 aKind;  // type, mirrored, brightness, hue
   uniform vec4 uShape[TYPES]; // middle of the tree (x east, y north, z up) and radius, in metres at scale 1
   uniform float uCrown[TYPES]; // width of the crown (radius, metres at scale 1)
-  uniform vec2 uSide, uFade; uniform float uGrow; uniform vec3 uSunTree;
+  uniform vec2 uSide, uFade; uniform float uGrow, uNearer[TYPES]; uniform vec3 uSunTree; uniform sampler2D tOutline;
   varying vec4 vA, vB, vC; varying vec3 vWeight, vWorld; varying vec2 vTint; varying float vFade, vSize;
-  flat varying vec4 vCell0, vCrown; flat varying vec3 vCell1; flat varying vec3 vToCam; flat varying vec2 vHill;
+  varying vec4 vCell0, vCrown; varying vec3 vCell1, vToCam; varying vec2 vHill;
   ${OCT_GLSL}
+  // how far a tree reaches towards this corner of its card (position.z), in one of the photographs: tools/live3d/tree_outlines.py
+  float outline(vec2 cell) { return texelFetch(tOutline, ivec2(position.z + 0.5, (floor(aKind.x + 0.5) * FRAMES + cell.y) * FRAMES + cell.x + 0.5), 0).r * 1.25; }
   void view(vec2 cell, vec3 q, vec3 ray, float R, out vec4 o) {
     vec3 d = octDir(cell / (FRAMES - 1.0)), r, u; octBasis(d, r, u);
     float k = dot(ray, d); vec3 hit = q - ray * (dot(q, d) / k);
@@ -123,20 +139,20 @@ const VERT = /* glsl */`
     vec4 shape = uShape[int(aKind.x + 0.5)]; float s = aPos.w * uGrow, R = shape.w * s;
     vec3 mid = aPos.xyz + toWorld(mirrorTree(shape.xyz, uSide, mirrored)) * s;
     #ifdef SUN_VIEW // the tree as the sun sees it, for the shadow map
-      vec3 r, u; octBasis(uSunTree, r, u); vec3 q = (r * position.x + u * position.y) * R;
-      vWorld = mid + toWorld(mirrorTree(q, uSide, mirrored)); vA = vec4(position.xy * vec2(0.5, -0.5) + 0.5, aKind.x, 0.0);
+      vec2 at = position.xy * 1.083; vec3 r, u; octBasis(uSunTree, r, u); vec3 q = (r * at.x + u * at.y) * R;
+      vWorld = mid + toWorld(mirrorTree(q, uSide, mirrored)); vA = vec4(at * vec2(0.5, -0.5) + 0.5, aKind.x, 0.0);
       gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
     #else
       vec3 cam = mirrorTree(toTree(cameraPosition - mid), uSide, mirrored); float dist = length(cam); vec3 d = cam / dist, r, u; octBasis(d, r, u);
-      vFade = smoothstep(uFade.x, uFade.y, dist);
-      vec3 q = (r * position.x + u * position.y) * R, ray = normalize(q - cam);
+      vFade = smoothstep(uFade.x, uFade.y, dist * uNearer[int(aKind.x + 0.5)]);
       vec2 g = clamp(octUv(d), 0.0, 1.0) * (FRAMES - 1.0);
       #ifdef HILLS // so far away that the nearest photograph alone will do
-        vec2 b = floor(g + 0.5); view(b, q, ray, R, vA); vCell0 = vec4(b, b); vCell1 = vec3(b, aKind.x);
+        vec2 b = floor(g + 0.5), at = position.xy * outline(b); vec3 q = (r * at.x + u * at.y) * R, ray = normalize(q - cam); view(b, q, ray, R, vA); vCell0 = vec4(b, b); vCell1 = vec3(b, aKind.x);
       #else
-        vec2 b = min(floor(g), FRAMES - 2.0), f = g - b, b1 = b + (f.x > f.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
-        view(b, q, ray, R, vA); view(b1, q, ray, R, vB); view(b + 1.0, q, ray, R, vC);
-        vWeight = pow(vec3(1.0 - max(f.x, f.y), abs(f.x - f.y), min(f.x, f.y)), vec3(3.0)); vWeight /= vWeight.x + vWeight.y + vWeight.z; // mostly the nearest photograph: crisp leaves
+        vec2 b = min(floor(g), FRAMES - 2.0), f = g - b, b1 = b + (f.x > f.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0)), at = position.xy * max(outline(b), max(outline(b1), outline(b + 1.0)));
+        vec3 q = (r * at.x + u * at.y) * R, ray = normalize(q - cam); view(b, q, ray, R, vA); view(b1, q, ray, R, vB); view(b + 1.0, q, ray, R, vC);
+        vWeight = pow(vec3(1.0 - max(f.x, f.y), abs(f.x - f.y), min(f.x, f.y)), vec3(mix(3.0, 7.0, smoothstep(70.0, 200.0, dist)))); vWeight /= vWeight.x + vWeight.y + vWeight.z; // mostly the nearest photograph: crisp leaves
+        vWeight = max(vWeight - 0.05, 0.0); vWeight /= vWeight.x + vWeight.y + vWeight.z; // the ones that would hardly show are left out
         vCell0 = vec4(b, b1); vCell1 = vec3(b + 1.0, aKind.x);
       #endif
       vTint = aKind.zw; vSize = R;
@@ -153,14 +169,14 @@ const FRAG = /* glsl */`
   precision highp sampler2DArray;
   #include <common>
   #include <fog_pars_fragment>
-  uniform sampler2DArray tLeaf, tShade; uniform vec4 uLight[TYPES]; // rgb: colour of sky light on the leaves, w: scale of the sunlit photograph
+  uniform sampler2DArray tLeaf, tShade; uniform float uFramePx; uniform vec4 uLight[TYPES]; // rgb: colour of sky light on the leaves, w: scale of the sunlit photograph
   uniform vec3 uSunColor, uSkyColor; uniform vec2 uTune;
   varying vec4 vA, vB, vC; varying vec3 vWeight, vWorld; varying vec2 vTint; varying float vFade, vSize;
-  flat varying vec4 vCell0, vCrown; flat varying vec3 vCell1; flat varying vec3 vToCam; flat varying vec2 vHill;
+  varying vec4 vCell0, vCrown; varying vec3 vCell1, vToCam; varying vec2 vHill;
   ${SITE_LIGHT_GLSL}${SOLID}
-  void photo(vec4 v, vec2 cell, float w, inout vec4 sun, inout vec2 rest) {
-    if (w < 0.004) return;
-    vec2 dx = dFdx(v.xy) * (0.7 / FRAMES), dy = dFdy(v.xy) * (0.7 / FRAMES); // half a mip level sharper than the default
+  void photo(vec4 v, vec4 d, vec2 cell, float w, inout vec4 sun, inout vec2 rest) {
+    if (w < 0.002) return;
+    vec2 dx = d.xy * (0.7 / FRAMES), dy = d.zw * (0.7 / FRAMES); // half a mip level sharper than the default
     float h = textureGrad(tShade, vec3((cell + clamp(v.xy, 0.01, 0.99)) / FRAMES, vCell1.z), dx, dy).g * 2.0 - 1.0;
     vec2 uv = v.xy + v.zw * h; vec2 inside = step(0.004, uv) * step(uv, vec2(0.996));
     vec3 p = vec3((cell + uv) / FRAMES, vCell1.z); vec4 a = textureGrad(tLeaf, p, dx, dy); vec2 b = textureGrad(tShade, p, dx, dy).rg;
@@ -168,14 +184,17 @@ const FRAG = /* glsl */`
   }
   float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
   void main() {
-    vec4 sun = vec4(0.0); vec2 rest = vec2(0.0);
-    #ifdef HILLS
-      photo(vA, vCell0.xy, 1.0, sun, rest);
-    #else
-      photo(vA, vCell0.xy, vWeight.x, sun, rest); photo(vB, vCell0.zw, vWeight.y, sun, rest); photo(vC, vCell1.xy, vWeight.z, sun, rest);
+    vec4 sun = vec4(0.0), dA = vec4(dFdx(vA.xy), dFdy(vA.xy)); vec2 rest = vec2(0.0);
+    #ifndef HILLS
+    vec4 dB = vec4(dFdx(vB.xy), dFdy(vB.xy)), dC = vec4(dFdx(vC.xy), dFdy(vC.xy));
     #endif
-    float noise = ign(gl_FragCoord.xy); if (vFade < 1.0 && noise > vFade) discard;
-    float texel = length(fwidth(vA.xy)) * FRAME_PX * 0.7; // photograph pixels per screen pixel
+    float noise = ign(gl_FragCoord.xy); if (vFade < 1.0 && noise > vFade) discard; // the near tree fills these pixels
+    #ifdef HILLS
+      photo(vA, dA, vCell0.xy, 1.0, sun, rest);
+    #else
+      photo(vA, dA, vCell0.xy, vWeight.x, sun, rest); photo(vB, dB, vCell0.zw, vWeight.y, sun, rest); photo(vC, dC, vCell1.xy, vWeight.z, sun, rest);
+    #endif
+    float texel = length(abs(dA.xy) + abs(dA.zw)) * uFramePx * 0.7; // photograph pixels per screen pixel
     // up close the outline is cut sharp; further away coverage is kept as it is, a little fuller to make up for the blending
     float alpha = clamp((sun.a - mix(0.36, 0.30, smoothstep(0.5, 1.6, texel))) * mix(3.4, 2.0, smoothstep(0.5, 1.6, texel)) + 0.5, 0.0, 1.0) * smoothstep(0.02, 0.12, sun.a) + (noise - 0.5) * 0.2;
     #ifndef HILLS
@@ -209,52 +228,76 @@ const SHADOW_FRAG = /* glsl */`
   }`;
 
 export async function createForest({ renderer, scene, lights, heightAt }) {
-  const base = PATH, meta = await json(`${base}${QUALITY.treePx ?? 128}/trees.json`), T = meta.trees, N = T[0].N, px = meta.px, W = N * px;
-  const [buffer, shadowBitmap] = await Promise.all([bytes(CONFIG.forest.list ?? `${base}trees.bin`), bitmap(`${base}${px}/shadow.webp`)]);
+  const meta = await json(`${PATH}${FIRST}/trees.json`), T = meta.trees, N = T[0].N;
+  const [buffer, shadowBitmap] = await Promise.all([bytes(CONFIG.forest.list ?? `${PATH}trees.bin`), bitmap(`${PATH}${FIRST}/shadow.webp`)]);
   const trees = readTrees(buffer), { sunDir } = lights;
+  if (CONFIG.forest.corners) plantCorners(trees, heightAt, CONFIG.forest.corners);
   const info = T.map((t) => ({ crown: t.crown, height: t.H, dense: t.dense ?? 0.9 }));
   const site = createSiteLight({ trees, info, heightAt, sunDir });
 
   // ---- photographs → two texture arrays (one layer per tree type) ----
   const array = (size, format) => { const rt = new THREE.WebGLArrayRenderTarget(size, size, T.length, { format, type: THREE.UnsignedByteType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); rt.texture.format = format; rt.texture.type = THREE.UnsignedByteType; rt.texture.generateMipmaps = true; rt.texture.minFilter = THREE.LinearMipmapLinearFilter; rt.texture.magFilter = THREE.LinearFilter; rt.texture.anisotropy = 2; return rt; };
-  const leaf = array(W, THREE.RGBAFormat), shade = array(W / 2, THREE.RGFormat), copy = createCopier(renderer);
-  const reader = (body) => new THREE.ShaderMaterial({ uniforms: { src: { value: null }, W: { value: W } }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: `uniform sampler2D src; uniform int W; void main() { ivec2 p = ivec2(gl_FragCoord.xy); ${body} }` });
+  const large = QUALITY.treePx ?? 128, copy = createCopier(renderer);
+  const reader = (body) => new THREE.ShaderMaterial({ uniforms: { src: { value: null }, W: { value: 0 } }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: `uniform sampler2D src; uniform int W; void main() { ivec2 p = ivec2(gl_FragCoord.xy); ${body} }` });
   const toLeaf = reader('gl_FragColor = vec4(texelFetch(src, p, 0).rgb, texelFetch(src, p + ivec2(0, W), 0).r);'), toShade = reader('gl_FragColor = vec4(texelFetch(src, p + ivec2(0, 2 * W), 0).r, texelFetch(src, p + ivec2(W / 2, 2 * W), 0).r, 0.0, 1.0);');
-  await Promise.all(T.map(async (t, layer) => {
-    const image = await bitmap(`${base}${px}/${t.name}.webp`), src = new THREE.Texture(image);
-    Object.assign(src, { flipY: false, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, colorSpace: THREE.NoColorSpace, needsUpdate: true });
-    toLeaf.uniforms.src.value = toShade.uniforms.src.value = src; copy(leaf, layer, toLeaf); copy(shade, layer, toShade); src.dispose(); image.close?.();
-  }));
-  toLeaf.dispose(); toShade.dispose();
+  /** The photographs of all types, `px` pixels each. With `breathe` (see prepare.js) one after the other while the scene runs. */
+  async function photographs(px, breathe = null) {
+    const W = N * px, leaf = array(W, THREE.RGBAFormat), shade = array(W / 2, THREE.RGFormat); let left = T.length;
+    const develop = async (t, layer) => {
+      const image = await bitmap(`${PATH}${px}/${t.name}.webp`), src = new THREE.Texture(image); await breathe?.();
+      Object.assign(src, { flipY: false, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, colorSpace: THREE.NoColorSpace, needsUpdate: true });
+      leaf.texture.generateMipmaps = shade.texture.generateMipmaps = !--left; // the smaller copies are made once, when all are in
+      toLeaf.uniforms.W.value = toShade.uniforms.W.value = W; toLeaf.uniforms.src.value = toShade.uniforms.src.value = src; copy(leaf, layer, toLeaf); copy(shade, layer, toShade); src.dispose(); image.close?.();
+    };
+    if (breathe) for (const [i, t] of T.entries()) await develop(t, i); else await Promise.all(T.map(develop));
+    if (px === large) { toLeaf.dispose(); toShade.dispose(); }
+    return { leaf, shade };
+  }
+  let pictures = await photographs(FIRST);
   const shadowTex = new THREE.Texture(shadowBitmap); Object.assign(shadowTex, { flipY: false, colorSpace: THREE.NoColorSpace, needsUpdate: true });
+
+  const outline = new THREE.DataTexture(Uint8Array.from(atob(meta.outline), (c) => c.charCodeAt(0)), 8, T.length * N * N, THREE.RedFormat); outline.needsUpdate = true;
 
   // ---- one material for every tree ----
   const st = new THREE.Vector3(sunDir.x * Math.cos(TURN) + sunDir.z * Math.sin(TURN), sunDir.x * Math.sin(TURN) - sunDir.z * Math.cos(TURN), sunDir.y), side = new THREE.Vector2(-st.y, st.x).normalize(), f = CONFIG.forest;
-  const defines = { TYPES: T.length, FRAMES: `${N}.0`, FRAME_PX: `${px}.0` };
+  const defines = { TYPES: T.length, FRAMES: `${N}.0` }, light = (list) => list.map((t) => new THREE.Vector4(t.tint[0] * t.sky, t.tint[1] * t.sky, t.tint[2] * t.sky, t.sun));
   const uniforms = {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...site.uniforms,
-    tLeaf: { value: leaf.texture }, tShade: { value: shade.texture }, tShadow: { value: shadowTex }, uShadowTiles: { value: new THREE.Vector2(...meta.shadow) },
-    uShape: { value: T.map((t) => new THREE.Vector4(...t.c, t.R)) }, uCrown: { value: T.map((t) => t.crown) }, uLight: { value: T.map((t) => new THREE.Vector4(t.tint[0] * t.sky, t.tint[1] * t.sky, t.tint[2] * t.sky, t.sun)) },
-    uSide: { value: side }, uSunTree: { value: st }, uGrow: { value: 1 }, uFade: { value: new THREE.Vector2(-2, -1) },
+    tLeaf: { value: pictures.leaf.texture }, tShade: { value: pictures.shade.texture }, uFramePx: { value: FIRST }, tShadow: { value: shadowTex }, uShadowTiles: { value: new THREE.Vector2(...meta.shadow) },
+    uShape: { value: T.map((t) => new THREE.Vector4(...t.c, t.R)) }, uCrown: { value: T.map((t) => t.crown) }, uLight: { value: light(T) },
+    tOutline: { value: outline }, uSide: { value: side }, uSunTree: { value: st }, uGrow: { value: 1 }, uFade: { value: new THREE.Vector2(-2, -1) },
+    uNearer: { value: T.map((t) => (t.name.startsWith('coco') ? QUALITY.palms ?? 1 : 1)) }, // palms count as nearer than they are: their thin leaves suffer most from being a photograph
     uSunColor: { value: new THREE.Color(lights.sun.color).multiplyScalar(lights.sun.intensity * f.sun) }, uSkyColor: { value: new THREE.Color().fromArray(f.sky) }, uTune: { value: new THREE.Vector2(f.deepSky, f.deepSun) },
   };
   const material = new THREE.ShaderMaterial({ name: 'Forest', defines, uniforms, vertexShader: VERT, fragmentShader: FRAG, fog: true, alphaToCoverage: true, side: THREE.DoubleSide }); // mirrored trees show their card's back
   const depth = new THREE.ShaderMaterial({ name: 'ForestShadow', defines: { ...defines, SUN_VIEW: '' }, uniforms, vertexShader: VERT, fragmentShader: SHADOW_FRAG, side: THREE.DoubleSide });
 
   // ---- cards, in tiles of the forest so the ones outside the view are skipped ----
-  const quad = new THREE.PlaneGeometry(2, 2);
+  // a card has its middle and eight corners, which the shader puts where the tree ends
+  const card = new THREE.BufferGeometry(); card.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, ...Array.from({ length: 8 }, (_, k) => [Math.cos(k * Math.PI / 4), Math.sin(k * Math.PI / 4), k]).flat()], 3)); card.setIndex(Array.from({ length: 8 }, (_, k) => [0, 1 + k, 1 + (k + 1) % 8]).flat());
   function tile(list, mat) { // one card per tree in `list`
-    const n = list.length, g = new THREE.InstancedBufferGeometry(); g.index = quad.index; g.setAttribute('position', quad.attributes.position); g.instanceCount = n;
+    const n = list.length, g = new THREE.InstancedBufferGeometry(); g.index = card.index; g.setAttribute('position', card.attributes.position); g.instanceCount = n;
     const p = new Float32Array(n * 4), k = new Float32Array(n * 4), box = new THREE.Box3(), v = new THREE.Vector3();
     list.forEach((t, i) => { const R = T[t.type].R * t.s; p.set([t.x, t.y, t.z, t.s], i * 4); k.set([t.type, t.sun ?? t.mirror, t.light, t.hue], i * 4); box.expandByPoint(v.set(t.x - R, t.y - 1, t.z - R)); box.expandByPoint(v.set(t.x + R, t.y + 2 * R, t.z + R)); });
     g.setAttribute('aPos', new THREE.InstancedBufferAttribute(p, 4)); g.setAttribute('aKind', new THREE.InstancedBufferAttribute(k, 4));
     g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
     const mesh = new THREE.Mesh(g, mat); mesh.name = 'ForestTile'; mesh.layers.set(2); mesh.matrixAutoUpdate = false; return mesh;
   }
-  const group = new THREE.Group(); group.name = 'Forest';
+  const group = new THREE.Group(), tiles = []; group.name = 'Forest';
   const cells = new Map(), size = 90;
   for (const t of trees) { const k = `${Math.floor(t.x / size)},${Math.floor(t.z / size)}`; (cells.get(k) ?? cells.set(k, []).get(k)).push(t); }
-  for (const list of cells.values()) { const mesh = tile(list, material); mesh.customDepthMaterial = depth; mesh.castShadow = true; group.add(mesh); }
+  for (const list of cells.values()) { const mesh = tile(list, material); mesh.customDepthMaterial = depth; mesh.castShadow = true; mesh.renderOrder = ORDER.forest; group.add(mesh); tiles.push({ mesh, middle: mesh.geometry.boundingSphere.center, from: new THREE.Vector3(1e9, 0, 0), near: new Float32Array(list.length) }); }
+  /** Nearest trees first: what stands behind them then costs next to nothing. A tile is sorted again when one looks at it from another side. */
+  const eye = new THREE.Vector3(), frustum = new THREE.Frustum(), m4 = new THREE.Matrix4();
+  function update(camera) {
+    frustum.setFromProjectionMatrix(viewMatrix(camera, m4)); eye.setFromMatrixPosition(camera.matrixWorld);
+    let left = 8; // tiles sorted per picture at most
+    for (const { mesh, middle, from, near } of tiles) {
+      const g = mesh.geometry; if (eye.distanceTo(from) < 3 + 0.2 * eye.distanceTo(middle) || !frustum.intersectsBox(g.boundingBox)) continue; if (!left--) break; from.copy(eye);
+      const { aPos, aKind } = g.attributes, p = aPos.array, k = aKind.array, n = near.length; for (let i = 0; i < n; i++) near[i] = Math.hypot(p[i * 4] - eye.x, p[i * 4 + 1] - eye.y, p[i * 4 + 2] - eye.z);
+      const order = [...near.keys()].sort((a, b) => near[a] - near[b]), p0 = p.slice(), k0 = k.slice(); order.forEach((j, i) => { for (let c = 0; c < 4; c++) { p[i * 4 + c] = p0[j * 4 + c]; k[i * 4 + c] = k0[j * 4 + c]; } }); aPos.needsUpdate = aKind.needsUpdate = true;
+    }
+  }
 
   // ---- for the hills beyond the terrain (hills.js) ----
   /** Lists of trees { x, y, z, s, type, sun, light, hue } -> a group with one mesh per list. */
@@ -268,5 +311,11 @@ export async function createForest({ renderer, scene, lights, heightAt }) {
     const list = Object.entries(shares).map(([name, v]) => [T.findIndex((t) => t.name === name), v]).filter(([i]) => i >= 0), sum = list.reduce((a, [, v]) => a + v, 0);
     return (r) => { r *= sum; for (const [i, v] of list) if ((r -= v) <= 0) return i; return list[0][0]; };
   }
-  return { group, cards, mix, trees, meta, material, uniforms, site, siteAt: (x, z) => ({ cover: site.coverAt(x, z), shade: site.shadeAt(x, z) }) };
+  /** The scene starts with small photographs; the large ones take their place when they have arrived. */
+  async function finer(breathe) {
+    if (large === FIRST) return;
+    const { trees: list } = await json(`${PATH}${large}/trees.json`), before = pictures; pictures = await photographs(large, breathe);
+    uniforms.tLeaf.value = pictures.leaf.texture; uniforms.tShade.value = pictures.shade.texture; uniforms.uFramePx.value = large; uniforms.uLight.value = light(list); before.leaf.dispose(); before.shade.dispose();
+  }
+  return { group, update, finer, cards, mix, trees, meta, material, uniforms, site, siteAt: (x, z) => ({ cover: site.coverAt(x, z), shade: site.shadeAt(x, z) }) };
 }

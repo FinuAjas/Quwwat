@@ -13,7 +13,7 @@ import { COVER_GLSL, PLANT_PATH, createBuilder, createFlecks, createSheet } from
  * (tools/live3d), and takes the sun and the shadows of buildings and trees from the scene's shadow map.
  */
 const K = CONFIG.unit, SIDES = 6;
-const FAR = QUALITY.bloom ? [38, 85] : [22, 55]; // metres: full detail, reduced; beyond that only a few large cards
+const FAR = QUALITY.fine ? [38, 85] : [22, 55]; // metres: full detail, reduced; beyond that only a few large cards
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Light from six sides per item (south, north, west, east, up, down) in a small float texture, one row each. */
@@ -24,9 +24,9 @@ function lightTexture(rows) {
   return t;
 }
 const AROUND_GLSL = /* glsl */`
-  uniform sampler2D tAround; flat varying int vRow;
+  uniform sampler2D tAround; varying float vRow;
   vec3 around(vec3 n) { // z south, x east, y up
-    vec3 w = n * n; return w.z * texelFetch(tAround, ivec2(n.z > 0.0 ? 0 : 1, vRow), 0).rgb + w.x * texelFetch(tAround, ivec2(n.x > 0.0 ? 3 : 2, vRow), 0).rgb + w.y * texelFetch(tAround, ivec2(n.y > 0.0 ? 4 : 5, vRow), 0).rgb;
+    vec3 w = n * n; int row = int(vRow + 0.5); return w.z * texelFetch(tAround, ivec2(n.z > 0.0 ? 0 : 1, row), 0).rgb + w.x * texelFetch(tAround, ivec2(n.x > 0.0 ? 3 : 2, row), 0).rgb + w.y * texelFetch(tAround, ivec2(n.y > 0.0 ? 4 : 5, row), 0).rgb;
   }`;
 
 /** Leaf material: colour, outline and leaf directions from the picture sheet, sunlight on and through the leaves. */
@@ -36,19 +36,19 @@ function leafMaterial(uniforms) {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 aFace, aSide, aLight; attribute float aRow; uniform vec2 uWind; varying vec3 vN, vT, vB, vPos; varying vec2 vLeaf, vOpen; flat varying int vRow, vKind;`)
+        attribute vec4 aFace, aSide, aLight; attribute float aRow; uniform vec2 uWind; varying vec3 vN, vT, vB, vPos; varying vec2 vLeaf, vOpen; varying float vRow, vPart;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         mat3 turn = mat3(modelMatrix) * mat3(instanceMatrix); vec3 foot = instanceMatrix[3].xyz;
-        vN = normalize(turn * aFace.xyz); vT = normalize(turn * aSide.xyz); vB = cross(vN, vT); vLeaf = uv; vOpen = aLight.yz * aLight.yz; vRow = int(aRow + 0.5); vKind = int(aFace.w + 0.5);
-        transformed.xz += uWind.y * transformed.y * (vKind == 7 ? 0.10 : 0.012) * vec2(sin(uWind.x * 1.7 + foot.x * 0.6 + foot.z * 0.45 + transformed.x * 3.0), cos(uWind.x * 1.3 + foot.x * 0.5 - foot.z * 0.7 + transformed.z * 3.0));`)
+        vN = normalize(turn * aFace.xyz); vT = normalize(turn * aSide.xyz); vB = cross(vN, vT); vLeaf = uv; vOpen = aLight.yz * aLight.yz; vRow = aRow; vPart = aFace.w * 127.0;
+        transformed.xz += uWind.y * transformed.y * (abs(vPart - 7.0) < 0.5 ? 0.10 : 0.012) * vec2(sin(uWind.x * 1.7 + foot.x * 0.6 + foot.z * 0.45 + transformed.x * 3.0), cos(uWind.x * 1.3 + foot.x * 0.5 - foot.z * 0.7 + transformed.z * 3.0));`)
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
         vPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D tLeaf, tFacing, tFlecks; uniform vec2 uSheet; uniform float uColour; uniform vec3 uSunWay; varying vec3 vN, vT, vB, vPos; varying vec2 vLeaf, vOpen; flat varying int vKind; vec3 leafThrough, leafN; float leafSun;
+        uniform sampler2D tLeaf, tFacing, tFlecks; uniform vec2 uSheet; uniform float uColour; uniform vec3 uSunWay; varying vec3 vN, vT, vB, vPos; varying vec2 vLeaf, vOpen; varying float vPart; vec3 leafThrough, leafN; float leafSun;
         ${AROUND_GLSL} ${COVER_GLSL}`)
       .replace('#include <map_fragment>', `
-        vec3 N = normalize(vN); leafN = N; leafThrough = vec3(0.0); float front = dot(N, cameraPosition - vPos) < 0.0 ? -1.0 : 1.0, open = front > 0.0 ? vOpen.x : vOpen.y;
+        int vKind = int(vPart + 0.5); vec3 N = normalize(vN); leafN = N; leafThrough = vec3(0.0); float front = dot(N, cameraPosition - vPos) < 0.0 ? -1.0 : 1.0, open = front > 0.0 ? vOpen.x : vOpen.y;
         if (vKind >= 7) {
           vec4 t = texture2D(tLeaf, vLeaf); diffuseColor.a = leafCover(t.a, vLeaf * uSheet, vKind == 7); if (diffuseColor.a < 0.08) discard;
           vec2 q = texture2D(tFacing, vLeaf).rg * 2.0 - 1.0; leafN = normalize(vT * q.x + vB * q.y + N * sqrt(max(1.0 - dot(q, q), 0.05))) * front;
@@ -67,7 +67,8 @@ function leafMaterial(uniforms) {
           r.directDiffuse += max(-dot(n, l.direction), 0.0) * l.color * RECIPROCAL_PI * leafThrough;
         }
         #undef RE_Direct
-        #define RE_Direct RE_Direct_Leaf`)
+        #define RE_Direct RE_Direct_Leaf
+        #define LIGHT_THROUGH`)
       .replace('#include <lights_fragment_maps>', `
         vec3 skyFront = around(normalize(leafN + N * front * 0.6)), skyBack = around(-normalize(leafN + N * front * 0.6)); float shut = clamp(open * 2.4, 0.0, 1.0);
         irradiance += skyFront * shut * ${(Math.PI * K).toFixed(6)}; reflectedLight.indirectDiffuse += leafThrough * skyBack * shut * ${K.toFixed(6)};
@@ -83,8 +84,8 @@ function rockMaterial(uniforms) {
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aPaint; attribute float aRow; varying vec4 vPaint; varying vec3 vP, vNo; varying mat3 vTurn; flat varying int vRow;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaint = aPaint; vP = position; vNo = normal; vTurn = mat3(modelMatrix) * mat3(instanceMatrix); vRow = int(aRow + 0.5);');
+      .replace('#include <common>', '#include <common>\nattribute vec4 aPaint; attribute float aRow; varying vec4 vPaint; varying vec3 vP, vNo; varying mat3 vTurn; varying float vRow;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaint = aPaint; vP = position; vNo = normal; vTurn = mat3(modelMatrix) * mat3(instanceMatrix); vRow = aRow;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform sampler2D tRock, tRockNormal; varying vec4 vPaint; varying vec3 vP, vNo; varying mat3 vTurn; vec3 rockN;
@@ -126,7 +127,7 @@ function tuft(meta, name) {
   for (let k = 0; k < 3; k++) { const a = (k * Math.PI) / 3, x = [Math.cos(a), 0, -Math.sin(a)], n = [Math.sin(a), 0, Math.cos(a)]; quad((u, v) => [x[0] * u * c.size[0], v * c.size[1] - 0.02, x[2] * u * c.size[0]], n, x, c, k, [0.22, 0.22, 0.62, 0.62]); }
   if (top) quad((u, v) => [u * top.size[0], top.z * (v > 0.5 ? 0.8 : 0.62), (0.5 - v) * top.size[1]], [0, 1, 0], [1, 0, 0], top, 0, [0.6, 0.6, 0.6, 0.6]);
   const g = new THREE.BufferGeometry(); g.setIndex(I); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
-  g.setAttribute('aFace', new THREE.BufferAttribute(new Int8Array(F), 4)); g.setAttribute('aSide', new THREE.BufferAttribute(new Int8Array(S), 4, true)); g.setAttribute('aLight', new THREE.BufferAttribute(new Uint8Array(L), 4, true));
+  g.setAttribute('aFace', new THREE.BufferAttribute(new Int8Array(F), 4, true)); g.setAttribute('aSide', new THREE.BufferAttribute(new Int8Array(S), 4, true)); g.setAttribute('aLight', new THREE.BufferAttribute(new Uint8Array(L), 4, true));
   g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(P.length / 3 * 4).map((_, i) => (i % 4 === 1 ? 127 : 0)), 4, true));
   return g;
 }
@@ -190,14 +191,15 @@ export async function createGarden({ renderer, forest, heightAt, sunDir }) {
   const wild = ['wildA', 'wildB', 'wildC', 'fernA', 'fernB'].map((n) => add(tuft(low, n), leaves, spots.length || 1, `Garden_${n}`)), spin = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
   for (const s of spots) s.matrix = new THREE.Matrix4().compose(v.set(s.x, s.y, s.z), q.setFromAxisAngle(up, s.yaw), sc.setScalar(s.s));
 
-  const last = new THREE.Vector3(Infinity, 0, 0), reach = FAR[1] * 0.9;
+  const last = new THREE.Vector3(Infinity, 0, 0); let seen = 1;
   function put(m, matrix, row) { const i = m.count++; m.setMatrixAt(i, matrix); m.geometry.attributes.aRow.array[i] = row; }
   function flush(m) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = m.geometry.attributes.aRow.needsUpdate = true; }
-  function update(time, camera) {
+  /** `share` of the usual distances: less on slow devices. */
+  function update(time, camera, share = 1) {
     wind.value.x = time;
-    if (camera.position.distanceToSquared(last) < 1.5) return; last.copy(camera.position);
+    if (camera.position.distanceToSquared(last) < 1.5 && share === seen) return; last.copy(camera.position); seen = share; const reach = FAR[1] * 0.9 * share;
     for (const s of sets.values()) for (const m of s) m.count = 0;
-    for (const i of items) { const d = i.at.distanceTo(last), s = sets.get(i.type), far = i.type.startsWith('rock') ? 0.75 * Math.max(0.6, i.size) : 1; put(s[d < FAR[0] * far ? 0 : d < FAR[1] * far ? 1 : 2], i.matrix, i.row); }
+    for (const i of items) { const d = i.at.distanceTo(last) / share, s = sets.get(i.type), far = i.type.startsWith('rock') ? 0.75 * Math.max(0.6, i.size) : 1; put(s[d < FAR[0] * far ? 0 : d < FAR[1] * far ? 1 : 2], i.matrix, i.row); }
     for (const s of sets.values()) s.forEach(flush);
     for (const m of wild) m.count = 0;
     for (const s of spots) if ((s.x - last.x) ** 2 + (s.y - last.y) ** 2 + (s.z - last.z) ** 2 < reach * reach) put(wild[s.fern ? 3 + (s.wild & 1) : s.wild], s.matrix, s.row);

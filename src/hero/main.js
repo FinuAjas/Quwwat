@@ -9,6 +9,7 @@ import { prefetchHero } from './prefetch.js';
  *  - data saver / reduced data → poster stays until the visitor asks for the 3D model
  *  - no graphics acceleration  → the same (the scene would crawl or crash the tab on software rendering)
  *  - otherwise                 → pick a quality tier, download the 3D code and model, fade the poster out
+ *                                (it stays if the device turns out to be far too slow for the model)
  * Menu, view tabs and gallery work in every case.
  */
 const hero = document.getElementById('hero');
@@ -16,8 +17,9 @@ const loaderEl = document.getElementById('loader');
 const fill = document.getElementById('loader-fill');
 const text = document.getElementById('loader-text');
 const params = new URLSearchParams(location.search);
+const want3d = params.get('3d'); // ?3d=off previews the poster-only page (as data-saver visitors see it); ?3d forces the scene on
 
-let app = null;
+let app = null, asked = want3d !== null; // asked = the visitor wants the 3D scene in any case
 const page = bindPage(hero, { onViewChange: (view) => app?.onViewChange(view) });
 
 /** Keep the poster as the hero image. `action` adds a button (by default it starts the 3D scene). */
@@ -31,7 +33,7 @@ function showStatic(message, action, run = start) {
     btn.type = 'button';
     btn.className = 'btn btn--sand loader__action';
     btn.textContent = action;
-    btn.addEventListener('click', () => { btn.remove(); run(); });
+    btn.addEventListener('click', () => { asked = true; btn.remove(); run(); });
     text.after(btn);
   }
 }
@@ -49,17 +51,16 @@ async function start() {
       onProgress: (p) => { fill.style.width = `${Math.round(p * 100)}%`; },
       onStatus: (msg) => { text.textContent = msg; },
     });
-    hero.classList.remove('is-loading');
-    loaderEl.classList.add('is-done');
+    const open = () => { hero.classList.remove('is-loading', 'is-static'); loaderEl.classList.add('is-done'); };
+    if (app.slow && !asked) showStatic('The live 3D model is too slow on this device — showing a still image.', 'Show 3D anyway', () => { app.begin(); open(); });
+    else { if (app.slow) app.begin(); open(); }
   } catch (err) {
     console.error(err);
     showStatic('The 3D model could not be loaded.', 'Try again', () => location.reload());
   }
 }
 
-// ?3d=off previews the poster-only page (as data-saver visitors see it); ?3d forces the scene on.
 const saveData = navigator.connection?.saveData === true || matchMedia('(prefers-reduced-data: reduce)').matches;
-const want3d = params.get('3d');
 if (!hasWebGL2()) showStatic('Interactive 3D is not available in this browser.');
 else if (want3d === 'off' || (saveData && want3d === null)) showStatic(saveData ? 'Data saver is on — showing a still image.' : 'Showing a still image.', 'Load 3D model');
 else {

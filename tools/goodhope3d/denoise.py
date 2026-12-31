@@ -22,7 +22,7 @@ def _run(im):
     a = bpy.data.images.new('noisy', w, h, alpha=False, float_buffer=True)
     a.colorspace_settings.name = 'Non-Color'
     a.pixels.foreach_set(np.concatenate([im[::-1], np.ones((h, w, 1), 'f4')], -1).astype('f4').ravel())
-    raw = os.path.join(WORK, 'noisy.exr')
+    raw, clean = (os.path.join(WORK, f'{k}{os.getpid()}.exr') for k in ('noisy', 'clean'))  # two scripts may run at the same time
     a.filepath_raw, a.file_format = raw, 'OPEN_EXR'
     a.save()
     t = bpy.data.node_groups.new('denoise', 'CompositorNodeTree')
@@ -34,7 +34,7 @@ def _run(im):
     t.links.new(i.outputs[0], d.inputs['Image'])
     t.links.new(d.outputs[0], o.inputs[0])
     s.compositing_node_group, s.render.use_compositing, s.render.use_sequencer = t, True, False
-    s.render.filepath = os.path.join(WORK, 'clean.exr')
+    s.render.filepath = clean
     s.render.compositor_device = 'CPU'
     bpy.ops.render.render(write_still=True, scene=s.name)
     b = bpy.data.images.load(s.render.filepath)
@@ -44,6 +44,8 @@ def _run(im):
     out = px.reshape(h, w, -1)[::-1, :, :3].copy()
     for x in (a, b, i.image):
         bpy.data.images.remove(x)
+    os.remove(raw)
+    os.remove(clean)
     bpy.data.node_groups.remove(t)
     bpy.data.scenes.remove(s)
     return out

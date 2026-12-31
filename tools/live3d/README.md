@@ -15,7 +15,7 @@ Blender's Cycles engine, and the result is stored:
 |---|---|
 | Buildings, walls, pergolas, cars, people, low plants, rocks | sky light and bounced light are stored per point or per object; direct sun is real time, with a real-time shadow |
 | Ground, roads, lawns, valley floor | a picture of the light seen from above (`ground-light*.webp`, `ground-valley.webp`) |
-| Trees in the distance | photographs of each tree from 64 directions (`trees/`) |
+| Trees in the distance | photographs of each tree from 64 directions (`trees/`), on cards cut along the outline of the tree (`tree_outlines.py`) |
 | Trees close by, palms, shrubs, grass | modelled branches with photographed leaves (`plants/`) |
 | Paint, glass and water | a panorama from the middle of the site (`sky/`) |
 
@@ -47,7 +47,10 @@ python tools/live3d/build.py --all
 bodies of all people (30), the light on them (20) and the tree photographs (15). Work files and logs go to `.cache/live3d/`, which git ignores
 (`LIVE3D_WORK` chooses another folder). `publish` copies the results into `public/live3d/`, packs the large models
 (`site.glb` → `site.glb.gz`: visitors download the packed copy, the original is for tools and old browsers) and updates the
-download list in `src/hero/prefetch.js`. After that, make new loading pictures: `python tools/build_assets.py`.
+download list in `src/hero/prefetch.js`. If there are new photographs of trees, it also works out their outlines again (a few
+minutes). After that, make new loading pictures: `python tools/build_assets.py`, and the pictures that WhatsApp and others show
+when somebody shares a link: `python tools/share/make.py cards`. The small pictures in the bar of views are made by the page
+itself: start `python serve.py` and open `http://localhost:5173/mountain-courtyard.html?poster=thumbs`.
 
 Good Hope Flats uses some of these files too (cars, tree pictures, birds, surfaces). When one of them changes, also run
 `python tools/goodhope3d/manifest.py` and look at that page.

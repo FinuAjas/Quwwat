@@ -110,7 +110,7 @@ def place(spp):
             for M in src.get(name, ()):
                 rows.append((name, M, M[:3, :3] @ mid + M[:3, 3], rad * np.linalg.norm(M[:3, 2])))
     small = tuple(k for k in KINDS if k not in ('gulmohar', 'royal', 'royalB'))
-    outside.NOT_SOLID = outside.NOT_SOLID + ('royal', 'gulmohar', 'areca1', 'areca2', 'ixora', 'bougain', 'hibiscus', 'croton', 'green', 'duranta', 'hedge', 'fountain', 'lily', 'dracaena', 'fiddle', 'pot', 'shrub', 'banana')
+    outside.NOT_SOLID = outside.NOT_SOLID + ('royal', 'gulmohar', 'areca1', 'areca2', 'ixora', 'bougain', 'hibiscus', 'croton', 'green', 'duranta', 'hedge', 'fountain', 'lily', 'dracaena', 'ficus', 'pot', 'shrub', 'banana')
     keep = outside.ring
     outside.ring = lambda w: {k: v for k, v in keep(w).items() if k not in small}
     w = outside.build(cars=False)

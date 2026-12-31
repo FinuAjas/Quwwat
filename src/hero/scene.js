@@ -17,8 +17,8 @@ export function frameCamera(camera, w, h) {
 
 /** Creates renderer, scene and camera inside `container` and keeps them sized to it. */
 export function createScene(container) {
-  const renderer = new THREE.WebGLRenderer({ antialias: QUALITY.antialias, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITY.pixelRatio));
+  // the scene is drawn into a picture with smooth edges first (post.js): the canvas only shows it and needs neither those nor a depth
+  const renderer = new THREE.WebGLRenderer({ antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping; // the film curve is part of the last pass (post.js), which also reads the exposure from here
   renderer.toneMappingExposure = CONFIG.exposure;
@@ -34,9 +34,10 @@ export function createScene(container) {
   camera.position.fromArray(c.position);
   camera.lookAt(new THREE.Vector3().fromArray(c.target));
 
-  const listeners = new Set();
+  const listeners = new Set(); let share = 1; // see setShare
   function resize() {
     const w = container.clientWidth || innerWidth, h = container.clientHeight || innerHeight;
+    renderer.setPixelRatio(share * Math.min(devicePixelRatio, QUALITY.pixelRatio, Math.sqrt(QUALITY.maxPixels / (w * h)))); // devicePixelRatio changes when the window moves to another screen or is zoomed
     renderer.setSize(w, h, false);
     frameCamera(camera, w, h);
     listeners.forEach((fn) => fn(w, h));
@@ -44,5 +45,8 @@ export function createScene(container) {
   new ResizeObserver(resize).observe(container);
   resize();
 
-  return { renderer, scene, camera, onResize: (fn) => { listeners.add(fn); fn(container.clientWidth, container.clientHeight); } };
+  /** On slow devices the canvas gets fewer pixels than the screen has: this share of its width and height (see performance.js). */
+  function setShare(v) { if (v === share) return; share = v; resize(); }
+
+  return { renderer, scene, camera, setShare, onResize: (fn) => { listeners.add(fn); fn(container.clientWidth, container.clientHeight); } };
 }

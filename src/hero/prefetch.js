@@ -9,7 +9,7 @@ import { getTier } from './tier.js';
 export const LIVE = './public/live3d/';
 
 // What is needed for the first picture, with the KB to download for the progress bar (a wrong size only makes the bar uneven).
-// tools/live3d/manifest.py rewrites these lists. full = desktops only (tiers ultra and high), small = phones only (tier low).
+// tools/live3d/manifest.py rewrites these lists. full = every tier but low, small = only the tier low.
 const FILES = {
   // <files>
   all: {
@@ -30,8 +30,7 @@ const FILES = {
     'site.glb': 1289,
     'sky/around.webp': 18,
     'sky/pool.webp': 26,
-    'sky/sky-dome.webp': 21,
-    'sky/sky-horizon.webp': 50,
+    'sky/sky-dome.webp': 51,
     'stage.webp': 12,
     'surface/caustics.webp': 24,
     'surface/ground-detail.webp': 104,
@@ -44,33 +43,6 @@ const FILES = {
     'surface/stone.webp': 75,
     'surface/water.webp': 7,
     'surface/wood.webp': 13,
-    'trees/trees.bin': 186,
-  },
-  full: {
-    'ground-light.webp': 606,
-    'plants/bark.webp': 13,
-    'plants/trees.bin': 533,
-    'plants/trees.json': 5,
-    'plants/trees.webp': 244,
-    'trees/128/arecaA.webp': 95,
-    'trees/128/arecaB.webp': 84,
-    'trees/128/ashoka.webp': 172,
-    'trees/128/cocoA.webp': 197,
-    'trees/128/cocoB.webp': 181,
-    'trees/128/cocoC.webp': 225,
-    'trees/128/jackA.webp': 338,
-    'trees/128/jackB.webp': 345,
-    'trees/128/mangoA.webp': 428,
-    'trees/128/mangoB.webp': 343,
-    'trees/128/mangoC.webp': 460,
-    'trees/128/rainA.webp': 355,
-    'trees/128/rainB.webp': 339,
-    'trees/128/shadow.webp': 61,
-    'trees/128/teakA.webp': 289,
-    'trees/128/trees.json': 2,
-  },
-  small: {
-    'ground-light-small.webp': 216,
     'trees/64/arecaA.webp': 37,
     'trees/64/arecaB.webp': 33,
     'trees/64/ashoka.webp': 54,
@@ -86,7 +58,20 @@ const FILES = {
     'trees/64/rainB.webp': 93,
     'trees/64/shadow.webp': 61,
     'trees/64/teakA.webp': 86,
-    'trees/64/trees.json': 2,
+    'trees/64/trees.json': 12,
+    'trees/trees.bin': 186,
+  },
+  full: {
+    'ground-light.webp': 606,
+    'plants/bark.webp': 13,
+    'plants/trees.bin': 533,
+    'plants/trees.json': 5,
+    'plants/trees.webp': 244,
+    'sky/sky-horizon.webp': 118,
+  },
+  small: {
+    'ground-light-small.webp': 216,
+    'sky/sky-horizon-small.webp': 71,
   },
   // </files>
 };
@@ -106,21 +91,13 @@ const PACKED = new Set([
 // Must match the import map in index.html and mountain-courtyard.html; a stale entry only costs a wasted request.
 const THREE_BASE = 'https://cdn.jsdelivr.net/npm/three@0.170.0/';
 const THREE_MODULES = [
-  'build/three.module.js',
+  'build/three.module.min.js',
   'examples/jsm/loaders/GLTFLoader.js',
   'examples/jsm/controls/OrbitControls.js',
-  'examples/jsm/postprocessing/EffectComposer.js',
-  'examples/jsm/postprocessing/UnrealBloomPass.js',
   'examples/jsm/renderers/CSS2DRenderer.js',
   'examples/jsm/libs/meshopt_decoder.module.js',
   // imported by the modules above: listed too, so they do not wait for their importer to arrive
   'examples/jsm/utils/BufferGeometryUtils.js',
-  'examples/jsm/postprocessing/Pass.js',
-  'examples/jsm/postprocessing/RenderPass.js',
-  'examples/jsm/postprocessing/ShaderPass.js',
-  'examples/jsm/postprocessing/MaskPass.js',
-  'examples/jsm/shaders/CopyShader.js',
-  'examples/jsm/shaders/LuminosityHighPassShader.js',
 ];
 
 const pending = new Map(); // absolute URL -> Promise<ArrayBuffer>
@@ -161,6 +138,11 @@ export function prefetchFiles(files, { without = null, packed = [] } = {}) {
   }
 }
 
+/** Fetches files that will probably be wanted soon: `bytes` hands them out when somebody asks. */
+export function prefetchLater(paths) {
+  for (const url of paths.map(absolute)) if (!pending.has(url)) { const buffer = download(url, 0); buffer.catch(() => {}); pending.set(url, buffer); }
+}
+
 /** `fn(share)` is called with the share (0-1) of the early downloads that has arrived. */
 export function onDownload(fn) { report = fn; fn(total ? loaded / total : 0); }
 
@@ -169,7 +151,7 @@ async function download(url, size) {
   const res = await fetch(from);
   if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
   let counted = 0;
-  const count = (n) => { const step = Math.min(size, counted + n) - counted; counted += step; loaded += step; report(loaded / total); };
+  const count = (n) => { if (!size) return; const step = Math.min(size, counted + n) - counted; counted += step; loaded += step; report(loaded / total); };
   if (!res.body) { const all = await res.arrayBuffer(); count(size); return finish(all); }
   const reader = res.body.getReader(), chunks = []; let length = 0;
   for (;;) {

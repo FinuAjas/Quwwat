@@ -3,8 +3,8 @@ import { CONFIG } from './config.js';
 import { frameCamera } from './scene.js';
 
 /**
- * Renders still images of the 3D scene from the camera presets (desktop framing), used as the
- * thumbnail backgrounds and, with `large`, as extra "Site Images".
+ * Renders still images of the 3D scene from the camera presets (desktop framing): the small pictures of the views
+ * (see saveThumbs) and, with `large`, extra "Site Images".
  *
  * Safe to call while the scene is live: the camera is moved, rendered and put back in one synchronous
  * step (before this function first yields), so the animation loop and the orbit controls never see the
@@ -24,7 +24,7 @@ export async function capturePresets(renderer, scene, camera, names, { thumb = [
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const sw = canvas.width, sh = canvas.height, a = w / h;
     let cw = sw, ch = sw / a; if (ch > sh) { ch = sh; cw = sh * a; }
-    c.getContext('2d').drawImage(canvas, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, w, h);
+    const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(canvas, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, w, h);
     return c;
   };
 
@@ -57,29 +57,41 @@ export async function capturePresets(renderer, scene, camera, names, { thumb = [
   return out;
 }
 
+/**
+ * Developer tool (page opened with ?poster or ?poster=thumbs): writes the small pictures of the views, which hero.css shows,
+ * into public/assets/images/mountain-courtyard/ (needs serve.py). Returns [{ file, kb, ok }].
+ */
+export async function saveThumbs(names, capture) {
+  const stills = await capture(names), out = [];
+  for (const [name, { thumb }] of Object.entries(stills)) {
+    const file = `mountain-courtyard/thumb-${name}.webp`, blob = await (await fetch(thumb)).blob();
+    const res = await fetch(`/api/save-image?name=${file}`, { method: 'POST', body: blob, headers: { 'Content-Type': 'image/webp' } });
+    out.push({ file, kb: Math.round(blob.size / 1024), ok: res.ok });
+  }
+  return out;
+}
+
 // Poster stills shown before the 3D loads (and instead of it without WebGL / with data saver on).
-// Desktop frame = the aerial preset as the page opens; mobile = the portrait aerial preset. The third is the picture that
-// WhatsApp and others show with a link to the site (og:image in the pages): a JPEG, because not all of them read WebP.
+// Desktop frame = the aerial preset as the page opens; mobile = the portrait aerial preset.
 const POSTERS = [
-  { file: 'hero-poster.webp', size: [1920, 1200], view: ({ presets }) => presets.aerial },
-  { file: 'hero-poster-mobile.webp', size: [900, 1600], view: ({ presets }) => presets.aerial.mobile ?? presets.aerial },
-  { file: 'share/mountain-courtyard.jpg', size: [1200, 630], view: ({ sharePicture }) => sharePicture, type: 'image/jpeg', quality: 0.82 },
+  { file: 'hero-poster.webp', size: [1920, 1200], preset: (p) => p },
+  { file: 'hero-poster-mobile.webp', size: [900, 1600], preset: (p) => p.mobile ?? p },
 ];
 
 /**
- * Developer tool (page opened with ?poster): renders each of them at its fixed size through the full
+ * Developer tool (page opened with ?poster): renders each poster at its fixed size through the full
  * post-processing chain and posts it to serve.py, which writes it into public/assets/images/.
  * Run it before the animation loop starts. Returns [{ file, kb, ok }].
  */
-export async function savePosters(renderer, camera, post, prepare = () => {}) {
+export async function savePosters(renderer, camera, post, prepare = () => {}, quality = 0.45) {
   const canvas = renderer.domElement;
   const saved = { size: renderer.getSize(new THREE.Vector2()), ratio: renderer.getPixelRatio(), pos: camera.position.clone(), quat: camera.quaternion.clone() };
-  const setFrame = (w, h) => { renderer.setSize(w, h, false); post.setSize(w, h); frameCamera(camera, w, h); };
+  const setFrame = (w, h) => { renderer.setSize(w, h, false); post.setSize(); frameCamera(camera, w, h); };
   const target = new THREE.Vector3(), out = [];
   renderer.setPixelRatio(1);
   try {
-    for (const { file, size: [w, h], view, type = 'image/webp', quality = 0.45 } of POSTERS) {
-      const p = view(CONFIG);
+    for (const { file, size: [w, h], preset } of POSTERS) {
+      const p = preset(CONFIG.presets.aerial);
       setFrame(w, h);
       camera.position.fromArray(p.position);
       camera.lookAt(target.fromArray(p.target));
@@ -89,8 +101,8 @@ export async function savePosters(renderer, camera, post, prepare = () => {}) {
       post.render(); // the copy below must run in the same task, before the drawing buffer is cleared
       const copy = document.createElement('canvas'); copy.width = w; copy.height = h;
       copy.getContext('2d').drawImage(canvas, 0, 0);
-      const blob = await new Promise((res) => copy.toBlob(res, type, quality));
-      const res = await fetch(`/api/save-image?name=${file}`, { method: 'POST', body: blob, headers: { 'Content-Type': type } });
+      const blob = await new Promise((res) => copy.toBlob(res, 'image/webp', quality));
+      const res = await fetch(`/api/save-image?name=${file}`, { method: 'POST', body: blob, headers: { 'Content-Type': 'image/webp' } });
       out.push({ file, kb: Math.round(blob.size / 1024), ok: res.ok });
     }
   } finally {

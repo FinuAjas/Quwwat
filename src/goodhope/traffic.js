@@ -38,7 +38,7 @@ export function createTraffic({ make }) {
   const add = (line, kind, paint, start, speed) => { const car = make(kind, paint); group.add(car); list.push({ car, line, at: start, base: speed, speed: line === 'enter' ? 2.8 : speed, metres: 0, wait: 0, visits: line === 'enter' }); };
   // first positions as in the design picture: a white SUV and a red saloon near the gate, a blue car coming up on the right, a light one turning in
   add('left', 1, 0, END + 1.2, 9.6); add('right', 0, 3, END + 21.5, 9.2); add('left', 2, 4, END - 47, 10.2);
-  if (QUALITY.bloom) { add('right', 0, 1, 24, 9.8); add('left', 1, 7, END - 98, 9.9); add('right', 2, 6, END - 58, 9.0); }
+  if (QUALITY.fine) { add('right', 0, 1, 24, 9.8); add('left', 1, 7, END - 98, 9.9); add('right', 2, 6, END - 58, 9.0); }
   add('enter', 2, 1, END + 14.5, 8.6);
   /** Metres along the lane a car is in, or null while it is on the plot. The lane next to the footpath is shared by the cars that pass, turn in and come out. */
   const along = (c, lane) => { if (!c.car.visible) return null; if (lane === 'left' || !c.visits) return (c.line === 'left') === (lane === 'left') ? c.at : null; const p = c.car.position; return NEAR_LANE - p.z < (c.line === 'enter' ? 3.4 : 1.6) ? END + p.x : null; };

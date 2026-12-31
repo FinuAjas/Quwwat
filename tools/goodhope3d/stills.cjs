@@ -16,6 +16,7 @@ const VIEWS = ['front', 'gate', 'right', 'back', 'left', 'above', 'opened', 'liv
         const g = window.__gh, now = { seconds: 0, force: true };
         if (name === 'opened') await g.tour.open(2, now); else if (name === 'lobby') await g.tour.room(4, name, { level: 0, ...now }); else if (g.OUTSIDE[name]) await g.tour.outside(name, now); else await g.tour.room(0, name, { level: 2, ...now });
         for (let i = 0; i < 8; i++) g.rooms?.update(); // all pictures of the furniture
+        while (g.rooms?.reflections.update()); // what shiny things mirror is drawn one direction at a time
         g.tour.adapt(Infinity); g.draw(0, 0); g.draw(0, 0); await new Promise((r) => setTimeout(r, 100));
       }, name);
       await p.screenshot({ path: path.join(folder, `still_${name}_${shape}.png`) }); console.log(name, shape);

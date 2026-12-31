@@ -16,7 +16,7 @@ import { LIVE as DIR, bytes, json } from './prefetch.js';
  * which desktops fetch once the scene is on screen. People are drawn in groups of about ten that share a level.
  */
 const K = CONFIG.unit;
-const REACH = QUALITY.bloom ? [27, 75] : [0, 42]; // metres from the camera: full detail nearer than the first, far detail beyond the second
+const REACH = QUALITY.fine ? [27, 75] : [0, 42]; // metres from the camera: full detail nearer than the first, far detail beyond the second
 const CLAPS = 1.7; // per second
 const ZONES = { play: 'recreation-zone', swing0: 'recreation-zone', swing1: 'recreation-zone', riders: 'recreation-zone', wedding: 'amphitheater', decor: 'amphitheater', pool: 'swimming-pool', prayer: 'prayer-hall' };
 const RIDES = { swing0: 'Play_Swing_0', swing1: 'Play_Swing_1', riders: 'Play_Roundabout' }; // groups that move with a part of the playground
@@ -165,13 +165,14 @@ export async function createPeople({ site }) {
   group.add(lights(info), carpet());
   group.updateMatrixWorld(true);
 
-  const last = new THREE.Vector3(Infinity, 0, 0); let dirty = true;
-  function update(t, camera) {
+  const last = new THREE.Vector3(Infinity, 0, 0); let dirty = true, seen = 1;
+  /** `share` of the usual distances: less on slow devices. */
+  function update(t, camera, share = 1) {
     if (!reducedMotion) uniforms.uTime.value.set(t % 3600, 1);
-    if (!dirty && camera.position.distanceToSquared(last) < 1) return;
-    last.copy(camera.position); dirty = false;
+    if (!dirty && camera.position.distanceToSquared(last) < 1 && share === seen) return;
+    last.copy(camera.position); dirty = false; seen = share;
     for (const s of sets.values()) {
-      const d = s.box.distanceToPoint(last), want = d < REACH[0] ? 0 : d < REACH[1] ? 1 : 2, use = s.levels[want] ? want : 1;
+      const d = s.box.distanceToPoint(last) / share, want = d < REACH[0] ? 0 : d < REACH[1] ? 1 : 2, use = s.levels[want] ? want : 1;
       s.levels.forEach((m, l) => { if (m) m.visible = l === use; });
     }
   }

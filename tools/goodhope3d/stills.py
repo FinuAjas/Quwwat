@@ -11,7 +11,7 @@ from common import *
 from PIL import Image
 
 OUT = os.path.join(HERE, '..', '..', 'public', 'assets', 'images', 'good-hope', '3d')
-THUMB = (256, 150)
+THUMB = (336, 197)  # three times the size it is shown at: phones have that many pixels
 
 
 def main():

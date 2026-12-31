@@ -3,6 +3,7 @@ import { CONFIG, QUALITY, floorHeight } from './config.js';
 import { pack } from './files.js';
 import { GROUND_LIGHT_GLSL, MOVING_GLSL } from './light.js';
 import { track } from './traffic.js';
+import { viewMatrix } from '../hero/view.js';
 
 /**
  * People: some walk along the footpath, a mother and her daughter visit somebody in the building, others talk near the
@@ -13,7 +14,7 @@ import { track } from './traffic.js';
  * moments nearest to now. Walkers move exactly as far as their feet do, so no foot slides.
  */
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const NEAR = QUALITY.bloom ? [13, 46] : [5, 24]; // metres at which the next simpler body takes over
+const NEAR = QUALITY.fine ? [13, 46] : [5, 24]; // metres at which the next simpler body takes over
 const UNIT = CONFIG.unit.toFixed(6);
 
 const BODY = /* glsl */`
@@ -21,7 +22,7 @@ const BODY = /* glsl */`
   mat3x4 boneAt(int b, int line) { return mat3x4(texelFetch(tBones, ivec2(b * 3, line), 0), texelFetch(tBones, ivec2(b * 3 + 1, line), 0), texelFetch(tBones, ivec2(b * 3 + 2, line), 0)); }
   mat3x4 bones() {
     int a = int(uMoment.x + 0.5), b = int(uMoment.y + 0.5); mat3x4 m = mat3x4(0.0);
-    for (int i = 0; i < 4; i++) { float w = weight[i]; if (w > 0.0) { int k = int(bone[i] + 0.5); m += w * (boneAt(k, a) * (1.0 - uMoment.z) + boneAt(k, b) * uMoment.z); } }
+    for (int i = 0; i < 4; i++) { float w = weight[i]; if (w > 0.0) { int k = int(bone[i] * 255.0 + 0.5); m += w * (boneAt(k, a) * (1.0 - uMoment.z) + boneAt(k, b) * uMoment.z); } }
     return m;
   }
   vec3 turned(vec3 v) { float c = cos(uPlace.w), s = sin(uPlace.w); return vec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z); }`;
@@ -33,7 +34,7 @@ const VERT = /* glsl */`
   ${BODY}
   void main() {
     mat3x4 m = bones(); vec3 n = vec3(normal2, 1.0 - abs(normal2.x) - abs(normal2.y)); float t = max(-n.z, 0.0); n.xy += vec2(n.x >= 0.0 ? -t : t, n.y >= 0.0 ? -t : t);
-    vWorld = turned(vec4(position * 1e-4, 1.0) * m) * uMoment.w + uPlace.xyz; vN = normalize(turned(vec4(normalize(n), 0.0) * m)); vCol = vec4(colour.rgb * colour.rgb, colour.a * colour.a);
+    vWorld = turned(vec4(position * 3.2767, 1.0) * m) * uMoment.w + uPlace.xyz; vN = normalize(turned(vec4(normalize(n), 0.0) * m)); vCol = vec4(colour.rgb * colour.rgb, colour.a * colour.a);
     vec4 mvPosition = viewMatrix * vec4(vWorld, 1.0); gl_Position = projectionMatrix * mvPosition;
     #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
       vDirectionalShadowCoord[0] = directionalShadowMatrix[0] * vec4(vWorld + uSun * 0.04 + vN * 0.02, 1.0);
@@ -57,12 +58,13 @@ const FRAG = /* glsl */`
     sun *= movingShade(vWorld + n * 0.03);
     vec3 up = g.rgb * ${UNIT}, back = 0.24 * (up + uSunLight * g.a * uSun.y), side = up * 0.60 + back * 0.55, w = n * n;
     vec3 around = uOwn > 0.5 ? (w.z * uSix[n.z > 0.0 ? 0 : 1] + w.x * uSix[n.x > 0.0 ? 3 : 2] + w.y * uSix[n.y > 0.0 ? 4 : 5]) * ${UNIT} : w.y * (n.y > 0.0 ? up : back) + (1.0 - w.y) * side;
+    if (uOwn < 0.5 && n.z < 0.0) around += w.z * uSunLight * vec3(0.20, 0.188, 0.165) * clamp(1.0 - uPlace.z / 12.0, 0.0, 1.0) * smoothstep(-6.0, 2.0, uPlace.x) * (1.0 - smoothstep(27.0, 35.0, uPlace.x)); // the sunlit front of the building lights whoever stands before it
     vec3 h = normalize(uSun + v); float gloss = pow(max(dot(n, h), 0.0), 24.0) * 0.06, rim = 0.05 * pow(1.0 - max(dot(n, v), 0.0), 4.0);
     vec3 S = uSunLight * sun * max(dot(n, uSun), 0.0) * mix(0.75, 1.0, vCol.a);
     gl_FragColor = vec4(max(vCol.rgb * (S + around * vCol.a) + S * gloss + around * rim * vCol.a, 0.0), 1.0);
     #include <fog_fragment>
   }`;
-const SHADOW = /* glsl */`${BODY} void main() { gl_Position = projectionMatrix * viewMatrix * vec4(turned(vec4(position * 1e-4, 1.0) * bones()) * uMoment.w + uPlace.xyz, 1.0); }`;
+const SHADOW = /* glsl */`${BODY} void main() { gl_Position = projectionMatrix * viewMatrix * vec4(turned(vec4(position * 3.2767, 1.0) * bones()) * uMoment.w + uPlace.xyz, 1.0); }`;
 
 const KERB = 10.08, WALL = 9.02, FAR = 92; // the footpath: who walks east keeps to the kerb, who walks west to the wall
 const LAMPS = [-12.6, 27.4], POSTS = LAMPS.flatMap((x) => [[x - 2.4, KERB], [x - 0.8, 9.42], [x + 0.8, 9.42], [x + 2.4, KERB]]); // round the lamp posts
@@ -83,12 +85,13 @@ export async function createPeople({ light, lights, map, traffic }) {
   // three texels per bone (the rows of its matrix), one line per moment; the file stores shares of one with 15 bits, moves in 1/8 mm
   for (let i = 0; i < half.length; i++) half[i] = H(m.array[i] / (i % 4 === 3 ? 8000 : 32000 / 1.02));
   const tBones = new THREE.DataTexture(half, B * 3, frames, THREE.RGBAFormat, THREE.HalfFloatType); tBones.needsUpdate = true;
-  const { sunLight } = lights, group = new THREE.Group(), moving = [], list = [], way = new THREE.Vector3(), here = new THREE.Vector3(), eye = new THREE.Vector3(); group.name = 'People';
+  const { sunLight } = lights, group = new THREE.Group(), moving = [], list = [], way = new THREE.Vector3(), here = new THREE.Vector3(), eye = new THREE.Vector3(), frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere(); group.name = 'People';
+  const inView = (at, r) => { ball.center.set(at.x, at.y + 0.9, at.z); ball.radius = r; return frustum.intersectsSphere(ball); };
   const api = { guest: () => null }; // guest: where a visitor on foot is ({ x, z }), or null
   // soft shade under the feet
   const spot = new THREE.PlaneGeometry(1.1, 0.8).rotateX(-Math.PI / 2), shade = new THREE.ShaderMaterial({
     name: 'Feet', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, vertexShader: 'varying vec2 vP; void main() { vP = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'varying vec2 vP; void main() { float d = dot(vP, vP); gl_FragColor = vec4(0.0, 0.0, 0.0, 0.5 * exp(-d * 4.5) * smoothstep(1.0, 0.6, d)); }' });
+    fragmentShader: 'varying vec2 vP; void main() { float d = dot(vP, vP); gl_FragColor = vec4(0.0, 0.0, 0.0, 0.5 * exp(-d * 4.5) * (1.0 - smoothstep(0.6, 1.0, d))); }' });
   for (const c of CAST) {
     const info = people[c.who]; if (!info) continue;
     const own = { uMoment: { value: new THREE.Vector4(0, 0, 0, 1) }, uPlace: { value: new THREE.Vector4() }, uOwn: { value: info.light ? 1 : 0 }, uSix: { value: (info.light ?? Array(6).fill([0, 0, 0])).map((v) => new THREE.Vector3(...v)) } };
@@ -160,13 +163,14 @@ export async function createPeople({ light, lights, map, traffic }) {
     const f = p.phase * clip.frames, a = Math.floor(f) % clip.frames; p.own.uMoment.value.set(clip.at + a, clip.at + ((a + 1) % clip.frames), f - Math.floor(f), 1); p.own.uPlace.value.set(p.pos.x, p.pos.y, p.pos.z, p.turn); p.feet.position.set(p.pos.x, p.pos.y + 0.012, p.pos.z); p.feet.rotation.y = p.turn;
   }
   list.forEach((p) => put(p, 0, true));
-  function update(dt, camera) {
-    if (reducedMotion) dt = 0; eye.setFromMatrixPosition(camera.matrixWorld); const zoom = 1 / camera.projectionMatrix.elements[5] / 0.36;
+  /** `share` of the usual distances: less on slow devices. `all`: also the shadows of people out of view; from a room on the ground floor one may see the shadow, but not who casts it. */
+  function update(dt, camera, share = 1, all = false) {
+    if (reducedMotion) dt = 0; frustum.setFromProjectionMatrix(viewMatrix(camera, m4)); eye.setFromMatrixPosition(camera.matrixWorld); const zoom = 1 / camera.projectionMatrix.elements[5] / 0.36;
     for (const p of list) step(p, dt);
-    for (const p of list) { put(p, dt); const d = p.pos.distanceTo(eye) * zoom, n = d < NEAR[0] && p.levels[0] ? 0 : d < NEAR[1] ? 1 : 2, on = !p.gone && !p.hidden && d < QUALITY.reach; p.levels.forEach((o, i) => { if (o) o.visible = on && i === n; }); p.caster.visible = on && d < 160; p.feet.visible = on && d < 90; }
+    for (const p of list) { put(p, dt); const d = p.pos.distanceTo(eye) * zoom, n = d < NEAR[0] * share && p.levels[0] ? 0 : d < NEAR[1] * share ? 1 : 2, on = !p.gone && !p.hidden && d < QUALITY.reach, seen = on && inView(p.pos, 1.4); p.levels.forEach((o, i) => { if (o) o.visible = seen && i === n; }); p.caster.visible = on && d < 160 && (all || inView(p.pos, 6)); p.feet.visible = seen && d < 90; } // the shadow reaches further than the person
   }
   /** The bodies for close up: fetched after the start. */
-  const finer = async () => { if (!QUALITY.bloom) return; const f = await pack('people-near'); for (const p of list) if (f.has(`${p.who}.0`)) p.levels[0] = p.body(f, 0); };
+  const finer = async (breathe) => { if (!QUALITY.fine) return; const f = await pack('people-near'); for (const p of list) if (f.has(`${p.who}.0`)) { await breathe(); p.levels[0] = p.body(f, 0); } };
   /** Leave out who stands higher than y, when the building is opened. */
   let top = Infinity, home = [null, null]; const hide = () => { for (const p of list) p.hidden = p.pos.y > top || (p.fixed && home[1] !== null && Math.abs(p.pos.y - floorHeight(home[0])) < 1 && (p.pos.x > 14.2 ? 1 : 0) + (p.pos.z < -7.95 ? 2 : 0) === home[1]); };
   const below = (y) => { top = y; hide(); };

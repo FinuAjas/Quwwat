@@ -7,7 +7,8 @@ Serves the project folder with correct MIME types (incl. .js modules / .glb / .w
 and accepts two uploads from the project's own tools:
   POST /api/save-model?name=...   from tools/model-builder.html → public/models/<one of the model files>.glb
                                   (quantized on the way in by tools/glb_quantize.py)
-  POST /api/save-image?name=...   from the page opened with ?poster → public/assets/images/<one of POSTER_NAMES below>
+  POST /api/save-image?name=...   from the page opened with ?poster → public/assets/images/<poster>.webp and
+                                  mountain-courtyard/thumb-<view>.webp (only these small ones: ?poster=thumbs)
   POST /api/save-snapshot?set=before|after&name=...   from tools/plan3-snapshot.html → tools/plan3/<set>/<name>
   POST /api/save-preview?name=...   from tools/people-preview.html → docs/previews/<name>.jpg
 """
@@ -36,7 +37,8 @@ MODEL_DIR = ROOT / "public" / "models"
 MODEL_NAMES = ("mountain-courtyard.glb", "mountain-courtyard-vegetation.glb", "mountain-courtyard-details.glb")
 MAX_UPLOAD = 80 * 1024 * 1024
 IMAGE_DIR = ROOT / "public" / "assets" / "images"
-POSTER_NAMES = {"hero-poster.webp", "hero-poster-mobile.webp", "share/mountain-courtyard.jpg"}  # the only images the server will write
+POSTER_NAMES = {"hero-poster.webp", "hero-poster-mobile.webp"}  # the only images the server will write,
+THUMB_NAME = re.compile(r"^mountain-courtyard/thumb-[a-z][a-z-]{0,30}\.webp$")  # with the small pictures of the views
 SNAPSHOT_DIR = ROOT / "tools" / "plan3"                          # before / after images for the Plan 3 "nothing else changed" check
 SNAPSHOT_SETS = {"before", "after", "people-before", "people-after"}  # Plan 3, and Plan 4 (people: before H4 / after H8)
 SNAPSHOT_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}\.(png|json)$")
@@ -121,10 +123,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             target, check = MODEL_DIR / name, lambda d: d[:4] == b"glTF"
         elif url.path == "/api/save-image":
             name = parse_qs(url.query).get("name", [""])[0]
-            if name not in POSTER_NAMES:
+            if name not in POSTER_NAMES and not THUMB_NAME.match(name):
                 self.send_error(400, "unknown image name")
                 return
-            target, check = IMAGE_DIR / name, (lambda d: d[:3] == b"\xff\xd8\xff") if name.endswith(".jpg") else (lambda d: d[:4] == b"RIFF" and d[8:12] == b"WEBP")
+            target, check = IMAGE_DIR / name, lambda d: d[:4] == b"RIFF" and d[8:12] == b"WEBP"
         elif url.path == "/api/save-snapshot":
             q = parse_qs(url.query)
             group, name = q.get("set", [""])[0], q.get("name", [""])[0]

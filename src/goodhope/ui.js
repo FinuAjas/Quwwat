@@ -7,6 +7,8 @@ import { createRings } from './rings.js';
 import { exits, flatPlan, plotPlan } from './smallplans.js';
 import { ICON } from './icons.js';
 
+const { clamp } = THREE.MathUtils;
+
 /**
  * Everything a visitor can press or read on top of the 3D model: labels in the scene, rings on the ground, the small
  * plans, floor and flat buttons, the joystick on phones, the buttons at the right edge. It only talks to `tour` (where
@@ -34,18 +36,36 @@ export function createUi({ hero, stage, app, dock }) {
   let pins = [];
   function addPin({ at, text, sub, icon, go, onPick, when = () => true, flat }) {
     const el = make('button', flat ? 'flat' : `pin ${go ? 'pin--go' : ''}`, flat ? `<b>${text}</b><span>${sub}</span>` : `<span class="pin__label">${icon ? ICON[icon] : ''}${text}</span><span class="pin__stem"></span><span class="pin__dot"></span>`);
-    el.type = 'button'; el.addEventListener('click', onPick); layer.append(el); const pin = { el, at: new THREE.Vector3(...at), when, flat, shown: null, x: NaN, y: NaN }; pins.push(pin); return pin;
+    el.type = 'button'; el.addEventListener('click', onPick); layer.append(el); const pin = { el, at: new THREE.Vector3(...at), when, flat, shown: null, crowd: false, was: 0, x: NaN, y: NaN }; pins.push(pin); return pin;
   }
-  let taken = []; const measure = () => { const o = stage.getBoundingClientRect(); taken = [where, look, here, controls].filter((el) => el.offsetParent !== null && el.offsetWidth).map((el) => { const b = el.getBoundingClientRect(); return { left: b.left - o.left, right: b.right - o.left, top: b.top - o.top, bottom: b.bottom - o.top }; }); }; // no labels half under a panel or the buttons
+  const words = document.createRange(), title = [...hero.querySelectorAll('.hero__logo, .hero__lead')], box = (el) => { if (!el.matches('.hero__lead')) return el.getBoundingClientRect(); words.selectNodeContents(el); return words.getBoundingClientRect(); };
+  let taken = []; const measure = () => { const o = stage.getBoundingClientRect(); taken = [where, look, here, controls, ...(hero.dataset.mode === 'outside' ? title : [])].filter((el) => el.offsetParent !== null && el.offsetWidth).map((el) => { const b = box(el); return { left: b.left - o.left, right: b.right - o.left, top: b.top - o.top, bottom: b.bottom - o.top }; }); }; // no labels half under a panel or the buttons, or across the name of the building
+  // Two labels in the same place move aside, each as far as its stem reaches; where that is not enough, only the nearer one stays.
+  const shown = [], apart = (a, b) => Math.abs(a.y - b.y) > a.tall + 3, side = (a, b) => (b.x >= a.x ? 1 : -1), room = (p, s) => (s > 0 ? p.hi - p.dx : p.dx - p.lo), need = (a, b) => a.half + b.half + 6;
+  const push = (p, by) => { const to = clamp(p.dx + by, p.lo, p.hi), rest = by - (to - p.dx); p.dx = to; return rest; };
+  function spread() {
+    shown.sort((a, b) => a.far - b.far); for (let i = 0; i < shown.length; i++) {
+      const p = shown[i], crowd = shown.slice(0, i).some((q) => { if (q.crowd || apart(q, p)) return false; const s = side(q, p); return s * (p.x - q.x) + room(q, -s) + room(p, s) < need(q, p) + (p.crowd ? 6 : 0); });
+      if (crowd !== p.crowd) { p.crowd = crowd; p.el.classList.toggle('is-crowded', crowd); }
+    }
+    for (let round = 0; round < 3; round++) for (let i = 1; i < shown.length; i++) for (let j = 0; j < i; j++) {
+      const a = shown[j], b = shown[i]; if (a.crowd || b.crowd || apart(a, b)) continue; const s = side(a, b), lack = need(a, b) - s * (b.x + b.dx - a.x - a.dx); if (lack <= 0) continue;
+      const left = push(a, -s * lack / 2), right = push(b, s * lack / 2); if (left) push(b, -left); if (right) push(a, -right);
+    }
+  }
   function placePins() {
-    const [w, h] = size(); for (const p of pins) {
+    const [w, h] = size(); shown.length = 0; for (const p of pins) {
       v.copy(p.at).project(camera); const on = v.z < 1 && Math.abs(v.x) < 1.02 && v.y < 1.0 && v.y > -1.02 && p.when(camera.position); if (on !== p.shown) { p.shown = on; p.el.classList.toggle('is-hidden', !on); p.el.tabIndex = on ? 0 : -1; }
       if (!on) continue; const x = Math.round((v.x * 0.5 + 0.5) * w * 2) / 2, y = Math.round((0.5 - v.y * 0.5) * h * 2) / 2, m = p.flat ? 14 : 60, under = (!p.flat && (x < 9 || x > w - 9)) || taken.some((b) => x > b.left - m && x < b.right + m && y > b.top && y < b.bottom + (p.flat ? 0 : 70)); if (under !== p.under) { p.under = under; p.el.classList.toggle('is-under', under); } if (x !== p.x || y !== p.y) { p.x = x; p.y = y; p.el.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, ${p.flat ? '-50%' : '-100%'})`; }
-      if (p.flat) continue; const label = p.el.firstElementChild, half = p.half ||= label.offsetWidth / 2, most = Math.max(0, half - 3), dx = Math.round(Math.max(-most, Math.min(most, Math.max(half + 8 - x, Math.min(0, w - half - 8 - x))))); if (dx !== (p.dx ?? 0)) { p.dx = dx; label.style.transform = dx ? `translateX(${dx}px)` : ''; } // at the edge of the screen the label moves in, its stem stays
+      if (p.flat || under) continue; const label = p.el.firstElementChild, half = p.half ||= label.offsetWidth / 2, most = Math.max(0, half - 3); p.tall ||= label.offsetHeight; p.far = v.z;
+      p.lo = clamp(half + 8 - x, -most, most); p.hi = Math.max(p.lo, clamp(w - half - 8 - x, -most, most)); p.dx = clamp(0, p.lo, p.hi); shown.push(p); // at the edge of the screen the label moves in, its stem stays
     }
+    spread(); for (const p of shown) { const dx = Math.round(p.dx); if (dx !== p.was) { p.was = dx; p.el.firstElementChild.style.transform = dx ? `translateX(${dx}px)` : ''; } }
   }
   const BUILDING = new THREE.Box3(new THREE.Vector3(0.2, 0, -15.7), new THREE.Vector3(28.8, 19, -0.2)), hit = new THREE.Vector3();
   const clearView = (to) => (from) => { ray.ray.origin.copy(from); ray.ray.direction.copy(to).sub(from); const d = ray.ray.direction.length(); ray.ray.direction.divideScalar(d); return !(ray.ray.intersectBox(BUILDING, hit) && hit.distanceTo(from) < d); };
+  /** From inside: is there no wall between the visitor and a door? All the way has to be in the same room; behind the lift only the passage is open. */
+  const noWall = (flat, name, to) => (from) => { const dx = to[0] - from.x, dz = to[2] - from.z, d = Math.hypot(dx, dz); let wall = 0; for (let t = 0.3; t < d - 0.5; t += 0.25) { const x = from.x + (dx * t) / d, z = from.z + (dz * t) / d, at = roomAt(x, z); if ((flat === LOBBY ? x < 14.95 && z < -10.2 : !at || at[0] !== flat || at[1] !== name) && ++wall > 2) return false; } return true; }; // a corner that only cuts off part of the door does not count
   const throughPorch = (from) => { if (from.z < 0) return from.x > 11.5 && from.x < 17 && from.z > -2; const k = from.z / (from.z + 1.5), x = from.x + (15.2 - from.x) * k; return x > 11.7 && x < 16.8; }; // the door lies back between the two front rooms
 
   // ---- panels ----
@@ -117,10 +137,10 @@ export function createUi({ hero, stage, app, dock }) {
     if (s.mode === 'walk') spots = STOPS.map(([x, y]) => ({ x, y: map.at(x, -y) ?? 0, z: -y, size: 0.52 }));
     if (s.mode === 'opened') {
       const y = floorHeight(s.level) + 1.85; [[6.9, 4.2], [22.4, 4.4], [6.9, 12.2], [21.9, 12.4]].forEach(([px, py], n) => addPin({ at: [px, y, -py], text: FLATS[n].name, sub: '2 bedrooms', flat: { n }, onPick: () => tour.room(n, 'living') }));
-      addPin({ at: [14.0, floorHeight(s.level) + 1, -8.2], text: 'Lift lobby', onPick: () => enter(s.level) });
+      addPin({ at: [14.0, floorHeight(s.level) + 1, -6.3], text: 'Lift lobby', onPick: () => enter(s.level) });
     }
     if (s.mode === 'room') {
-      const y = floorHeight(s.level); for (const e of exits(s.flat, s.room)) addPin({ at: place(e.flat === LOBBY || s.flat === LOBBY ? s.flat : e.flat, ...e.at, s.level), text: e.text, icon: e.icon, go: true, onPick: () => tour.room(e.flat, e.room) });
+      const y = floorHeight(s.level); for (const e of exits(s.flat, s.room)) { const at = place(e.flat === LOBBY || s.flat === LOBBY ? s.flat : e.flat, ...e.at, s.level); addPin({ at, text: e.text, icon: e.icon, go: true, onPick: () => tour.room(e.flat, e.room), when: noWall(s.flat, s.room, at) }); }
       if (s.flat === LOBBY && s.level === 0) addPin({ at: [15.62, y + 1.6, -1.7], text: 'Go outside', icon: 'door', go: true, onPick: () => tour.walk({ at: fromPlan({ ...DOOR, pos: [15.2, -2.6, 1.62], target: [11, -14, 1.5] }) }) });
       const stops = Object.entries(roomViews(s.flat)).filter(([k]) => k !== s.room).map(([, r]) => r.eye); if (s.flat !== LOBBY) stops.push(FLATS[s.flat].side === 'L' ? [5.61, 3.95] : [5.95, 3.95]); else stops.push([14.2, 7.4]);
       spots = stops.map(([a, b]) => { const [x, , z] = place(s.flat, a, b); return { x, y, z, size: 0.3 }; });

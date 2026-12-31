@@ -34,7 +34,7 @@ export const MOVING_GLSL = /* glsl */`
   float movingShade(vec3 p) {
     vec4 c = uMoving * vec4(p, 1.0); if (any(lessThan(c.xyz, vec3(0.002))) || any(greaterThan(c.xyz, vec3(0.998)))) return 1.0;
     float s = 0.0, t = uMovingTexel; c.z -= 0.0006;
-    s += texture(tMoving, c.xyz + vec3(-t, -t * 0.4, 0.0)); s += texture(tMoving, c.xyz + vec3(t * 0.4, -t, 0.0)); s += texture(tMoving, c.xyz + vec3(t, t * 0.4, 0.0)); s += texture(tMoving, c.xyz + vec3(-t * 0.4, t, 0.0));
+    s += textureLod(tMoving, c.xyz + vec3(-t, -t * 0.4, 0.0), 0.0); s += textureLod(tMoving, c.xyz + vec3(t * 0.4, -t, 0.0), 0.0); s += textureLod(tMoving, c.xyz + vec3(t, t * 0.4, 0.0), 0.0); s += textureLod(tMoving, c.xyz + vec3(-t * 0.4, t, 0.0), 0.0);
     return s * 0.25;
   }`;
 
@@ -66,7 +66,9 @@ export function createLight({ renderer, lights, ground }) {
     for (const [o, , m] of kept) if (o.isMesh) o.material = m;
     stage.children.length = 0; cam.layers.mask = layers; renderer.setRenderTarget(before);
   }
-  return { uniforms, drawMoving, ready: Promise.all([near, far, uniforms.tNoise.value, uniforms.tDetail.value, uniforms.tWood.value].map((t) => t.ready)) };
+  /** What `drawMoving` will draw, for hero/prepare.js. */
+  const orderMoving = (prepare, objects) => prepare.order(objects.map((o) => prepare.as(o, o.userData.shadowMaterial ?? depth)), { target, within: stage });
+  return { uniforms, drawMoving, orderMoving, ready: Promise.all([near, far, uniforms.tNoise.value, uniforms.tDetail.value, uniforms.tWood.value].map((t) => t.ready)) };
 }
 
 /**
@@ -74,7 +76,8 @@ export function createLight({ renderer, lights, ground }) {
  * `stored`: the material has a vec2 `beyond` = share of the sun stored for this spot, and how far to trust the shadow map (0 to 1).
  */
 export function sunChunk({ stored = false } = {}) {
-  const chunk = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= sunlit * movingShade(vPos);');
+  const chunk = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= sunlit;')
+    .replace(/(directLight\.color \*= \( directLight\.visible && receiveShadow \) \? getShadow\( directionalShadowMap\[ i \][^;]*;)/, '$1\n\t\tif ( directLight.color.g > 0.0 ) directLight.color *= movingShade( vPos );');
   return stored ? chunk.replace(/directLight\.color \*= (\( directLight\.visible && receiveShadow \) \? getShadow\( directionalShadowMap\[ i \][^;]*);/, 'directLight.color *= mix(beyond.x, $1, beyond.y);') : chunk;
 }
 /** Is this spot inside the sun's shadow map? 1 = yes; 0 = use the stored share of the sun. */

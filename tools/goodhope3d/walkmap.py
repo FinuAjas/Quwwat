@@ -1,13 +1,16 @@
 """Where a visitor can walk (step 7): walk.png (outside) and rooms.png (furnished floor), one pixel per 0.1 / 0.05 m.
 
-Red = height of the floor (0 to 2.55 m in steps of 1 cm), green = 255 where one can stand.
+Red = height of the floor (0 to 2.55 m in steps of 1 cm), green = 255 where one can stand. The furnished floor also gets a
+table of the windows and doors one can look out of from every spot (src/goodhope/outlook.js).
 """
+import base64
 import sys
 
 import numpy as np
 from PIL import Image
 from scipy.ndimage import binary_dilation, distance_transform_edt, label
 from common import *
+from backstairs import HOLES, KEEP, OLD_BAY, OLD_STAIRS, PARAPET, WALL, X0, XE, after, bay, carve
 
 
 def samples(P, step):
@@ -92,7 +95,10 @@ def rooms():
     W, H = round((x1 - x0) / s), round((y1 - y0) / s)
     cell = lambda p: (((y1 - p[:, 1]) / s).astype(int), ((p[:, 0] - x0) / s).astype(int))
     F2 = .6 + 3.05 * 2
-    parts = [load('rooms')['P'].astype('f8'), load('shell_building')['P'].astype('f8') - [0, 0, F2]]
+    P = load('rooms')['P'].astype('f8')
+    B = load('shell_building')
+    Q, names = B['P'].astype('f8'), np.array([m.replace('gh_', '') for m in undump('shell_building')])
+    parts = [after(P, *carve(P, [OLD_STAIRS, OLD_BAY])), bay(False).get()['P'], after(Q, *carve(Q, HOLES, ~np.isin(names[B['mat']], KEEP))) - [0, 0, F2]]
     geo = load('pieces')
     for name, M in undump('rooms')['items']:
         if not name.startswith(('rug', 'throw', 'pil')):
@@ -115,6 +121,7 @@ def rooms():
     ok = distance_transform_edt(~block) * s > .215
     ok &= (xx > 0) & (xx < 29) & (yy > -1.9) & (yy < 17.8)
     ok &= ~((xx > 12.4) & (xx < 15.0) & (yy > 1.5) & (yy < 5.72))  # the stairs
+    ok &= ~((xx > X0 - .3) & (xx < XE + .2) & (yy > WALL) & (yy < PARAPET))  # the stairs at the back, and the opening in the floor beside them
     lab, _ = label(ok)
     keep = np.zeros_like(ok)
     for x, y in ((8.6, 3.2), (29 - 8.6, 3.2), (8.6, 12.7), (29 - 8.6, 12.7), (14.2, 8.)):
@@ -123,15 +130,74 @@ def rooms():
         k = np.unravel_index(near.argmin(), near.shape)
         keep |= lab == lab[k]
         log('from', (x, y), 'free', (lab == lab[k]).sum() * s * s, 'm2')
-    write('rooms-walk', keep, np.zeros((H, W)), (x0, y0, x1, y1), s)
+    write('rooms-walk', keep, np.zeros((H, W)), (x0, y0, x1, y1), s, sight=sight(keep, xx, yy))
 
 
-def write(name, ok, ground, rect, s):
+def openings():
+    """All windows and doors through which one looks out of a flat, seven per flat, as in OPENINGS of src/goodhope/windows.js:
+    x0, x1, y0, y1, z0, z1 of the hole in the inner face of the wall (one of x and y does not change)."""
+    from interior import SIDES
+    out = []
+    for right, back in ((0, 0), (1, 0), (0, 1), (1, 1)):
+        d = SIDES['R' if right else 'L']
+        b = d['b']
+        for axis, a0, a1, z0, z1, at in (('u', 3.2, 4.62, 1., 2.24, .15), ('v', .24, 1.18, 0, 2.18, 1.82), ('v', 1.45, 2.74, 1.12, 2.27, 1.82), ('u', .42, 1.18, 0, 2.15, b + .15),
+                                         ('v', *d['bay'], 1., 2.13, .22), ('v', *d['door'], 0, 2.25, 2.87), ('v', *d['window'], 1.1, 2.25, 2.87)):
+            u, v = ((at, at), (a0 - .02, a1 + .02)) if axis == 'u' else ((a0 - .02, a1 + .02), (at, at))
+            x, y = sorted(29 - k for k in u) if right else u, sorted(15.9 - k for k in v) if back else v
+            out.append((*x, *y, z0 - .02, z1 + .02))
+    return out
+
+
+def sight(ok, xx, yy, step=.5):
+    """For every square of `step` metres: which of the flat's seven openings can be seen from there (one bit each), past the
+    walls and doors. Furniture and curtains count as nothing, and what one sees from the squares next to it counts too."""
+    import bpy  # noqa: F401  (mathutils needs it)
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    from rooms_pack import GLASS, THIN, zone
+    r = load('rooms')
+    P = r['P'].astype('f8')
+    n, _ = face_normals(P)
+    z, solid = zone(P.mean(1) + n * .08), ~np.isin(np.array(undump('rooms')['mats'])[r['mat']], GLASS + THIN)
+    holes = openings()
+    k = round(step / (xx[0, 1] - xx[0, 0]))
+    H, W = -(-ok.shape[0] // k), -(-ok.shape[1] // k)
+    seen = np.zeros((H, W), 'u1')
+    own = zone(np.stack([xx, yy, np.ones_like(xx)], -1))
+    for q in range(4):
+        T = P[solid & (z == q)]
+        bv = BVHTree.FromPolygons(T.reshape(-1, 3).tolist(), np.arange(len(T) * 3).reshape(-1, 3).tolist())
+        mine = np.zeros((H, W), 'u1')
+        for j in range(H):
+            for i in range(W):
+                a = (slice(j * k, j * k + k), slice(i * k, i * k + k))
+                free = np.argwhere(ok[a] & (own[a] == q))
+                if not len(free):
+                    continue
+                c = free[[np.argmin(np.abs(free - m).sum(1)) for m in ([k / 2, k / 2], [0, 0], [0, k], [k, 0], [k, k])]]
+                eyes = [Vector((xx[a][tuple(e)], yy[a][tuple(e)], h)) for e in np.unique(c, axis=0) for h in (1.3, 1.7)]
+                for b, (x0, x1, y0, y1, z0, z1) in enumerate(holes[q * 7:q * 7 + 7]):
+                    goals = [Vector((x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, z0 + (z1 - z0) * v)) for u in (.03, .25, .5, .75, .97) for v in (.04, .35, .65, .96)]
+                    if any(bv.ray_cast(e, (g - e).normalized(), (g - e).length - .03)[0] is None for e in eyes for g in goals):
+                        mine[j, i] |= 1 << b
+        for b in range(7):
+            mine |= binary_dilation(mine >> b & 1, np.ones((3, 3))).astype('u1') << b
+        inside = np.zeros((H, W), bool)
+        for j, i in np.argwhere(own == q):
+            inside[j // k, i // k] = True
+        seen[inside] |= mine[inside]
+        log('flat', q, 'squares', int((mine > 0).sum()), 'openings seen from one', np.bincount([bin(v).count('1') for v in mine[mine > 0]]))
+    flip = lambda x0, x1, y0, y1, z0, z1: [round(float(v), 3) for v in (x0, z0, -y1, x1, z1, -y0)]  # three.js axes, from the floor up
+    return dict(step=step, size=[W, H], openings=[flip(*o) for o in holes], seen=base64.b64encode(seen.tobytes()).decode())
+
+
+def write(name, ok, ground, rect, s, **more):
     im = np.zeros((*ok.shape, 3), 'u1')
     im[..., 0], im[..., 1] = (ground * 100).round().clip(0, 255), ok * 255
     path = os.path.join(PUBLIC, name + '.png')
     Image.fromarray(im).save(path, optimize=True)
-    json.dump(dict(rect=rect, step=s), open(os.path.join(PUBLIC, name + '.json'), 'w'))
+    json.dump(dict(rect=rect, step=s, **more), open(os.path.join(PUBLIC, name + '.json'), 'w'))
     Image.fromarray(np.stack([ok * 200, ok * 200 + (ground * 80).clip(0, 55).astype('u1'), (ground * 300).clip(0, 255)], -1).astype('u1')).resize((ok.shape[1] * 2, ok.shape[0] * 2), 0).save(os.path.join(WORK, name + '_view.png'))
     log(name, ok.shape, 'free', ok.mean().round(3), 'floor', np.unique(ground[ok].round(2))[:12], os.path.getsize(path) // 1024, 'KB')
 

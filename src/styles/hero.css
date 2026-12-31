@@ -75,10 +75,10 @@ button { font: inherit; color: inherit; }
 .shots__track { display: flex; gap: 12px; max-width: calc(3 * 168px + 2 * 12px); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 2px; margin: -2px; }
 .shots__track::-webkit-scrollbar { display: none; }
 .shot { flex: none; scroll-snap-align: start; }
-.shot { position: relative; width: 168px; height: 108px; border-radius: 10px; border: 2px solid transparent; cursor: pointer; overflow: hidden;
+.shot { position: relative; width: 168px; height: 108px; border-radius: 10px; border: 0; cursor: pointer; overflow: hidden;
   background: linear-gradient(160deg, #6f9a4a, #2f4d24) center/cover; }
-.shot.is-active { border-color: #fff; }
-.shot span { position: absolute; left: 10px; bottom: 8px; font-size: 13px; text-shadow: 0 1px 6px rgba(0, 0, 0, .7); }
+.shot.is-active::after { box-shadow: inset 0 0 0 2px #fff; }
+.shot span { position: absolute; left: 12px; bottom: 10px; font-size: 13px; text-shadow: 0 1px 6px rgba(0, 0, 0, .7); }
 .shots__arrow { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: rgba(0, 0, 0, .25); cursor: pointer; font-size: 18px; }
 
 /* ---------- loader / poster ---------- */
@@ -119,6 +119,8 @@ button { font: inherit; color: inherit; }
   .hero__lead br { display: none; }
   .map-controls { top: 96px; transform: none; gap: 8px; }
   .compass { width: 46px; height: 46px; margin-bottom: 6px; }
+  .compass span { top: 4px; font-size: 9px; }
+  .compass i { border-width: 0 4.5px 14px; }
   .ctl { width: 40px; height: 40px; font-size: 17px; }
   .shots { display: none; }
   .views { left: 50%; transform: translateX(-50%); bottom: 18px; }
@@ -153,10 +155,10 @@ button { font: inherit; color: inherit; }
   pointer-events: auto; transition: opacity .25s; color: var(--ink); font: 500 13px/1 var(--font-ui); }
 .pin.is-hidden { pointer-events: none; }
 .pin__label { padding: 8px 13px; border-radius: 999px; background: rgba(14, 22, 16, .7); border: 1px solid rgba(255, 255, 255, .35);
-  backdrop-filter: blur(8px); white-space: nowrap; box-shadow: 0 4px 16px rgba(0, 0, 0, .25); transition: background .2s, color .2s, transform .2s; }
+  backdrop-filter: blur(8px); white-space: nowrap; box-shadow: 0 4px 16px rgba(0, 0, 0, .25); transition: background .2s, color .2s, transform .2s; transform: translateX(var(--dx, 0)); }
 .pin__stem { width: 1.5px; height: 26px; background: linear-gradient(rgba(255, 255, 255, .8), rgba(255, 255, 255, .2)); }
 .pin__dot { width: 10px; height: 10px; border-radius: 50%; background: var(--sand); box-shadow: 0 0 0 4px rgba(232, 201, 165, .35); animation: pin-pulse 2.4s ease-in-out infinite; }
-.pin:hover .pin__label, .pin:focus-visible .pin__label { background: var(--sand); color: var(--sand-ink); transform: translateY(-2px); }
+.pin:hover .pin__label, .pin:focus-visible .pin__label { background: var(--sand); color: var(--sand-ink); transform: translate(var(--dx, 0), -2px); }
 .pin:focus-visible { outline: none; }
 .pin:focus-visible .pin__label { outline: 2px solid #fff; outline-offset: 2px; }
 @keyframes pin-pulse { 50% { box-shadow: 0 0 0 9px rgba(232, 201, 165, 0); } }
@@ -195,10 +197,20 @@ button { font: inherit; color: inherit; }
 .views__tab { display: inline-flex; align-items: center; gap: 8px; }
 .views__tab svg { width: 18px; height: 18px; fill: currentColor; flex: none; }
 .views__tab:focus-visible, .shot:focus-visible, .ctl:focus-visible, .btn:focus-visible, .compass:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.shot { background-size: cover; background-position: center; transition: border-color .2s, transform .2s; }
+.shot { background-size: cover; background-position: center; transition: transform .2s; }
 .shot:hover { transform: translateY(-2px); }
-.shot::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 55%, rgba(0, 0, 0, .55)); }
+.shot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(transparent 55%, rgba(0, 0, 0, .55)); transition: box-shadow .25s; }
 .shot span { z-index: 1; }
+/* Mountain Courtyard: the small pictures of the views (made anew by opening the page with ?poster=thumbs). Fetched once the scene is on screen; not at all where the bar is hidden */
+.hero:not(.is-loading):not(.is-static) .shot[data-preset="aerial"] { background-image: url("../../public/assets/images/mountain-courtyard/thumb-aerial.webp"); }
+.hero:not(.is-loading):not(.is-static) .shot[data-preset="main-building"] { background-image: url("../../public/assets/images/mountain-courtyard/thumb-main-building.webp"); }
+.hero:not(.is-loading):not(.is-static) .shot[data-preset="recreation"] { background-image: url("../../public/assets/images/mountain-courtyard/thumb-recreation.webp"); }
+.hero:not(.is-loading):not(.is-static) .shot[data-preset="swimming-pool"] { background-image: url("../../public/assets/images/mountain-courtyard/thumb-swimming-pool.webp"); }
+.hero:not(.is-loading):not(.is-static) .shot[data-preset="amphitheater"] { background-image: url("../../public/assets/images/mountain-courtyard/thumb-amphitheater.webp"); }
+.hero:not(.is-loading):not(.is-static) .shot[data-preset="prayer-hall"] { background-image: url("../../public/assets/images/mountain-courtyard/thumb-prayer-hall.webp"); }
+.hero:not(.is-loading):not(.is-static) .shot[data-preset="parking"] { background-image: url("../../public/assets/images/mountain-courtyard/thumb-parking.webp"); }
+.hero:not(.is-loading):not(.is-static) .shot[data-preset="gate-south"] { background-image: url("../../public/assets/images/mountain-courtyard/thumb-gate-south.webp"); }
+.hero:not(.is-loading):not(.is-static) .shot[data-preset="gate-west"] { background-image: url("../../public/assets/images/mountain-courtyard/thumb-gate-west.webp"); }
 
 /* mobile menu */
 .nav__toggle { display: none; width: 42px; height: 42px; border: 1px solid var(--line); border-radius: 50%; background: var(--glass-strong);
@@ -315,7 +327,7 @@ html:not(.js) .nav__dropdown:hover .nav__menu, html:not(.js) .nav__dropdown:focu
 
 /* carousel: richer glass, lit active shot, slow zoom on hover */
 .shots { box-shadow: 0 18px 50px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .12); animation: rise .9s .3s var(--ease) both; }
-.shot { background-size: 104%; transition: border-color .25s, transform .35s var(--ease), box-shadow .35s var(--ease), background-size .8s var(--ease); }
+.shot { background-size: 104%; background-repeat: no-repeat; transition: transform .35s var(--ease), box-shadow .35s var(--ease), background-size .8s var(--ease); }
 .shot:hover { background-size: 118%; transform: translateY(-3px); }
 .shot.is-active { box-shadow: 0 0 0 1px rgba(255, 255, 255, .5), 0 10px 26px rgba(0, 0, 0, .45); transform: translateY(-2px); }
 .shot span { font-weight: 500; letter-spacing: .02em; }
