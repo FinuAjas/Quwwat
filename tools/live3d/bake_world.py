@@ -21,7 +21,7 @@ def lowplants(w):
     keep=w.O; w.O={k:o for k,o in keep.items() if not k.startswith('Trees_') or k.startswith(('Trees_shrub','Trees_flower','Trees_hedge'))}; t=w.trees; w.plants(far=False); w.O=keep; w.trees=t
 def build(near=None,people=True):
     sh=shot(); w=world.World(sh); w.sit={}; w.arch(); w.ground(); trees(w,near); lowplants(w); w.nature(); w.light(); w.K=None; w.cars([]); w.rocks()
-    stage.poolside(w,False); stage.driveway(w); stage.playing(w); stage.wedding(w,False); w.log('built',len(bpy.data.objects)); return w
+    stage.poolside(w,False); stage.driveway(w); stage.playing(w); stage.wedding(w,False); __import__('benches').clear(); w.log('built',len(bpy.data.objects)); return w
 def ortho(x0,y0,x1,y1,z=140.):
     c=bpy.data.cameras.new('top'); c.type='ORTHO'; c.ortho_scale=max(x1-x0,y1-y0); c.clip_end=400; o=bpy.data.objects.new('top',c); o.location=((x0+x1)/2,(y0+y1)/2,z); bpy.context.scene.collection.objects.link(o); bpy.context.scene.camera=o
 GROUND=('Terrain','Road_','Pool_Deck','Pool_Coping','Play_Surface','Play_Rim','TurningHead','Garden_Paths','Garden_Walks','Garden_Edging','Garden_Coping','Garden_Walls','MainBuilding_Plinth','PrayerHall_Plinth','SecurityCabin_Plinth','Amphi_Seats','Amphi_Risers','Amphi_Steps','Amphi_Wall','Amphi_Stage','Detail_ground_')

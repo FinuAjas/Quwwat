@@ -38,12 +38,13 @@ def wedding(w,full=True):
         p=A+d*x+n*.17
         for j in range(75 if full else 30): v=rng.normal(0,1,3); v/=np.linalg.norm(v); put(rng.integers(3),(p[0]+v[0]*.17,p[1]+v[1]*.17,8.46+v[2]*.15),1.7)
     for m,q in zip(M,Q): instances('mg',m,np.array(q),cc)
-    # swagged cloth over the beam and down the end posts
-    ivory=X.silk('ivory',(.80,.70,.56)); rose=X.silk('rose',(.62,.17,.16))
-    for k in range(4):
-        u=np.linspace(0,1,70); v=np.linspace(0,1,40); U,V_=np.meshgrid(u,v); s=k*L/4+U*L/4; sag=(.10+.62*V_)*4*U*(1-U); z=8.55-sag-.10*V_; off=.26+.05*np.sin(V_*38+3*np.sin(U*3+k))*(.3+.7*np.sin(np.pi*U))+.06*np.sin(np.pi*U); P=np.stack([A[0]+d[0]*s+n[0]*off,A[1]+d[1]*s+n[1]*off,z],-1); X_=X.grid(P); mesh('swag',*X_,ivory if k%2==0 else rose,cc)
-    for x,sg in((-.06,1),(L+.06,-1)):
-        a=np.linspace(0,2*np.pi,90); v=np.linspace(0,1,60); U,V_=np.meshgrid(a,v); r=.15+.055*np.sin(U*11+2*np.sin(V_*5))-.06*np.exp(-((V_-.45)/.07)**2)+.10*V_**2; P=np.stack([A[0]+d[0]*x+r*np.cos(U),A[1]+d[1]*x+r*np.sin(U),8.5-3.44*V_],-1); mesh('col',*X.grid(P),ivory,cc)
+    # swagged cloth over the beam and down the end posts; the live scene has garlands of flowers there instead (tools/live3d/details_stage.py)
+    if full:
+        ivory=X.silk('ivory',(.80,.70,.56)); rose=X.silk('rose',(.62,.17,.16))
+        for k in range(4):
+            u=np.linspace(0,1,70); v=np.linspace(0,1,40); U,V_=np.meshgrid(u,v); s=k*L/4+U*L/4; sag=(.10+.62*V_)*4*U*(1-U); z=8.55-sag-.10*V_; off=.26+.05*np.sin(V_*38+3*np.sin(U*3+k))*(.3+.7*np.sin(np.pi*U))+.06*np.sin(np.pi*U); P=np.stack([A[0]+d[0]*s+n[0]*off,A[1]+d[1]*s+n[1]*off,z],-1); X_=X.grid(P); mesh('swag',*X_,ivory if k%2==0 else rose,cc)
+        for x,sg in((-.06,1),(L+.06,-1)):
+            a=np.linspace(0,2*np.pi,90); v=np.linspace(0,1,60); U,V_=np.meshgrid(a,v); r=.15+.055*np.sin(U*11+2*np.sin(V_*5))-.06*np.exp(-((V_-.45)/.07)**2)+.10*V_**2; P=np.stack([A[0]+d[0]*x+r*np.cos(U),A[1]+d[1]*x+r*np.sin(U),8.5-3.44*V_],-1); mesh('col',*X.grid(P),ivory,cc)
     # stone under the small gaps at the foot of the aisles
     a=np.radians(np.linspace(40,230,120)); R=np.array([3.2,4.4]); P=np.stack([np.stack([C[0]+r*np.cos(a),C[1]+r*np.sin(a),np.full(120,5.046)],-1) for r in R]); V,F=X.grid(P); mesh('fill',V,F,w.M['Amphi_Stage'],cc,uv=V[:,:2].copy())
     # carpet, petals, lamps

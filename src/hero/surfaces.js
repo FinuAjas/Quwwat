@@ -81,7 +81,7 @@ const RECIPE = {
     slope = (toEdge.x < toEdge.y ? vec2(f.x < uBrick.x * 0.5 ? 1.0 : -1.0, 0.0) : vec2(0.0, f.y < uBrick.y * 0.5 ? 1.0 : -1.0)) * 0.036 * k * (1.0 - k) / wide * min(1.0, uBrick.z * 2.5 / w);`,
   wood: /* glsl */`
     vec3 t = pow(texture2D(tWood, q * 0.9).rgb, vec3(2.2)); float wear = smoothstep(0.56, 0.78, nB(vec2(q.x * 0.10, q.y) + 0.37, 7.0)) * uDirt; // worn along the grain
-    c = mix(t * uColor * uStone.y, vec3(0.205, 0.149, 0.099), wear); rough = uStone.z + wear * 0.35; bump = dot(t, vec3(1.0)) * 0.006;`,
+    c = mix(t * uColor * uStone.y, vec3(0.205, 0.149, 0.099), wear); rough = uStone.z + 0.10 + wear * 0.25; spec = 0.45; bump = dot(t, vec3(1.0)) * 0.006;`, // old paint: a dull shine
   glass: /* glsl */`
     // a shallow room behind the pane: q runs 0-1 across it, vLight.a is a random number per window
     vec3 view = normalize(cameraPosition - p), par = view - gn * dot(view, gn); float hx = par.x - par.z, r = vLight.a, lit = smoothstep(0.30, 0.36, r);

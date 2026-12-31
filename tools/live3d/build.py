@@ -25,7 +25,7 @@ TREES = 'mangoA,mangoB,mangoC,jackA,jackB,teakA,rainA,rainB,ashoka,cocoA,cocoB,c
 
 # Whose body to turn into plain arrays, and in which scene each one is found. '' = everybody in the file.
 CAST = {
-    'world.blend': 'm_shirt m_old m_mundu f_abaya_walk m_tee m_stripe f_kurta_h f_kurta boy m_suit groom girl bride f_saree1 f_saree2 '
+    'world.blend': 'm_shirt m_old m_mundu f_abaya_walk m_tee m_stripe f_kurta_h f_kurta boy m_suit groom bride f_saree1 f_saree2 '
                    'f_abaya2 s_m1 s_m2 s_m3 s_boy s_f1 s_f2 s_f3 s_f4 s_boy.001 ' + ' '.join(
                        f's_{who}.00{n}' for who, last in (('m1', 7), ('m2', 7), ('m3', 6), ('f1', 6), ('f2', 6), ('f3', 6), ('f4', 7))
                        for n in range(1, last + 1)),
@@ -33,7 +33,7 @@ CAST = {
                     's_m1.008 s_m2.008 s_m2.009 s_m3.007 s_m3.008 c_m1A.001 c_m1A.002 c_f4A.001 s_f1.007 s_f1.008 s_f2.007 s_f2.008 '
                     's_f3.007 s_f3.008 s_f4.008 s_f4.009',
     'cast_la.blend': '', 'cast_lb.blend': '', 'cast_lc.blend': '', 'cast_ld.blend': '',
-    'cast_le.blend': 'c_m1B c_m2B c_m2A', 'cast_lg.blend': 'c_f4B',
+    'cast_le.blend': 'c_m1B c_m2B c_m2A', 'cast_lg.blend': 'c_f4B', 'cast_lh.blend': 'girl',
 }
 
 
@@ -59,7 +59,7 @@ STEPS = [
     ('trees', 'make_trees', 'make_trees.py', 'where every tree stands'),
     ('scene', 'world', 'bake_world.py build', 'world.blend: the site with trees, plants, rocks, cars, people'),
     ('scene', 'valley', 'bake_world.py valley 1536 24', 'light and colour of the valley floor'),
-    ('scene', 'cast', [f'cast_live.py l{group}' for group in 'abcdefg'], 'children playing, families, clapping guests'),
+    ('scene', 'cast', [f'cast_live.py l{group}' for group in 'abcdefgh'], 'children playing, families, clapping guests'),
     ('scene', 'details_print', 'details_print.py', 'signs, panels and printed cloth of the play area and the wedding stage'),
     ('scene', 'details_model', 'details.py model', 'the play equipment and everything on the wedding stage'),
     ('scene', 'world2', 'world2.py', 'world2.blend: the same scene with these people and things'),
@@ -93,7 +93,7 @@ STEPS = [
     ('cars', 'pack_env', 'pack_env.py', 'sky/around.webp'),
     ('cars', 'pack_pool_env', 'pack_pool_env.py', 'sky/pool.webp'),
     ('people', 'people_src', list(people()), 'every person as plain arrays'),
-    ('people', 'decor_src', 'decor_src.py', 'garlands, cloth, flower pots and string lights'),
+    ('people', 'decor_src', 'decor_src.py', 'garlands, flower pots and string lights'),
     ('people', 'people_prep', 'people_prep.py', 'one entry per body, with the colours of all its clothes'),
     ('people', 'people_lod', 'people_lod.mjs', 'three levels of detail'),
     ('people', 'people_bake', 'people_bake.py 40', 'light on everybody'),
