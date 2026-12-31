@@ -6,6 +6,85 @@ forward until they are fixed.
 
 ---
 
+## Run 5 — 2026-12-31
+
+**Build:** branch `claude/lucid-bardeen-bmotya`: both 3D models made faster (loading and drawing), faults in the Good Hope model removed.
+**Pages:** `good-hope-flats.html`, `mountain-courtyard.html`, `index.html`; without 3D also `about.html`, `contact.html`.
+**Viewports:** 1920×950 down to 800×600, tablets 1024×768 and 768×1024, phones 390×844, 844×390 and 667×375 (with touch). **Tiers:** high, mid, low.
+**Note:** scripted in headless Chromium **without a graphics card**. The times below compare two versions on the same machine; they are not the times of a real phone or computer.
+
+### Speed
+
+Time for one picture, version of this morning → now (ms, drawn by the processor):
+
+| Good Hope Flats | front | from above | on foot | opened floor | living room | kitchen |
+|---|---|---|---|---|---|---|
+| computer quality (`high`) | 980 → 760 | 1103 → 852 | 955 → 748 | 1541 → 1236 | 1677 → 430 | 1195 → 502 |
+| phone quality (`low`) | 546 → 462 | 835 → 624 | 597 → 516 | 1041 → 889 | 929 → 347 | 926 → 353 |
+
+| Mountain Courtyard | aerial | main building | amphitheatre | recreation | west gate |
+|---|---|---|---|---|---|
+| computer quality (`high`) | 1451 → 931 | 1158 → 874 | 871 → 624 | 1018 → 770 | 739 → 553 |
+| phone quality (`low`) | 1478 → 853 | 1230 → 745 | 854 → 570 | 1057 → 635 | 1068 → 590 |
+
+Loading over a line of 10 Mbit/s, from a test server that works like the real host (HTTP/2, packed text), with a processor slowed down 4 times (phone) or 2 times (computer):
+
+| | until all is loaded and built, phone | until the model is on screen, computer |
+|---|---|---|
+| Good Hope Flats | 10.2 → 6.8 s | 22.4 → 12.1 s |
+| Mountain Courtyard | 16.5 → 7.4 s | 26.7 → 14.5 s |
+
+What was done:
+
+| Change | Files |
+|---|---|
+| The code comes first and the files follow in the order in which the model is put together. All at once they shared the line, and the building, which everything waits for, came last. | `src/hero/prefetch.js`, `src/goodhope/downloads.js`, both `manifest.py` |
+| Shaders are prepared while the files are still loading, and all of them before the model is shown: nothing is compiled while somebody looks. | `src/hero/prepare.js` |
+| The sharpness of the picture follows the device, in motion and at rest; on slow devices the model gets simpler as well. | `src/hero/performance.js` |
+| One lean drawing chain instead of several passes; a middle quality level for office computers. | `src/hero/post.js`, `src/hero/tier.js` |
+| Rooms only draw what can be seen through their windows; fewer triangles in the building and the trees. | `src/goodhope/outlook.js`, `src/goodhope/sight.js`, `tools/goodhope3d/`, `src/hero/forest.js` |
+| Devices that are far too slow keep the pictures, with a button to start the model anyway. | `src/hero/main.js`, `src/goodhope/main.js` |
+
+### Fixes made in this run
+
+| Fix | Files |
+|---|---|
+| One dropped connection during loading, and the model gave up ("could not be loaded"). It now asks again, a little later; the bar never goes back. | `src/hero/prefetch.js` |
+| The panel "Look inside" lay on flats A and C and hid their labels on small laptop windows, tablets and phones held sideways. | `src/styles/flats.css`, `src/goodhope/views.js` |
+| Good Hope had no real back staircase and back entrance; some walls had gaps and light leaked in. | `tools/goodhope3d/` |
+| Shaded walls and the shady side of the building were too dark and blotchy; edges of sunlight on walls and floors were jagged. | `tools/goodhope3d/`, `src/goodhope/light.js` |
+| Plants on the sit-outs were black, palms too flat. | `tools/goodhope3d/plants_light.py`, `src/goodhope/plants.js` |
+| Labels lay over the logo, over each other or half outside the picture on phones. | `src/goodhope/ui.js` |
+| Stripes in the sky, and an empty strip between the forest and the horizon. | `tools/live3d/make_sky.py`, `src/hero/lighting.js` |
+| The walk on phones began in front of a wall. | `src/goodhope/views.js` |
+| Small pictures of the views showed repeated strips at their edges. | `src/styles/hero.css`, `src/styles/flats.css` |
+
+### Results
+
+| | Check | Result |
+|---|---|---|
+| ✅ | Good Hope: 88 pictures of the rooms and 13 from outside, compared with the version before each change | only the intended differences |
+| ✅ | Mountain Courtyard: 9 views, the same | unchanged by the new loading |
+| ✅ | Labels: 1,023 camera positions each at 390×844, 900×650 and 1366×700 | none cover each other |
+| ✅ | Good Hope: outside → opened floor → flat → kitchen → walking with the keys, scrolling the page | no errors |
+| ✅ | Mountain Courtyard: 9 views, 8 labels, the cards open inside the window (1280×720, phone) | no errors |
+| ✅ | No shader is built after the model is on screen | high and low, both models |
+| ✅ | All shaders through the Windows compiler (Direct3D) | no errors |
+| ✅ | Downloads: line gone for two seconds, every first request refused, host busy, packed copies missing or damaged, browser that cannot unpack | the model loads in all cases |
+| ✅ | Nothing is downloaded twice; the rooms are there before somebody on a phone looks inside | |
+| ✅ | Devices without a graphics card: pictures, "Load 3D anyway" starts the model | both models, computer and phone |
+| ✅ | Pages without 3D, desktop and phone | 10 of 10 (the Google map is blocked in the test environment) |
+| ✅ | `python tools/build_assets.py --report` | desktop 8.3 MB of 11.0, phone 6.9 MB of 7.0 |
+
+### Open items (carry forward)
+
+1. **Real devices** — how fast and how sharp the models are on an ordinary phone and an office computer can only be seen there. `?debug` shows the numbers.
+2. **Link preview** — as in Run 4 item 3; it also needs https://quwwatgroup.com to work (GitHub → Settings → Pages → "Enforce HTTPS").
+3. **Placeholder contact details and address** — the enquiry forms still use `enquiries@mountaincourtyard.example`, which does not exist.
+4. The points of Run 4 that concern Mountain Courtyard.
+
+---
+
 ## Run 4 — 2026-12-31
 
 **Build:** branch `claude/quirky-faraday-ml6415`: the 3D model matched with the site plan (`public/assets/images/site-render.webp`) in
