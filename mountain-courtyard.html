@@ -21,6 +21,7 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Mountain Courtyard from above: the convention centre with its tiled roof, the amphitheatre full of guests, and the forest behind" />
   <meta name="twitter:card" content="summary_large_image" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <!-- Fonts load without holding up the first paint (text shows in the fallback face, then swaps) -->
@@ -28,14 +29,19 @@
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=DM+Serif+Display&display=swap" /></noscript>
   <link rel="stylesheet" href="./src/styles/hero.css" />
   <link rel="stylesheet" href="./src/styles/pages.css" />
-  <link rel="modulepreload" href="./src/hero/main.js" />
-  <script>document.documentElement.classList.add('js')</script>
+  <!-- the import map stands before all code: older browsers ignore it otherwise -->
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
     } }
   </script>
+  <link rel="modulepreload" href="./src/hero/main.js" />
+  <link rel="modulepreload" href="./src/hero/page.js" />
+  <link rel="modulepreload" href="./src/hero/nav.js" />
+  <link rel="modulepreload" href="./src/hero/tier.js" />
+  <link rel="modulepreload" href="./src/hero/prefetch.js" />
+  <script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
   <section class="hero is-loading" id="hero">

@@ -1,8 +1,8 @@
 /**
  * All downloads of the 3D scene (no three.js here). main.js calls `prefetchHero()` the moment it decides to show the
- * scene, so every file in public/live3d and the three.js library download at the same time as the scene's own code
- * instead of one after the other. The modules then ask for their files with `bytes()`, `json()` and `bitmap()`: they
- * get the early download when there is one, and a request of their own otherwise.
+ * scene: the code and three.js are fetched at once, the files in public/live3d in the order in which the scene is put
+ * together. The modules then ask for their files with `bytes()`, `json()` and `bitmap()`: they get the early download
+ * when there is one, and a request of their own otherwise.
  */
 import { getTier } from './tier.js';
 
@@ -87,7 +87,12 @@ const PACKED = new Set([
   // </packed>
 ]);
 
-// Modules app.js needs from the CDN. Preloaded in parallel instead of being discovered one import level at a time.
+// The scene is put together in this order (beginnings of names, '' = the rest: pictures that only have to be there in the end).
+const ORDER = ['site.glb', 'trees/64/trees.json', 'trees/trees.bin', 'trees/64/', 'sky/sky-', 'plants/', 'places.', 'ground-kind', 'rocks.', 'people.', 'cars.', 'birds.', ''];
+
+// The scene's own code, also written by the tool: preloaded in parallel instead of being discovered one import level at a time.
+const MODULES = [/* <modules> */'app.js', 'scene.js', 'lighting.js', 'hills.js', 'loader.js', 'prefetch.js', 'performance.js', 'prepare.js', 'terrainHeight.js', 'controls.js', 'ui.js', 'hotspots.js', 'popups.js', 'capture.js', 'forest.js', 'trees.js', 'garden.js', 'cars.js', 'people.js', 'post.js', 'life.js', 'ground.js', 'surfaces.js', 'water.js', 'fountain.js', 'motion.js', 'config.js', 'assets.js', 'tier.js', 'shots.js', 'content.js', 'view.js'/* </modules> */];
+// The same from the CDN.
 // Must match the import map in index.html and mountain-courtyard.html; a stale entry only costs a wasted request.
 const THREE_BASE = 'https://cdn.jsdelivr.net/npm/three@0.170.0/';
 const THREE_MODULES = [
@@ -100,7 +105,7 @@ const THREE_MODULES = [
   'examples/jsm/utils/BufferGeometryUtils.js',
 ];
 
-const pending = new Map(); // absolute URL -> Promise<ArrayBuffer>
+const pending = new Map(); // absolute URL -> its download, see `later`
 let started = false, total = 0, loaded = 0, report = () => {};
 const absolute = (path) => new URL(path, document.baseURI).href;
 const packedUrls = new Set([...PACKED].map((name) => absolute(LIVE + name)));
@@ -111,79 +116,91 @@ const source = (url) => ('DecompressionStream' in globalThis && packedUrls.has(u
 async function unpack(buffer) {
   const [a, b] = new Uint8Array(buffer, 0, Math.min(2, buffer.byteLength));
   if (a !== 0x1f || b !== 0x8b) return buffer;
-  return new Response(new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  try { return await new Response(new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); } catch (err) { throw final(err); }
 }
+/** Marks a fault that asking again does not mend. */
+const final = (err) => Object.assign(err, { final: true });
 
-/** Start the downloads of the Mountain Courtyard scene and preload three.js. Safe to call more than once. */
-export const prefetchHero = () => prefetchFiles(Object.fromEntries(Object.entries({ ...FILES.all, ...(getTier() === 'low' ? FILES.small : FILES.full) }).map(([name, kb]) => [LIVE + name, kb])));
+/** Start the downloads of the Mountain Courtyard scene and its code. Safe to call more than once. */
+export const prefetchHero = () => prefetchFiles(LIVE, { ...FILES.all, ...(getTier() === 'low' ? FILES.small : FILES.full) }, { order: ORDER, modules: MODULES.map((name) => `./src/hero/${name}`) });
 
-/** The same for any list of files: { path: size in KB }. Only the first list counts. `without` = modules this page does not use, `packed` = more files with a packed copy. */
-export function prefetchFiles(files, { without = null, packed = [] } = {}) {
-  for (const path of packed) packedUrls.add(absolute(path));
+/**
+ * The same for any list of files in `folder`: { name: size in KB }. Only the first list counts. `order` = beginnings of names: what comes
+ * first there is fetched first. `modules` = the page's own code, `without` = shared modules it does not use, `packed` = more files with a packed copy.
+ */
+export function prefetchFiles(folder, files, { order = [''], modules = [], without = null, packed = [] } = {}) {
+  for (const name of packed) packedUrls.add(absolute(folder + name));
   if (started) return;
   started = true;
-  for (const path of THREE_MODULES) {
-    if (without?.test(path)) continue;
-    const link = document.createElement('link');
-    link.rel = 'modulepreload';
-    link.crossOrigin = 'anonymous';
-    link.href = THREE_BASE + path;
-    document.head.appendChild(link);
-  }
-  for (const [path, kb] of Object.entries(files)) {
-    const url = absolute(path), buffer = download(url, kb * 1024);
-    total += kb * 1024;
-    buffer.catch(() => {}); // `bytes` retries with a request of its own
-    pending.set(url, buffer);
-  }
+  const code = (href, more = {}) => document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'modulepreload', href, ...more }));
+  for (const path of THREE_MODULES) if (!without?.test(path)) code(THREE_BASE + path, { crossOrigin: 'anonymous' });
+  for (const path of modules) code(path);
+  const place = ([name]) => order.findIndex((start) => name.startsWith(start));
+  for (const [name, kb] of Object.entries(files).sort((a, b) => place(a) - place(b))) { total += kb * 1024; later(absolute(folder + name), kb * 1024); }
+  since = performance.now(); next();
+}
+
+/**
+ * The files are fetched one after the other, so that the model can be put together while the rest is on its way. All at once they would
+ * share the line, and the largest, which everything else waits for, would come last. To keep the line busy the next ones start early
+ * enough: always as much is on its way as arrives in a third of a second.
+ */
+const queue = [];
+let flight = 0, since = 0; // bytes on their way; when it began
+const next = () => { const most = Math.max(256e3, (loaded / Math.max(300, performance.now() - since)) * 330); while (queue.length && flight < most) queue.shift().begin(); };
+function later(url, size) {
+  let begun = false, got = 0, settle; const job = { data: new Promise((resolve) => { settle = resolve; }) }; job.data.catch(() => {}); // `bytes` asks again
+  /** `n` bytes of the file are there. */
+  job.arrived = (n) => { const step = Math.min(n, size) - got; if (step <= 0) return; got += step; loaded += step; flight -= step; report(loaded / total); next(); };
+  job.begin = () => { if (begun) return; begun = true; flight += size; settle(download(url, job).finally(() => { flight -= size - got; next(); })); };
+  pending.set(url, job); queue.push(job); return job;
 }
 
 /** Fetches files that will probably be wanted soon: `bytes` hands them out when somebody asks. */
 export function prefetchLater(paths) {
-  for (const url of paths.map(absolute)) if (!pending.has(url)) { const buffer = download(url, 0); buffer.catch(() => {}); pending.set(url, buffer); }
+  for (const url of paths.map(absolute)) if (!pending.has(url)) later(url, 0).begin();
 }
 
 /** `fn(share)` is called with the share (0-1) of the early downloads that has arrived. */
 export function onDownload(fn) { report = fn; fn(total ? loaded / total : 0); }
 
-async function download(url, size) {
-  const from = source(url), finish = from === url ? (buffer) => buffer : unpack;
-  const res = await fetch(from);
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
-  let counted = 0;
-  const count = (n) => { if (!size) return; const step = Math.min(size, counted + n) - counted; counted += step; loaded += step; report(loaded / total); };
-  if (!res.body) { const all = await res.arrayBuffer(); count(size); return finish(all); }
+/** Fetches a file: its packed copy, if there is one. A phone's line may break off for a moment: then it asks again, a little later. */
+async function download(url, job = null) {
+  const pauses = [300, 1000, 3000]; let from = source(url);
+  for (;;) {
+    try { return await attempt(from, job); } catch (err) {
+      if (err.final && from !== url) from = url; // no packed copy, or a damaged one: the file as it is
+      else if (err.final || !pauses.length) throw err;
+      else await new Promise((resolve) => setTimeout(resolve, pauses.shift()));
+    }
+  }
+}
+async function attempt(from, job) {
+  const res = await fetch(from), finish = from.endsWith('.gz') ? unpack : (buffer) => buffer;
+  if (!res.ok) { const err = new Error(`${res.status} ${res.statusText} for ${from}`); throw res.status < 500 ? final(err) : err; }
+  if (!job || !res.body) { const all = await res.arrayBuffer(); job?.arrived(Infinity); return finish(all); }
   const reader = res.body.getReader(), chunks = []; let length = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    chunks.push(value); length += value.byteLength; count(value.byteLength);
+    chunks.push(value); length += value.byteLength; job.arrived(length);
   }
-  count(size);
+  job.arrived(Infinity); // the sizes in the list are rounded
   const out = new Uint8Array(length); let at = 0;
   for (const c of chunks) { out.set(c, at); at += c.byteLength; }
   return finish(out.buffer);
 }
 
-async function get(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
-  return res.arrayBuffer();
-}
-
-/** A file's bytes. An early download is handed out once (its memory then belongs to the caller). */
-export async function bytes(path) {
-  const url = absolute(path), early = pending.get(url), from = source(url);
-  pending.delete(url);
-  try {
-    if (early) return await early;
-    if (from !== url) return await unpack(await get(from));
-  } catch { /* ask again, for the file as it is */ }
-  return get(url);
+/** A file's bytes. An early download is handed out once (its memory then belongs to the caller). `hurry`: if it still waits for its turn, it starts now. */
+export async function bytes(path, hurry = true) {
+  const url = absolute(path), early = pending.get(url);
+  pending.delete(url); if (hurry) early?.begin();
+  try { if (early) return await early.data; } catch { /* that may have been a while ago: once more */ }
+  return download(url);
 }
 export const json = async (path) => JSON.parse(new TextDecoder().decode(await bytes(path)));
 /** A picture, decoded off the main thread, with its stored values untouched (no colour management, no alpha multiplication). */
 export async function bitmap(path) {
-  const blob = new Blob([await bytes(path)]);
+  const blob = new Blob([await bytes(path, false)]); // most pictures only have to be there in the end
   try { return await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); } catch { return createImageBitmap(blob); }
 }

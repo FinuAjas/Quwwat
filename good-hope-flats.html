@@ -21,6 +21,7 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="The Good Hope building from the road: five floors of flats with balconies, among palm trees" />
   <meta name="twitter:card" content="summary_large_image" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=DM+Serif+Display&display=swap" media="print" onload="this.media='all'" />
@@ -28,8 +29,7 @@
   <link rel="stylesheet" href="./src/styles/hero.css" />
   <link rel="stylesheet" href="./src/styles/pages.css" />
   <link rel="stylesheet" href="./src/styles/flats.css" />
-  <link rel="modulepreload" href="./src/goodhope/main.js" />
-  <script>document.documentElement.classList.add('js')</script>
+  <!-- the import map stands before all code: older browsers ignore it otherwise -->
   <!-- the modules shared with Mountain Courtyard (src/hero) read this model's settings here -->
   <script type="importmap">
     { "imports": {
@@ -38,6 +38,14 @@
       "./src/hero/config.js": "./src/goodhope/config.js"
     } }
   </script>
+  <link rel="modulepreload" href="./src/goodhope/main.js" />
+  <link rel="modulepreload" href="./src/hero/nav.js" />
+  <link rel="modulepreload" href="./src/hero/tier.js" />
+  <link rel="modulepreload" href="./src/goodhope/dock.js" />
+  <link rel="modulepreload" href="./src/goodhope/icons.js" />
+  <link rel="modulepreload" href="./src/goodhope/downloads.js" />
+  <link rel="modulepreload" href="./src/hero/prefetch.js" />
+  <script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
