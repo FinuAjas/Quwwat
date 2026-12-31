@@ -44,10 +44,17 @@ addEventListener('resize', reveal, { passive: true });
 frame(); // header state and back-to-top
 reveal();
 
+// ---------- WhatsApp ----------
+// The pages with the 3D model have a second button in the row at the model's right edge: the one in the corner of the screen
+// would lie on the small pictures there. It comes when the other has gone under the header.
+const WHATSAPP = 'https://wa.me/918593990207'; // also in the links of the five pages
+const corner = document.querySelector('.wa'), inRow = document.querySelector('.ctl--wa');
+if (corner && inRow) new IntersectionObserver((seen) => corner.classList.toggle('is-away', seen.at(-1).isIntersecting), { rootMargin: '-72px 0px 0px' }).observe(inRow);
+
 // ---------- enquiry form ----------
-// There is no server behind this site yet: the form opens the visitor's mail app with the enquiry filled in.
-// PLACEHOLDER address (".example" never delivers) — replace with the real enquiries inbox before launch.
-const ENQUIRY_EMAIL = 'enquiries@mountaincourtyard.example';
+// There is no server behind this site yet: the form opens the visitor's mail app with the enquiry filled in. Not everybody
+// has one: then the same text can go by WhatsApp. (The address also stands in contact.html and good-hope-flats.html.)
+const ENQUIRY_EMAIL = 'finudeveloper@gmail.com';
 
 // Contact page: a wedding enquiry (occasion, date, guests). Good Hope Flats: name, phone, email and message only,
 // with its own subject line in data-subject.
@@ -91,7 +98,8 @@ if (form) {
     ].join('\n');
     const subject = form.dataset.subject ?? `${d.event} enquiry — Mountain Courtyard`;
     location.href = `mailto:${ENQUIRY_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-    status.textContent = 'Opening your email app with your enquiry. If nothing opens, contact us using the details on this page.';
+    const instead = Object.assign(document.createElement('a'), { href: `${WHATSAPP}?text=${encodeURIComponent(`${subject}\n\n${body.trim()}`)}`, target: '_blank', rel: 'noopener', textContent: 'send it on WhatsApp' });
+    status.replaceChildren('Opening your email app with your enquiry. If nothing opens, ', instead, ' instead.');
     status.hidden = false;
   });
 }

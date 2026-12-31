@@ -50,7 +50,7 @@
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <header class="nav nav--page">
-    <a class="nav__brand" href="index.html" aria-label="Quwwat Group — Good Hope Flats, home">
+    <a class="nav__brand" href="good-hope-flats.html" aria-label="Quwwat Group — Good Hope Flats, home">
       <img src="./public/assets/logos/quwwat_group_logo_white.webp" width="136" height="32" alt="Quwwat Group" class="nav__logo nav__logo--group" />
       <span class="nav__divider" aria-hidden="true"></span>
       <img src="./public/assets/logos/good_hope_logo_white_small.svg" width="104" height="58" alt="Good Hope" class="nav__logo nav__logo--project" />
@@ -88,6 +88,7 @@
         <button class="ctl" type="button" data-action="zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
       </div>
       <button class="ctl" type="button" data-action="layers" title="Labels" aria-label="Show labels" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.4"/></svg></button>
+      <a class="ctl ctl--wa" href="https://wa.me/918593990207?text=Hello%2C%20I%20would%20like%20to%20know%20more%20about%20Good%20Hope%20Flats." target="_blank" rel="noopener" title="Chat on WhatsApp" aria-label="Chat with us on WhatsApp"><img src="./public/assets/icons/whatsapp.svg" width="26" height="26" alt="" /></a>
     </div>
     <div class="dock"></div>
     <!-- A picture of the model, on screen from the first paint. Where 3D is not possible it becomes a small picture book. -->
@@ -200,12 +201,11 @@
         <p class="eyebrow">Get in touch</p>
         <dl class="facts">
           <div><dt>Address</dt><dd>Good Hope Luxury Flats<br />High School Road, Koduvally</dd></div>
-          <div><dt>Email</dt><dd><a href="mailto:enquiries@mountaincourtyard.example">enquiries@mountaincourtyard.example</a></dd></div>
-          <div><dt>Phone</dt><dd>Number to be confirmed</dd></div>
+          <div><dt>Email</dt><dd><a href="mailto:finudeveloper@gmail.com">finudeveloper@gmail.com</a></dd></div>
+          <div><dt>WhatsApp</dt><dd><a href="https://wa.me/918593990207?text=Hello%2C%20I%20would%20like%20to%20know%20more%20about%20Good%20Hope%20Flats." target="_blank" rel="noopener">+91 85939 90207</a></dd></div>
         </dl>
       </aside>
     </div>
-    <p class="note">Placeholder contact details — to be replaced with the real email and phone before launch.</p>
   </div></section>
   </main>
   <footer class="footer">
@@ -238,6 +238,8 @@
       <p class="footer__by">A project of <img src="./public/assets/logos/quwwat_group_logo_white.webp" width="136" height="32" alt="Quwwat Group" /></p>
     </div>
   </footer>
+  <!-- WhatsApp: on the 3D model it has its place at the end of the buttons at the right edge (see .ctl--wa), and this one comes when those are gone -->
+  <a class="wa is-away" href="https://wa.me/918593990207?text=Hello%2C%20I%20would%20like%20to%20know%20more%20about%20Good%20Hope%20Flats." target="_blank" rel="noopener" title="Chat on WhatsApp" aria-label="Chat with us on WhatsApp"><img src="./public/assets/icons/whatsapp.svg" width="30" height="30" alt="" /></a>
   <script>
     // Browsers block ES modules on file:// pages, so the 3D model can never load there.
     if (location.protocol === 'file:') {

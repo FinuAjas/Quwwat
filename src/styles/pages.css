@@ -178,7 +178,7 @@ main .section:not(.section--dark) .btn--sand:hover { background: #333a31; }
 .info .facts div { grid-template-columns: 1fr; gap: 4px; }
 
 /* ---------- footer ---------- */
-.footer { padding: 72px var(--gutter) 32px; background: var(--forest-2); }
+.footer { padding: 72px var(--gutter) 96px; background: var(--forest-2); }
 .footer__top { max-width: var(--max); margin: 0 auto; display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 40px; }
 .footer__brand img { height: 52px; width: auto; display: block; margin-bottom: 18px; }
 .footer__brand p { margin: 0; max-width: 320px; color: var(--ink-soft); font-size: 14px; }
@@ -191,14 +191,21 @@ main .section:not(.section--dark) .btn--sand:hover { background: #333a31; }
 .footer__by { display: inline-flex; align-items: center; gap: 12px; }
 .footer__by img { height: 20px; width: auto; opacity: .8; }
 
+/* WhatsApp, in the corner of the screen (on the 3D model it stands in the row of buttons instead: .ctl--wa) */
+.wa { position: fixed; z-index: 15; right: var(--gutter); bottom: 24px; width: 54px; height: 54px; display: grid; place-items: center; border-radius: 50%;
+  background: var(--whatsapp); box-shadow: 0 6px 20px rgba(0, 0, 0, .28); transition: opacity .3s, transform .3s var(--ease), visibility .3s; }
+.wa:hover { transform: scale(1.06); }
+.wa.is-away { opacity: 0; visibility: hidden; transform: translateY(8px); }
+.wa img { display: block; }
+
 /* back to top */
-.to-top { position: fixed; z-index: 15; right: var(--gutter); bottom: 24px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 2px;
+.to-top { position: fixed; z-index: 15; right: calc(var(--gutter) + 66px); bottom: 29px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 2px;
   border: 1px solid var(--rule); background: var(--paper); color: var(--text); cursor: pointer; opacity: 0; visibility: hidden; transform: translateY(8px);
   transition: opacity .3s, transform .3s var(--ease), visibility .3s, background .2s, color .2s; }
 .to-top.is-shown { opacity: 1; visibility: visible; transform: none; }
 .to-top:hover { background: var(--text); color: var(--paper); }
 .to-top svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.to-top:focus-visible, main a:focus-visible, .field :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.to-top:focus-visible, .wa:focus-visible, main a:focus-visible, .field :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* scroll reveal (only when JS has switched it on, so no-JS visitors still see everything) */
 .js .reveal { opacity: 0; transform: translateY(14px); transition: opacity .8s ease, transform .8s var(--ease); transition-delay: var(--d, 0s); }
