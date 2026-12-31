@@ -8,6 +8,7 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import binary_dilation, distance_transform_edt, label
 from common import *
+from backstairs import HOLES, KEEP, OLD_BAY, OLD_STAIRS, PARAPET, WALL, X0, XE, after, bay, carve
 
 
 def samples(P, step):
@@ -92,7 +93,10 @@ def rooms():
     W, H = round((x1 - x0) / s), round((y1 - y0) / s)
     cell = lambda p: (((y1 - p[:, 1]) / s).astype(int), ((p[:, 0] - x0) / s).astype(int))
     F2 = .6 + 3.05 * 2
-    parts = [load('rooms')['P'].astype('f8'), load('shell_building')['P'].astype('f8') - [0, 0, F2]]
+    P = load('rooms')['P'].astype('f8')
+    B = load('shell_building')
+    Q, names = B['P'].astype('f8'), np.array([m.replace('gh_', '') for m in undump('shell_building')])
+    parts = [after(P, *carve(P, [OLD_STAIRS, OLD_BAY])), bay(False).get()['P'], after(Q, *carve(Q, HOLES, ~np.isin(names[B['mat']], KEEP))) - [0, 0, F2]]
     geo = load('pieces')
     for name, M in undump('rooms')['items']:
         if not name.startswith(('rug', 'throw', 'pil')):
@@ -115,6 +119,7 @@ def rooms():
     ok = distance_transform_edt(~block) * s > .215
     ok &= (xx > 0) & (xx < 29) & (yy > -1.9) & (yy < 17.8)
     ok &= ~((xx > 12.4) & (xx < 15.0) & (yy > 1.5) & (yy < 5.72))  # the stairs
+    ok &= ~((xx > X0 - .3) & (xx < XE + .2) & (yy > WALL) & (yy < PARAPET))  # the stairs at the back, and the opening in the floor beside them
     lab, _ = label(ok)
     keep = np.zeros_like(ok)
     for x, y in ((8.6, 3.2), (29 - 8.6, 3.2), (8.6, 12.7), (29 - 8.6, 12.7), (14.2, 8.)):

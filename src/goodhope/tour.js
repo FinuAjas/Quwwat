@@ -44,7 +44,7 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
     const s = level === null ? 0 : ((CONFIG.highSun.intensity / Math.PI) * (CONFIG.highSun.position[1] / Math.hypot(...CONFIG.highSun.position)) + 0.95 * CONFIG.unit); shell.uniforms.uCutLight.value = s; if (rooms) rooms.uniforms.uCutLight.value = s;
   }
   /** Which storey shows its real rooms, and which flat the visitor is in (nobody else stands on its balconies). */
-  function storey(level, flat = null) { renderer.localClippingEnabled = level !== null; shell.uniforms.uStorey.value.set(...(level === null ? [-9, -8] : [floorHeight(level) - 0.05, floorHeight(level) + 2.95])); glass.uniforms.uMirror.value = level === null ? 1 : 0.3; glass.through(level !== null && flat === null ? 0.55 : 0); glass.inside(flat !== null); windows.leaveOut(level); shell.furnish(level); people.leaveOut(level, flat); soften(flat === null ? undefined : CONFIG.roomShadows); }
+  function storey(level, flat = null) { renderer.localClippingEnabled = level !== null; shell.uniforms.uStorey.value.set(...(level === null ? [-9, -8] : [floorHeight(level) - 0.05, floorHeight(level) + 2.95])); glass.uniforms.uMirror.value = level === null ? 1 : 0.3; glass.through(level !== null && flat === null ? 0.55 : 0); glass.inside(flat !== null); windows.leaveOut(level, flat === LOBBY); shell.furnish(level, flat === LOBBY); people.leaveOut(level, flat); soften(flat === null ? undefined : CONFIG.roomShadows); }
   const near = (v) => { if (camera.near !== v) { camera.near = v; camera.updateProjectionMatrix(); } };
   /** The furnished floor; false if it cannot be loaded. */
   async function need() {
@@ -81,14 +81,14 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
     if (seconds && !force && was.mode === 'room' && was.flat === flat && was.level === level) { const way = roomMap.path(rig.eye.at, view.pos); if (way) { const d = view.target.clone().sub(view.pos); await rig.walkTo(way, { yaw: Math.atan2(-d.x, -d.z), pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)), fov: view.fov, shift: view.shift }); return; } }
     await veil(async () => {
       cutAt(null); storey(level, flat); setSun('day'); near(0.05); rooms.show(level, flat, { first: ['sitout'].includes(name) ? 'living' : name }); if (glass.back) glass.back.visible = flat === LOBBY; drawShadows();
-      const y = floorHeight(level); rig.setWalkable({ at: (x, z) => (roomMap.at(x, z) === null ? null : y), snap: roomMap.snap }); rig.eye.height = view.pos.y - y; rig.eye.ground = y; rig.eye.speed = 1.7;
+      const y = floorHeight(level); const door = (x, z) => level === 0 && x > 12.1 && x < 16.3 && z < -13.97; /* on the ground floor the lobby ends at the back door */ rig.setWalkable({ at: (x, z) => (roomMap.at(x, z) === null || door(x, z) ? null : y), snap: roomMap.snap }); rig.eye.height = view.pos.y - y; rig.eye.ground = y; rig.eye.speed = 1.7;
       Object.assign(state, { mode: 'room', view: null, level, flat, room: name }); want = lookIn(name, view.pos.z); adapt(Infinity); await rig.go(view, { mode: 'eye', seconds: 0 });
     }); say();
   }
 
   function update(dt) {
     if (state.mode === 'room') {
-      const at = roomAt(rig.eye.at.x, rig.eye.at.z), name = at?.[1] === 'stairs' ? 'lobby' : at?.[1]; if (at && name !== state.room) { state.room = name; say(); } want = lookIn(state.room, rig.eye.at.z); rooms.update();
+      const at = roomAt(rig.eye.at.x, rig.eye.at.z), name = at?.[0] === LOBBY ? 'lobby' : at?.[1]; if (at && name !== state.room) { state.room = name; say(); } want = lookIn(at?.[1] === 'backstairs' ? 'sitout' : state.room, rig.eye.at.z); rooms.update();
     }
     if (dt) adapt(dt);
   }

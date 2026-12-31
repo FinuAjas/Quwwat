@@ -26,34 +26,40 @@ def tree(P):
     return BVHTree.FromPolygons(P.reshape(-1, 3).tolist(), np.arange(len(P) * 3).reshape(-1, 3).tolist())
 
 
-def turned(rays=24):
+def turned(small, rays=24):
     """Larger faces of the walls that are still missing, the right way round. The materials of the approved building have two
     sides, so nobody noticed that the edges of its openings face into the wall; step 1 took them for hidden. The furnished
     floor has its own edges round windows and doors: `storey` says which floor they stand on, -1 = none of these. Last: do they
-    get light of their own? The others continue a wall that is there, and take its light."""
+    get light of their own? The others continue a wall that is there, and take its light. `small` = what missed() found.
+    Some that step 1 did take are inside out too; shell_pack.py leaves these out when it gets the right one from here."""
     raw, names = load('raw_building'), np.array([m.replace('gh_', '') for m in undump('raw_building')])
-    kept = [load('shell_building')['P']]
-    if len(sys.argv) > 1:
-        q = load('shell_rest')
-        kept.append(q['P'][~q['known'] & ~q['turned']])
-    P, K, mat = raw['P'].astype('f8'), np.concatenate(kept).astype('f8'), names[raw['mat']]
+    P, K, mat = raw['P'].astype('f8'), np.concatenate([load('shell_building')['P'], small['P']]).astype('f8'), names[raw['mat']]
     (n, a), kn = face_normals(P), face_normals(K)[0]
     R = load('rooms')['P'].astype('f8')
-    everything, before = tree(np.concatenate([P] + [R + [0, 0, .6 + 3.05 * k] for k in range(5)])), tree(K)
+    everything, before = tree(np.concatenate([P, roof()['P']] + [R + [0, 0, .6 + 3.05 * k] for k in range(5)])), tree(K)
     B = np.array([[i + .12, j + .12, 4 - i - j + .12] for i in range(5) for j in range(5 - i)])
     B /= B.sum(1, keepdims=True)
     D = np.random.default_rng(3).normal(size=(rays, 3))
     D = [Vector(d) for d in (D / np.linalg.norm(D, axis=1, keepdims=True)).tolist()]
-    found = []
+    place = lambda P: [tuple(sorted(map(tuple, t))) for t in np.round(P, 3).tolist()]  # the same for both sides of a face
+    kept, found = set(place(K)), []
     for i in np.flatnonzero(np.isin(mat, WALLS) & (a > 1.5e-3)):
         spots = (B @ P[i]).tolist()
-        if sum(any(abs(kn[j] @ n[i]) > .999 for _, _, j, _ in before.find_nearest_range(p, .0012)) for p in spots) > len(B) / 2:
-            continue  # it is there already
-        for side in (1, -1):
+        there = np.array([[any((kn[j] @ n[i]) * side > .999 for _, _, j, _ in before.find_nearest_range(p, .0012)) for side in (1, -1)] for p in spots]).mean(0) > .5
+        if there.all():
+            continue
+        out = np.zeros((2, len(spots)))  # how open it is in front of each spot, on both sides
+        for e, side in enumerate((1, -1)):
             ni = Vector((n[i] * side).tolist())
-            seen = sum(any(everything.ray_cast(Vector(p) + ni * .0015, d if d.dot(ni) > 0 else -d, 80.)[0] is None for d in D) for p in spots) / len(B)
-            if seen > .05 and seen * a[i] > 2e-4:
-                found.append((i, side))
+            out[e] = [np.mean([everything.ray_cast(Vector(p) + ni * .0015, d if d.dot(ni) > 0 else -d, 80.)[0] is None for d in D]) for p in spots]
+        for e, side in enumerate((1, -1)):
+            seen = (out[e] > 0).mean()
+            if there[e] or seen < .05 or seen * a[i] < 2e-4:
+                continue
+            if there[1 - e] and (e == 0 or place(P[i:i + 1])[0] not in kept or out[1].mean() < 1.5 * out[0].mean()):
+                continue  # another part touches it here, or it is there already and shows its right side
+            found.append((i, side))
+            if not there.any():
                 break
     i, side = np.array(found).T
     d, back = {k: raw[k][i] for k in KEYS}, side < 0
@@ -62,7 +68,8 @@ def turned(rays=24):
     d['N'][back] *= -1
     edge = back & np.isin(mat[i], ('greywall', 'white', 'tan'))
     log('faces turned round', int(back.sum()), 'others', int((~back).sum()), {m: int((mat[i] == m).sum()) for m in np.unique(mat[i])}, 'edges of openings', int(edge.sum()))
-    return d, np.where(edge, np.floor((P[i][..., 2].mean(1) - .59) / 3.05).astype(int), -1), back
+    storey = np.floor((P[i][..., 2].mean(1) - .59) / 3.05).astype(int)
+    return d, np.where(edge & (storey < 5), storey, -1), back
 
 
 def missed():
@@ -98,9 +105,10 @@ def missed():
 
 def roof(cell=.28):
     """Pieces of roof that the approved building does not have: over the two bays on the left, whose parapets stand in front of
-    the slab, and in the gaps between the slab and the side walls. From above one would look down into the building."""
+    the slab, in the gaps between the slab and the side walls, and at the sides of the staircase tower's top. From above one
+    would look down into the building."""
     top, low, wide, deep = 15.72, 15.605, 29., 15.9  # height of the slab beside them and of the side walls; size of the building
-    P, white = [], []
+    P, colours = [], []
 
     def piece(o, u, v, both=False, colour='concrete'):
         """rectangle from corner o along u and v, seen from the side of u x v, in small cells so that light can change across it;
@@ -117,7 +125,7 @@ def roof(cell=.28):
                 if right:
                     m[..., 0] = wide - m[..., 0]
                 P.append(m[:, ::-1] if front != right else m)
-                white.append(np.full(len(m), colour == 'white'))
+                colours.extend([colour] * len(m))
 
     piece([3.24, 14.2, top], [3.31, 0, 0], [0, 1.4, 0])                        # over the bay
     piece([3.24, 15.6, top], [.36, 0, 0], [0, .3, 0])
@@ -126,12 +134,14 @@ def roof(cell=.28):
     piece([.05, 14.2, top], [3.19, 0, 0], [0, .06, 0], both=True)              # beside the slab of the upper balcony
     piece([.18, 9.6, low], [.12, 0, 0], [0, 3.68, 0], both=True)               # along the side walls: behind the parapet ...
     piece([0, 13.28, low], [.3, 0, 0], [0, .98, 0], both=True)                 # ... and where it ends
-    P, white = np.concatenate(P), np.concatenate(white)
+    piece([12.02, 7.95, 19.667], [0, 0, .103], [0, 6.75, 0], colour='ochre')   # the tower
+    piece([16.39, 14.7, 19.667], [0, 0, .103], [0, -6.75, 0], colour='ochre')
+    P = np.concatenate(P)
     n, a = face_normals(P)
     N = np.repeat(n[:, None], 3, 1)
     log('roof', len(P), 'faces', a.sum().round(1), 'm2')
     names, raw = [m.replace('gh_', '') for m in undump('raw_building')], load('raw_building')
-    return dict(P=P.astype('f4'), N=N.astype('f4'), mat=np.where(white, names.index('white'), names.index('concrete')).astype(raw['mat'].dtype), r=np.full(len(P), .5, 'f4'),
+    return dict(P=P.astype('f4'), N=N.astype('f4'), mat=np.array([names.index(c) for c in colours], raw['mat'].dtype), r=np.full(len(P), .5, 'f4'),
                 js=np.zeros((len(P), *raw['js'].shape[1:]), raw['js'].dtype), part=np.full(len(P), raw['part'].max() + 1, raw['part'].dtype))
 
 
@@ -155,7 +165,7 @@ if __name__ == '__main__':
         q = old['turned']
         wrong, storey, own = before(q), old['storey'][q], old['known'][q]
     else:
-        wrong, storey, own = turned()
+        wrong, storey, own = turned(small)
     more = roof()
     light = list(lit(more, wrong, more))
     a, b, c = len(small['P']), len(wrong['P']), len(more['P'])

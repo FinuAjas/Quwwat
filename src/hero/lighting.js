@@ -242,7 +242,7 @@ function installSoftShadows() {
 		float maxR = floor( packed ) / 16384.0; // widest blur, in shadow-map UV
 		float spread = fract( packed );           // UV of blur per unit of depth between blocker and receiver
 		float texel = 1.0 / mapSize.x;
-		vec2 team = mod( floor( gl_FragCoord.xy ), 2.0 ); int own = int( team.x + 2.0 * team.y ); float turn = softNoise( floor( gl_FragCoord.xy * 0.5 ) ) * 6.2831853;
+		vec2 team = mod( floor( gl_FragCoord.xy ), 2.0 ); int own = int( team.x + 2.0 * team.y ); float turn = softNoise( floor( gl_FragCoord.xy * 0.5 ) ) * 0.12; // from block to block it turns only a little: neighbours then make the same small error, which shows as a smooth change instead of grain
 		// Depth slope of the surface being shaded, so a wide filter on a hillside does not shadow itself.
 		vec3 dx = dFdx( coord ), dy = dFdy( coord );
 		float det = dx.x * dy.y - dx.y * dy.x;

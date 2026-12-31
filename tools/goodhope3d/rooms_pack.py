@@ -12,6 +12,7 @@ import numpy as np
 from PIL import Image
 import charts
 from common import *
+from backstairs import MATS as BACK, OLD_BAY, OLD_STAIRS, after, carve
 from webfile import WebFile, oct8, to_three
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -265,6 +266,17 @@ def main():
     gone = unseen | np.r_[np.isin(np.arange(len(d['flat'])), w[out_]), np.zeros(len(of), bool)]
     light = {k: np.concatenate([v, np.zeros((len(of), 3, 3))]) for k, v in light.items()}
     log(len(out_), 'faces cut at the border of the light picture')
+    # the second staircase belongs to the building, and what lies behind the lift is made anew further down (backstairs.py)
+    cut, of, w = carve(P, [OLD_STAIRS, OLD_BAY])
+    more = lambda v: np.concatenate([v, v[of]])
+    mix = lambda v: np.concatenate([v, np.einsum('tcs,ts...->tc...', w, v[of]).astype(v.dtype)])
+    P, N, corner, light = mix(P), mix(N), mix(corner), {k: mix(v) for k, v in light.items()}
+    mat, isl, z, flat, high, inner, gone = (more(v) for v in (mat, isl, z, flat, high, inner, gone))
+    r = dict(r, uv=mix(r['uv']), mat=more(r['mat']), r=more(r['r']))
+    gone[cut] = True
+    keep = np.setdiff1d(np.arange(len(r['oP'])), carve(r['oP'], [OLD_STAIRS])[0])
+    r.update({k: r[k][keep] for k in ('oP', 'oN', 'omat', 'ouv', 'or_')})
+    log('old stairs and what was behind the lift', len(cut), 'faces cut into', len(of))
     STEP = .0005
 
     def extra(name, p3, n3, m, l1, l2, uv=None, turn=0, **more):
@@ -302,6 +314,13 @@ def main():
     for q in np.unique(oz):
         s = oz == q
         extra(f'opened.{q}', r['oP'][s].astype('f8'), r['oN'][s], np.repeat(r['omat'][s], 3), ol[s], ol[s], uv=r['ouv'][s], turn=np.repeat(r['or_'][s], 3), zone=int(q), opened=True)
+    # behind the lift: on the ground floor there is a clear glass door, further up the blue front
+    b = load('backbay')
+    for name in ('ground', 'upper'):
+        p, n_, m = (b[f'{name}.{k}'] for k in ('P', 'N', 'mat'))
+        level = np.abs(n_[..., 2:]) > .7
+        extra(f'back.{name}', p, n_, np.repeat([mats.index(BACK[i]) for i in m], 3), b[f'{name}.light'], sky * np.where(level, 1, .75) * (1 + .25 * p[..., 2:] / 1.84),
+              uv=np.where(level, p[..., :2], np.stack([p[..., 0] + p[..., 1], p[..., 2]], -1)), turn=.37, zone=4, ground=name == 'ground')
     glass, thin = np.isin(mat, GLASS), np.isin(mat, THIN)
     for q in range(5):
         for kind, sel, name in [(k, s & t, f'{k}.{q}' + end) for t, end in ((~high & ~inner, ''), (high & ~inner, '.high'), (inner, '.inner'))

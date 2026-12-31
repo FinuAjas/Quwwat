@@ -1,7 +1,8 @@
 """Step 13: what one sees through the windows from outside -> windows.webp (rooms), curtains.webp.
 
 The finished live rooms are photographed in a browser (windows.cjs), so the local server must run (python serve.py) and
-steps 9 to 12 must be done. src/goodhope/windows.js shows the pictures behind the window frames.
+steps 9 to 12 must be done. src/goodhope/windows.js shows the pictures behind the window frames. `windows.py 29` makes only
+the picture of opening 29 of the list in windows.js again.
 """
 import json
 import subprocess

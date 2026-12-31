@@ -3,9 +3,10 @@ import sys
 
 import numpy as np
 from PIL import Image
-import denoise
-import charts
 from common import *
+import backstairs
+import charts
+import denoise
 from webfile import WebFile, oct8, to_three
 
 LMAX = 3.  # brightest light that is stored (at the corners of small parts and on the ground as a square root)
@@ -14,9 +15,11 @@ TONES = 1.5  # shares of red and blue are stored this many times larger
 WIDTH = 2048
 MATS = ['white', 'ochre', 'slate', 'greywall', 'soffit', 'tan', 'concrete', 'coping', 'kerb', 'bwall', 'house', 'brick', 'floor', 'path', 'nameplate',  # flat, painted or tiled
         'slat', 'batten', 'black', 'frame', 'plastic', 'darkglass', 'steel', 'alloy', 'gold', 'chrome', 'letters', 'fabric', 'pot', 'terra', 'rubber', 'lamp',  # small parts
+        'step',  # the back stairs
         'glass', 'smoke', 'blueglass',  # one sees through or a mirror
         'asphalt', 'drive', 'paving', 'soil', 'verge', 'line']  # level ground
 GLASS = ('glass', 'smoke', 'blueglass')
+BACK = os.path.join(WORK, 'backstairs.npz')  # not there yet when this step runs for the first time
 
 
 def short(names):
@@ -35,6 +38,11 @@ def load_part(part):
     L = {k[2:]: v for k, v in a.items() if k.startswith('L_')}
     L['height'] = int(L['height'])
     b, c = load(f'baked_{part}.flat'), load(f'baked_{part}.corner')
+    back = part == 'building' and os.path.exists(BACK)
+    if back:  # round the back stairs the light was worked out again
+        q = load('backstairs')
+        for k, v in (('flat', b), ('corner', c)):
+            v['light'][q[k + '.at']], v['hid'][q[k + '.at']] = q[k + '.light'], q[k + '.hid']
     E, ok = np.zeros((len(L['used']), 3), 'f4'), L['used'].copy()
     E[L['used']] = b['light']
     ok[L['used']] &= ~b['hid']
@@ -55,7 +63,30 @@ def load_part(part):
     inv = a['inv'].reshape(-1, 3)
     mat = np.array([MATS.index(n) for n in names])[d['mat']]
     p = dict(storey=np.full(len(mat), -1), P=d['P'].astype('f8'), N=d['N'], mat=mat, r=d['r'], js=d['js'], part=d['part'], **kind, L=L, area=area, light=light, e=e, hid=hid, inv=inv)
-    return with_rest(p) if part == 'building' else p
+    if part == 'building':
+        p = with_rest(p)
+    return with_back(p) if back else p
+
+
+def add(p, d, mat, light, hid):
+    """more faces that carry their light at the corners"""
+    n, k = len(d['P']), len(p['e'])
+    yes = np.ones(n, bool)
+    more = dict(storey=np.full(n, -1), P=d['P'].astype('f8'), N=d['N'], mat=mat, r=np.full(n, .5), js=np.zeros((n, *p['js'].shape[1:])), part=np.full(n, p['part'].max() + 1), flat=~yes, rest=yes, level=~yes, e=light.reshape(-1, 3), hid=hid.ravel(), inv=k + np.arange(3 * n).reshape(-1, 3))
+    more.update({key: v for key, v in d.items() if key in ('storey', 'r', 'js', 'part')})
+    return dict(p, **{key: np.concatenate([p[key], np.asarray(v).astype(p[key].dtype)]) for key, v in more.items()})
+
+
+def cut(p, gone, of, w):
+    """takes faces away and, if they were cut into pieces, adds these: what backstairs.carve returns"""
+    flat, rest = p['flat'], p['rest']
+    at, row = np.cumsum(flat) - 1, np.cumsum(rest) - 1  # numbers among the flat faces, among those with light at the corners
+    split = lambda v, kind, no, shares=None: backstairs.after(v, no[gone[kind[gone]]], no[of[kind[of]]], shares if shares is None else shares[kind[of]])
+    old, n = p['inv'][row[of[rest[of]]]], int(rest[of].sum())
+    inv = np.concatenate([backstairs.after(p['inv'], row[gone[rest[gone]]], np.zeros(0, int)), len(p['e']) + np.arange(3 * n).reshape(-1, 3)])
+    mix = lambda v: np.einsum('tcs,ts...->tc...', w[rest[of]], v[old])
+    return dict(p, L=dict(p['L'], corner=split(p['L']['corner'], flat, at, w)), area=split(p['area'], flat, at), inv=inv, e=np.concatenate([p['e'], mix(p['e']).reshape(-1, 3)]), hid=np.r_[p['hid'], mix(p['hid'].astype(float)).ravel() > .5],
+                **{k: backstairs.after(p[k], gone, of) for k in ('storey', 'mat', 'r', 'part', 'flat', 'rest', 'level')}, **{k: backstairs.after(p[k], gone, of, w) for k in ('P', 'N', 'js')})
 
 
 def with_rest(p):
@@ -65,13 +96,26 @@ def with_rest(p):
     except FileNotFoundError:
         log('small faces that step 1 missed are not there yet')
         return p
-    n, k = len(q['P']), len(p['e'])
-    yes = np.ones(n, bool)
     closed = q['light'].max(2) < .004  # a corner inside a wall
-    mat = np.array([MATS.index(m) for m in short(undump('raw_building'))])[q['mat']]
-    more = dict(storey=q['storey'], P=q['P'].astype('f8'), N=q['N'], mat=mat, r=q['r'], js=q['js'], part=q['part'], flat=~yes, rest=yes, level=~yes, e=q['light'].reshape(-1, 3).astype(p['e'].dtype), hid=(closed | ~q['known'][:, None]).ravel(), inv=k + np.arange(n * 3).reshape(-1, 3))
-    log('small faces added', n, 'of these with their own light', int(q['known'].sum()))
-    return dict(p, **{key: np.concatenate([p[key], v]) for key, v in more.items()})
+    place = lambda P: [tuple(sorted(map(tuple, t))) for t in np.round(P.astype('f8'), 3).tolist()]  # the same for both sides of a face
+    t = q['turned']
+    right = dict(zip(place(q['P'][t]), q['N'][t][:, 0]))
+    wrong = np.array([i for i, k in enumerate(place(p['P'])) if k in right and right[k] @ p['N'][i, 0] < 0], int)
+    p = cut(p, wrong, np.zeros(0, int), np.zeros((0, 3, 3)))
+    log('faces added', len(q['P']), 'of these with their own light', int(q['known'].sum()), 'in place of one that is inside out', len(wrong))
+    return add(p, q, np.array([MATS.index(m) for m in short(undump('raw_building'))])[q['mat']], q['light'], closed | ~q['known'][:, None])
+
+
+def with_back(p):
+    """the openings for the back stairs, and these stairs (see backstairs.py)"""
+    gone, of, w = backstairs.carve(p['P'], backstairs.HOLES, ~np.isin(p['mat'], [MATS.index(m) for m in backstairs.KEEP]))
+    log('faces cut for the back stairs', len(gone), 'into', len(of))
+    p = cut(p, gone, of, w)
+    look, q = np.array([MATS.index(m) if m in MATS else -1 for m in backstairs.MATS]), load('backstairs')
+    for n in range(5):
+        d = {k: q[f'{n}.{k}'] for k in ('P', 'N', 'mat', 'light')}
+        p = add(p, dict(P=d['P'], N=d['N']), look[d['mat']], d['light'], d['light'].max(2) < .002)
+    return p
 
 
 def corner_light(p):
@@ -140,8 +184,11 @@ def ground_pictures():
     rects = undump('ground_rects')
     out = {}
     for name in ('near', 'far'):
-        b = load(f'baked_ground.{name}')
+        b = dict(load(f'baked_ground.{name}'))
         H, W = b['shape']
+        if name == 'near' and os.path.exists(BACK):  # the lawn where steps stood that are gone now
+            q = load('backstairs')
+            b['light'][q['lawn.at']], b['hid'][q['lawn.at']] = q['lawn.light'], False
         L = dict(size=np.array([[W, H]]), off=np.array([0, W * H]))
         inside = b['hid'] | (b['light'].mean(1) < .04)  # under the footpath's slab
         light = charts.finish(L, b['light'].astype('f8'), ~inside, rad=3 if name == 'near' else 2, tight=.3).reshape(H, W, 3)
@@ -187,6 +234,8 @@ def main():
         # lanterns and ceiling lamps shine by themselves: no light is stored for them
         raw = load('raw_' + name)
         lamp = raw['mat'] == short(undump('raw_' + name)).index('lamp')
+        if name == 'building':
+            lamp[backstairs.carve(raw['P'], backstairs.HOLES, lamp)[0]] = False
         n = int(lamp.sum())
         yes = np.ones(n, bool)
         p.update({k: np.concatenate([p[k], v]) for k, v in dict(P=raw['P'][lamp].astype('f8'), N=raw['N'][lamp], js=raw['js'][lamp], mat=np.full(n, MATS.index('lamp')), storey=np.full(n, -1), r=raw['r'][lamp], flat=~yes, rest=yes, level=~yes).items()})

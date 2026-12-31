@@ -31,7 +31,7 @@ const LOOK = {
   letters: [PAINT, [0.86, 0.85, 0.82], 0.35, 0, 1, 0], fabric: [PAINT, [0.74, 0.72, 0.67], 0.9, 0, 0.4, 0], pot: [PAINT, [0.70, 0.69, 0.67], 0.4, 0, 1.1, 0], terra: [PAINT, [0.40, 0.155, 0.075], 0.75, 0, 1, 0], rubber: [PAINT, [0.022, 0.022, 0.023], 0.8, 0, 1, 0],
   lamp: [LAMP, [1, 0.74, 0.42], 0.5, 0, 1, 0],
   cane: [PAINT, [0.30, 0.128, 0.034], 0.42, 0, 1, 0], caneseat: [PAINT, [0.66, 0.56, 0.44], 0.85, 0, 0.6, 0], blackmetal: [PAINT, [0.059, 0.031, 0.02], 0.45, 0, 1, 0], bowl: [PAINT, [0.46, 0.47, 0.455], 0.3, 0, 1, 0],
-  corewall: [PAINT, [0.81, 0.79, 0.74], 0.65, 0, 0.8, 0], corestep: [PAINT, [0.32, 0.316, 0.30], 0.25, 0, 1.1, 0], corefloor: [PAINT, [0.52, 0.53, 0.485], 0.18, 0, 1, 0], coremarble: [PAINT, [0.60, 0.555, 0.47], 0.15, 0, 1.1, 0], coresteel: [METAL, [0.56, 0.57, 0.58], 0.32, 0, 1, 0], coredark: [PAINT, [0.022, 0.024, 0.024], 0.14, 0, 1.1, 0],
+  corewall: [PAINT, [0.81, 0.79, 0.74], 0.65, 0, 0.8, 0], step: [PAINT, [0.32, 0.316, 0.30], 0.25, 0, 1.1, 0], corefloor: [PAINT, [0.52, 0.53, 0.485], 0.18, 0, 1, 0], coremarble: [PAINT, [0.60, 0.555, 0.47], 0.15, 0, 1.1, 0], coresteel: [METAL, [0.56, 0.57, 0.58], 0.32, 0, 1, 0], coredark: [PAINT, [0.022, 0.024, 0.024], 0.14, 0, 1.1, 0],
 };
 const LIVING = (wall, more) => `mix(${['L', 'R'].map((k) => (SIDES[k][wall] + more).toFixed(3)).join(', ')}, f_.w)`; // where the living rooms begin and end
 const f = (n) => Number(n).toFixed(5), vec = (a) => `vec${a.length}(${a.map(f).join(', ')})`;
@@ -104,7 +104,7 @@ const LEVEL = /* glsl */`
   }`;
 
 export async function createShell({ file, balconies, light, lights }) {
-  const mats = [...file.meta.materials, ...balconies.meta.materials], ids = mats.map((m, i) => `#define ID_${m.toUpperCase()} ${i}`).join('\n'), n = mats.length, of = (m) => LOOK[m] ?? LOOK.white;
+  const mats = [...new Set([...file.meta.materials, ...balconies.meta.materials])], ids = mats.map((m, i) => `#define ID_${m.toUpperCase()} ${i}`).join('\n'), n = mats.length, of = (m) => LOOK[m] ?? LOOK.white;
   const tables = `${ids}
     const vec3 BASE[${n}] = vec3[${n}](${mats.map((m) => vec(of(m)[1])).join(', ')});
     const vec4 LOOK[${n}] = vec4[${n}](${mats.map((m) => vec(of(m).slice(2))).join(', ')});
@@ -181,11 +181,17 @@ export async function createShell({ file, balconies, light, lights }) {
     mesh.receiveShadow = !far || info.kind === 'level'; mesh.castShadow = !far && info.kind !== 'level'; if (info.kind === 'level') mesh.renderOrder = ORDER.ground;
     group.add(mesh); parts[info.name] = mesh;
   }
-  // ---- chairs and tables on the sit-outs: one storey of them, put on every floor but the one whose real rooms are on view ----
-  const chairs = balconies.geometry('floor'), id = chairs.attributes.info.array, { middle, scale } = balconies.info('floor'); for (let i = 2; i < id.length; i += 4) id[i] += file.meta.materials.length;
-  const storeys = [0, 1, 2, 3, 4].map((n) => { const mesh = new THREE.Mesh(chairs, made.get('corner')); mesh.name = `balconies.${n}`; mesh.position.set(middle[0], middle[1] + floorHeight(n), middle[2]); mesh.scale.setScalar(scale); mesh.receiveShadow = mesh.castShadow = true; group.add(mesh); return mesh; });
+  // ---- chairs and tables on the sit-outs, and the lobby round the lift (it ends at a door on the ground floor): put on every floor but the one whose real rooms are on view ----
+  const { middle, scale } = balconies.info('floor'), storeyWith = (end) => { // one geometry: what every floor has, and one of the two ends of the lobby
+    const both = ['floor', end].map(balconies.arrays), g = new THREE.BufferGeometry(), first = both[0].info.array.length / 4;
+    for (const [name, { array, size, normalized }] of Object.entries(both[0]).filter(([k]) => k !== 'index')) { const more = both[1][name].array, all = new array.constructor(array.length + more.length); all.set(array); all.set(more, array.length); g.setAttribute(name, new THREE.BufferAttribute(all, size, normalized)); }
+    const id = g.attributes.info.array; for (let i = 2; i < id.length; i += 4) id[i] = mats.indexOf(balconies.meta.materials[id[i]]);
+    g.setIndex(new THREE.BufferAttribute(Uint16Array.from([...both[0].index, ...both[1].index.map((i) => i + first)]), 1)); return g;
+  };
+  const pieces = ['ground', 'upper'].map(storeyWith);
+  const storeys = [0, 1, 2, 3, 4].map((n) => { const mesh = new THREE.Mesh(pieces[Math.min(n, 1)], made.get('corner')); mesh.name = `balconies.${n}`; mesh.position.set(middle[0], middle[1] + floorHeight(n), middle[2]); mesh.scale.setScalar(scale); mesh.receiveShadow = mesh.castShadow = true; group.add(mesh); return mesh; });
   // The building is empty until its rooms are loaded. A wall through its middle, which only the sun sees, keeps the sunshine that comes in through the glass front from coming out behind the building.
   const middleWall = new THREE.Mesh(new THREE.PlaneGeometry(28.6, 16.4), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); middleWall.name = 'Middle_shade'; middleWall.position.set(14.5, 8.4, -7.95); middleWall.castShadow = true; middleWall.layers.set(CASTERS); group.add(middleWall);
-  const furnish = (level) => { storeys.forEach((s, n) => { s.visible = parts[`building.edges.${n}`].visible = n !== level; }); middleWall.visible = level === null; }; // the furnished floor has its own edges round windows and doors
+  const furnish = (level, lobby = false) => { storeys.forEach((s, n) => { s.visible = n !== level; parts[`building.edges.${n}`].visible = n !== level || lobby; }); middleWall.visible = level === null; }; // the furnished floor has its own edges round windows and doors; in the lobby one does not see it
   return { group, parts, cut, uniforms, materials: made, furnish, ready: Promise.all([picture.ready, tone.ready, road.ready]) };
 }

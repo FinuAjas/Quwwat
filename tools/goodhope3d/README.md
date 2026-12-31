@@ -12,6 +12,7 @@ pictures (`tools/mockups/good-hope/`).
 | Views, their names and cameras, rooms one can choose | `src/goodhope/views.js` |
 | Colours and surfaces of the building | `LOOK` in `src/goodhope/shell.js` |
 | Brightness and mood of every place, birds, quality levels | `src/goodhope/config.js` |
+| How much brighter the picture gets on the shady side of the building | `src/goodhope/eyes.js` |
 | Cars: route, number, speed | `src/goodhope/traffic.js` |
 | People: who, where, what they do | `src/goodhope/people.js` |
 | Names, room sizes and texts in the panels | `src/goodhope/plan.js`, `ui.js`, `dock.js` |
@@ -19,8 +20,8 @@ pictures (`tools/mockups/good-hope/`).
 
 After such a change only the still pictures (step 15) may need to be taken again.
 
-Options in the address, for tests: `?3d=off` (pictures only, as visitors without 3D see them), `?tier=low`, `high` or
-`ultra` (phone, computer, strong computer), `?debug` (says which level was chosen).
+Options in the address, for tests: `?3d=off` (pictures only, as visitors without 3D see them), `?tier=low`, `mid`, `high` or
+`ultra` (phone, simple computer, computer, strong computer), `?debug` (says which level was chosen and how long a picture takes).
 
 ## Make the files again
 
@@ -36,18 +37,18 @@ Run in this folder, in this order. A step can be repeated alone when nothing bef
 |---|---|---|
 | 1 | `shell.py` | building and site as triangles, without faces nobody can see |
 | 2 | `shell_light.py`, `ground_sun.py` | light on them (long) |
-| 3 | `shell_pack.py`, `road_marks.py` | `shell.*`, `ground-*.webp`, `road.webp` |
+| 3 | `shell_pack.py`, `road_marks.py` | `shell.*` (building and site), `shell-light*.webp` and `shell-tone.webp` (how bright the light on its walls is, and its colour), `ground-*.webp`, `road.webp` |
 | 4 | `trees_pack.py`, `sky.py`, `around.py hills`, `around.py site`, `around.py write` | big trees, sky, hills, and what glass and cars mirror |
 | 5 | `plants_pack.py shapes`, `plants_pack.py light`, `plants_pack.py write` | garden and balcony plants, light on parked cars |
 | 6 | `grass.py` | where grass grows, tufts, dry leaves |
 | 7 | `walkmap.py` | where visitors can walk outside |
 | 8 | `people_light.py`, `people.py` | people and their movements |
-| 9 | `rooms.py`, `shell_rest.py`, then `shell_pack.py` again | the furnished floor; small faces of the building that step 1 missed (ends of sills and railings), and the pieces of roof that the approved building leaves open; both added to `shell.*` |
+| 9 | `rooms.py`, `shell_rest.py`, `backstairs.py stairs`, then `shell_pack.py` again | the furnished floor; for the building: faces that step 1 missed (ends of sills and railings) or that are inside out in the approved model (edges of its openings), pieces of roof that it leaves open, and a real staircase at the back instead of its loose steps; all added to `shell.*` |
 | 10 | `rooms_pictures.py` | pictures on the furniture |
-| 11 | `rooms_light.py points`, `rooms_light.py closed 192`, `rooms_light.py opened 96`, `rooms_frames.py 768` | light in the rooms, with the floor closed and opened, and on the window frames (long) |
+| 11 | `rooms_light.py points`, `rooms_light.py closed 192`, `rooms_light.py opened 96`, `rooms_frames.py 768`, `backstairs.py bay` | light in the rooms, with the floor closed and opened, and on the window frames (long); the lobby behind the lift, with its light |
 | 12 | `rooms_pack.py`, `walkmap.py rooms` | `rooms*`, where visitors can walk inside |
-| 13* | `windows.py` | the rooms as seen through the windows from outside |
-| 14 | `balconies.py` | balcony furniture, back stairs and lobby for every floor |
+| 13* | `windows.py` | the rooms as seen through the windows from outside (`windows.py 29 3` only takes these two again; the numbers are those of `OPENINGS` in `src/goodhope/windows.js`) |
+| 14 | `balconies.py` | balcony furniture, and the lobby round the lift, for every floor |
 | 15* | `stills.py` | still pictures and the small pictures on the buttons (`public/assets/images/good-hope/3d/`) |
 | last | `manifest.py` | the download list in `src/goodhope/downloads.js`, and packed copies (`.gz`) of the large files; `--check` only compares |
 

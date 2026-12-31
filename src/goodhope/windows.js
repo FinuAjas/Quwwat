@@ -26,8 +26,8 @@ export const OPENINGS = (() => {
     add(n, 'bedroom2', 'u', 0.42, 1.18, 0, 2.15, b + 0.06, b + 0.15, boxes.bedroom2, at); add(n, 'bedroom2', 'v', ...bay, 1.0, 2.13, 0.12, 0.22, boxes.bedroom2, at);
     add(n, left ? 'living' : 'kitchen', 'v', ...door, 0, 2.25, 2.8, 2.87, boxes[left ? 'living' : 'kitchen'], at); add(n, left ? 'kitchen' : 'living', 'v', ...win, 1.1, 2.25, 2.76, 2.87, boxes[left ? 'kitchen' : 'living'], at);
   });
-  const at = (x, y) => [x, 0, -y]; // the two glass doors of the ground floor
-  add(4, 'stairs', 'v', 14.37, 16.08, 0, 2.5, 1.66, 1.78, [12.6, 1.62, 16.24, 10.15], at); add(4, 'lobby', 'v', 14.37, 16.08, 0, 2.5, 14.24, 14.12, [14.2, 10.15, 16.24, 14.7], at);
+  const at = (x, y) => [x, 0, -y]; // the ground floor's front door, and the lobby at the end of the passage one sees through its back door
+  add(4, 'stairs', 'v', 14.37, 16.08, 0, 2.5, 1.66, 1.78, [12.6, 1.62, 16.24, 10.15], at); add(4, 'lobby', 'v', 15.4, 16.24, 0, 2.8, 10.14, 10.05, [12.17, 1.62, 16.24, 10.15], at);
   return list;
 })();
 
@@ -60,7 +60,7 @@ export function createWindows({ cut }) {
         #include <clipping_planes_fragment>
         vec3 D = normalize(vFogWorld - cameraPosition), d = vec3(dot(D, vR), D.y, dot(D, vI)); if (d.z < 0.02) d.z = 0.02;
         vec3 far = max((vMax - vP) / d, (vec3(vMin.xy, -9.0) - vP) / d), h = vP + d * min(min(far.x, far.y), far.z); h.z = max(h.z, 0.0); h /= abs(h.x) + abs(h.y) + h.z;
-        vec3 c = textureLod(tRooms, tile(vHow.x, vec2(h.x + h.y, h.x - h.y) * 0.5 + 0.5, 0.004), 0.0).rgb; c *= c * ${f(ROOM_WHITE * CONFIG.unit)} * vHow.w;
+        vec3 c = textureLod(tRooms, tile(vHow.x, vec2(h.x + h.y, h.x - h.y) * 0.5 + 0.5, 0.016), 0.0).rgb; c *= c * ${f(ROOM_WHITE * CONFIG.unit)} * vHow.w;
         vec2 k = (vP.xy + d.xy / d.z * vAt.y) / vAt.zw * vec2(vHow.z, 1.0); if (vHow.y > -0.5) { k.x *= sign(vHow.y + 0.25); vec4 t = texture2D(tCloth, tile(vHow.y, k + 0.5, 0.02)); c = c * (1.0 - t.a) + t.rgb * t.rgb * ${f(CLOTH_WHITE * CONFIG.unit)}; }
         gl_FragColor = vec4(haze(c, vFogWorld) * fogColor, 1.0);
       }`,
@@ -71,14 +71,14 @@ export function createWindows({ cut }) {
     for (let level = 0; level < (o.flat === 4 ? 1 : 5); level++) {
       const low = level === 0 && o.z0 === 1 && o.w > 1.3 && o.room === 'bedroom' ? 0.18 : 0, z0 = o.z0 - low - 0.03, z1 = o.z1 + 0.04, w = o.w + 0.1, y = floorHeight(level), m = new THREE.Matrix4().makeBasis(o.right.clone().multiplyScalar(w), new THREE.Vector3(0, z1 - z0, 0), o.in).setPosition(o.pane.x, y + (z0 + z1) / 2, o.pane.z);
       const corners = o.box.map((b) => b.clone().sub(o.eye)), xs = corners.map((c) => c.dot(o.right)), zs = corners.map((c) => c.dot(o.in)), depth = o.eye.clone().sub(o.pane).dot(o.in); // all seen from the place of the photograph
-      all.push({ level, m, min: [Math.min(...xs), -o.eye.y, (z0 + z1) / 2 - o.eye.y], max: [Math.max(...xs), 2.8 - o.eye.y, Math.max(...zs)], how: [n, o.flat === 4 ? -1 : n, 1.12 - 0.3 * rnd(n, level), 0.75 + 0.5 * rnd(level + 3, n)], at: [depth, depth - INSIDE + 0.07, o.w + 2 * MARGIN, o.z1 - o.z0 + 0.2] });
+      all.push({ level, lobby: o.flat === 4, m, min: [Math.min(...xs), -o.eye.y, (z0 + z1) / 2 - o.eye.y], max: [Math.max(...xs), 2.8 - o.eye.y, Math.max(...zs)], how: [n, o.flat === 4 ? -1 : n, 1.12 - 0.3 * rnd(n, level), 0.75 + 0.5 * rnd(level + 3, n)], at: [depth, depth - INSIDE + 0.07, o.w + 2 * MARGIN, o.z1 - o.z0 + 0.2] });
     }
   });
   const geometry = new THREE.InstancedBufferGeometry().copy(quad), mesh = new THREE.InstancedMesh(geometry, material, all.length); mesh.name = 'Windows'; mesh.frustumCulled = false; mesh.castShadow = true; // the building behind them is empty: without this the sun would shine in at the front and out at the back
   for (const [name, size] of [['aMin', 3], ['aMax', 3], ['aHow', 4], ['aAt', 4]]) geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(all.length * size), size));
-  /** Leave out the storey whose real rooms are on view. */
-  function leaveOut(level) {
-    const list = all.filter((p) => p.level !== level); mesh.count = list.length;
+  /** Leave out the storey whose real rooms are on view. In the lobby these are not the flats, whose windows one sees from the back stairs. */
+  function leaveOut(level, lobby = false) {
+    const list = all.filter((p) => p.level !== level || (lobby && !p.lobby)); mesh.count = list.length;
     list.forEach((p, i) => { mesh.setMatrixAt(i, p.m); geometry.attributes.aMin.setXYZ(i, ...p.min); geometry.attributes.aMax.setXYZ(i, ...p.max); geometry.attributes.aHow.setXYZW(i, ...p.how); geometry.attributes.aAt.setXYZW(i, ...p.at); });
     mesh.instanceMatrix.needsUpdate = true; for (const k of ['aMin', 'aMax', 'aHow', 'aAt']) geometry.attributes[k].needsUpdate = true;
   }
