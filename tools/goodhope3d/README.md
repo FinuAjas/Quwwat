@@ -49,7 +49,7 @@ Run in this folder, in this order. A step can be repeated alone when nothing bef
 | 13* | `windows.py` | the rooms as seen through the windows from outside |
 | 14 | `balconies.py` | balcony furniture, back stairs and lobby for every floor |
 | 15* | `stills.py` | still pictures and the small pictures on the buttons (`public/assets/images/good-hope/3d/`) |
-| last | `manifest.py` | the download list in `src/goodhope/downloads.js`; `--check` only compares |
+| last | `manifest.py` | the download list in `src/goodhope/downloads.js`, and packed copies (`.gz`) of the large files; `--check` only compares |
 
 Only some plants changed: `plants_pack.py light own <names>`, then `write`. Only one side of the surroundings changed:
 `around.py site <names>` (names in `SITE`), then `write`.

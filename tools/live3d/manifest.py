@@ -24,11 +24,11 @@ LATER = re.compile(r'^people-near\.')  # fetched once the scene is on screen (pe
 MODEL = re.compile(r'\.(glb|bin)$')  # hosts compress .json themselves; pictures are compressed already
 
 
-def packed(write=False):
+def packed(write=False, folder=LIVE):
     """{name: bytes} of the packed copies. With `write` they are brought up to date, otherwise a wrong one raises SystemExit."""
     out = {}
-    for path in sorted(p for p in LIVE.rglob('*') if p.is_file() and MODEL.search(p.name)):
-        raw, copy, name = path.read_bytes(), path.with_name(path.name + '.gz'), path.relative_to(LIVE).as_posix()
+    for path in sorted(p for p in folder.rglob('*') if p.is_file() and MODEL.search(p.name)):
+        raw, copy, name = path.read_bytes(), path.with_name(path.name + '.gz'), path.relative_to(folder).as_posix()
         small = gzip.compress(raw, 9, mtime=0)
         if len(small) > min(0.9 * len(raw), len(raw) - 30 * 1024):  # not worth a second file
             continue
@@ -36,14 +36,14 @@ def packed(write=False):
             out[name] = copy.stat().st_size
             continue
         if not write:
-            raise SystemExit(f'OUT OF DATE: {name}.gz — run tools/live3d/manifest.py')
+            raise SystemExit(f'OUT OF DATE: {name}.gz — run {sys.argv[0]}')
         copy.write_bytes(small)
         out[name] = len(small)
         print(f'packed {name}: {len(raw) / 1024:.0f} -> {len(small) / 1024:.0f} KB')
-    for copy in LIVE.rglob('*.gz'):
-        if copy.relative_to(LIVE).as_posix()[:-3] not in out:
+    for copy in folder.rglob('*.gz'):
+        if copy.relative_to(folder).as_posix()[:-3] not in out:
             if not write:
-                raise SystemExit(f'OUT OF DATE: {copy.name} belongs to no file — run tools/live3d/manifest.py')
+                raise SystemExit(f'OUT OF DATE: {copy.name} belongs to no file — run {sys.argv[0]}')
             copy.unlink()
     return out
 

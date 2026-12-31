@@ -49,6 +49,9 @@ bodies of all people (30), the light on them (20) and the tree photographs (15).
 (`site.glb` → `site.glb.gz`: visitors download the packed copy, the original is for tools and old browsers) and updates the
 download list in `src/hero/prefetch.js`. After that, make new loading pictures: `python tools/build_assets.py`.
 
+Good Hope Flats uses some of these files too (cars, tree pictures, birds, surfaces). When one of them changes, also run
+`python tools/goodhope3d/manifest.py` and look at that page.
+
 The packing and exporting steps, `ground_spots` and the other short steps were run from this folder on the stored work files
 and gave the files in `public/live3d/`. The long renders (light on buildings, people, plants and ground, tree photographs)
 are the scripts that made those files, but they were not repeated from here from beginning to end.

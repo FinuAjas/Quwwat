@@ -126,9 +126,9 @@ const THREE_MODULES = [
 const pending = new Map(); // absolute URL -> Promise<ArrayBuffer>
 let started = false, total = 0, loaded = 0, report = () => {};
 const absolute = (path) => new URL(path, document.baseURI).href;
-const LIVE_URL = absolute(LIVE);
+const packedUrls = new Set([...PACKED].map((name) => absolute(LIVE + name)));
 /** Where to download a file: its packed copy, if there is one and the browser can unpack it. */
-const source = (url) => ('DecompressionStream' in globalThis && url.startsWith(LIVE_URL) && PACKED.has(url.slice(LIVE_URL.length)) ? `${url}.gz` : url);
+const source = (url) => ('DecompressionStream' in globalThis && packedUrls.has(url) ? `${url}.gz` : url);
 
 /** Undo the gzip of a packed copy. Some hosts do that on the way already: then the file does not start with 1f 8b any more. */
 async function unpack(buffer) {
@@ -140,8 +140,9 @@ async function unpack(buffer) {
 /** Start the downloads of the Mountain Courtyard scene and preload three.js. Safe to call more than once. */
 export const prefetchHero = () => prefetchFiles(Object.fromEntries(Object.entries({ ...FILES.all, ...(getTier() === 'low' ? FILES.small : FILES.full) }).map(([name, kb]) => [LIVE + name, kb])));
 
-/** The same for any list of files: { path: size in KB }. Only the first list counts. `without` = modules this page does not use. */
-export function prefetchFiles(files, { without = null } = {}) {
+/** The same for any list of files: { path: size in KB }. Only the first list counts. `without` = modules this page does not use, `packed` = more files with a packed copy. */
+export function prefetchFiles(files, { without = null, packed = [] } = {}) {
+  for (const path of packed) packedUrls.add(absolute(path));
   if (started) return;
   started = true;
   for (const path of THREE_MODULES) {
