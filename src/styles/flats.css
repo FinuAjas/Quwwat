@@ -39,7 +39,7 @@
 /* ---------- labels in the scene ---------- */
 .hero--flats .labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .labels > button { position: absolute; left: 0; top: 0; will-change: transform; transition: opacity .25s; }
-.labels > .is-hidden, .labels > .is-under { opacity: 0; visibility: hidden; }
+.labels > .is-hidden, .labels > .is-under, .labels > .is-crowded { opacity: 0; visibility: hidden; }
 .labels--off > button { visibility: hidden; }
 .pin--go .pin__label { display: inline-flex; align-items: center; gap: 8px; background: var(--sand); color: var(--sand-ink); border-color: transparent; font-weight: 600; }
 .pin--go:hover .pin__label, .pin--go:focus-visible .pin__label { background: #f4dcc0; }

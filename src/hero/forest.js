@@ -119,7 +119,7 @@ const VERT = /* glsl */`
   attribute vec4 aKind;  // type, mirrored, brightness, hue
   uniform vec4 uShape[TYPES]; // middle of the tree (x east, y north, z up) and radius, in metres at scale 1
   uniform float uCrown[TYPES]; // width of the crown (radius, metres at scale 1)
-  uniform vec2 uSide, uFade; uniform float uGrow; uniform vec3 uSunTree; uniform sampler2D tOutline;
+  uniform vec2 uSide, uFade; uniform float uGrow, uNearer[TYPES]; uniform vec3 uSunTree; uniform sampler2D tOutline;
   varying vec4 vA, vB, vC; varying vec3 vWeight, vWorld; varying vec2 vTint; varying float vFade, vSize;
   varying vec4 vCell0, vCrown; varying vec3 vCell1, vToCam; varying vec2 vHill;
   ${OCT_GLSL}
@@ -144,7 +144,7 @@ const VERT = /* glsl */`
       gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
     #else
       vec3 cam = mirrorTree(toTree(cameraPosition - mid), uSide, mirrored); float dist = length(cam); vec3 d = cam / dist, r, u; octBasis(d, r, u);
-      vFade = smoothstep(uFade.x, uFade.y, dist);
+      vFade = smoothstep(uFade.x, uFade.y, dist * uNearer[int(aKind.x + 0.5)]);
       vec2 g = clamp(octUv(d), 0.0, 1.0) * (FRAMES - 1.0);
       #ifdef HILLS // so far away that the nearest photograph alone will do
         vec2 b = floor(g + 0.5), at = position.xy * outline(b); vec3 q = (r * at.x + u * at.y) * R, ray = normalize(q - cam); view(b, q, ray, R, vA); vCell0 = vec4(b, b); vCell1 = vec3(b, aKind.x);
@@ -266,6 +266,7 @@ export async function createForest({ renderer, scene, lights, heightAt }) {
     tLeaf: { value: pictures.leaf.texture }, tShade: { value: pictures.shade.texture }, uFramePx: { value: FIRST }, tShadow: { value: shadowTex }, uShadowTiles: { value: new THREE.Vector2(...meta.shadow) },
     uShape: { value: T.map((t) => new THREE.Vector4(...t.c, t.R)) }, uCrown: { value: T.map((t) => t.crown) }, uLight: { value: light(T) },
     tOutline: { value: outline }, uSide: { value: side }, uSunTree: { value: st }, uGrow: { value: 1 }, uFade: { value: new THREE.Vector2(-2, -1) },
+    uNearer: { value: T.map((t) => (t.name.startsWith('coco') ? QUALITY.palms ?? 1 : 1)) }, // palms count as nearer than they are: their thin leaves suffer most from being a photograph
     uSunColor: { value: new THREE.Color(lights.sun.color).multiplyScalar(lights.sun.intensity * f.sun) }, uSkyColor: { value: new THREE.Color().fromArray(f.sky) }, uTune: { value: new THREE.Vector2(f.deepSky, f.deepSun) },
   };
   const material = new THREE.ShaderMaterial({ name: 'Forest', defines, uniforms, vertexShader: VERT, fragmentShader: FRAG, fog: true, alphaToCoverage: true, side: THREE.DoubleSide }); // mirrored trees show their card's back

@@ -131,7 +131,7 @@ export async function createGrass({ light, lights }) {
           vec2 p = aSpot.xy + away * (reach * 0.5 + aCorner.y * (reach * 0.5 + 0.10)) + across * aCorner.x * (0.10 + aSpot.z * 0.45);
           vStrong = mix(0.22, 0.46, groundLight(aSpot.xy).a); gl_Position = projectionMatrix * viewMatrix * vec4(p.x, 0.012, p.y, 1.0);
         }`,
-      fragmentShader: /* glsl */`varying vec2 vAt; varying float vStrong; void main() { float d = dot(vAt, vAt); gl_FragColor = vec4(vec3(1.0 - vStrong * smoothstep(1.0, 0.15, d)), 1.0); }`,
+      fragmentShader: /* glsl */`varying vec2 vAt; varying float vStrong; void main() { float d = dot(vAt, vAt); gl_FragColor = vec4(vec3(1.0 - vStrong * (1.0 - smoothstep(0.15, 1.0, d))), 1.0); }`,
     }));
     Object.assign(tufts, { spots, near: tuft(blades, 1), far: tuft(8, 1.8), shade }); tufts.near.name = 'Tufts'; tufts.far.name = 'Tufts_far'; shade.name = 'Tuft_shadows'; tufts.near.receiveShadow = tufts.far.receiveShadow = true; shade.renderOrder = -1;
     for (const m of [tufts.near, tufts.far, shade]) { m.frustumCulled = false; m.layers.set(2); group.add(m); }

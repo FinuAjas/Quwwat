@@ -27,10 +27,14 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
     scene.fog.color.setScalar(look.dim); lights.sky.uniforms.gain.value = CONFIG.unit * look.dim;
   }
   function adapt(dt) {
-    const k = dt === Infinity ? 1 : 1 - Math.exp(-dt * 2.6); for (const key in want) look[key] = key === 'dim' ? Math.exp(Math.log(look.dim) + (Math.log(want.dim) - Math.log(look.dim)) * k) : look[key] + (want[key] + (key === 'ev' ? shaded() : 0) - look[key]) * k; wear();
+    const k = dt === Infinity ? 1 : 1 - Math.exp(-dt * 2.6); for (const key in want) look[key] = key === 'dim' ? Math.exp(Math.log(look.dim) + (Math.log(want.dim * 2 ** garden()) - Math.log(look.dim)) * k) : look[key] + (want[key] + (key === 'ev' ? shaded() : 0) - look[key]) * k; wear();
   }
   /** Outside: how much brighter than in the sun, where the building shades what is in view. */
   function shaded() { const w = LOOKS.shade[state.mode]; return w ? w[0] * THREE.MathUtils.smoothstep(shadeInView(camera), w[1], w[2]) : 0; }
+  /** The same from inside, for what the windows show: the garden behind the building lies in its shade. The lift lobby looks there on every floor, the flats at the back only see it from the ground floor (higher up they look at sunny treetops). */
+  function garden() {
+    if (state.mode !== 'room') return 0; const w = state.flat === LOBBY ? LOOKS.shade.lobby : !state.level && FLATS[state.flat].back ? LOOKS.shade.flats : 0; return w ? w * THREE.MathUtils.smoothstep(camera.matrixWorld.elements[10], 0.1, 0.7) : 0; // the last number = how much one looks to the back
+  }
 
   // ---- sun ----
   function setSun(name) {

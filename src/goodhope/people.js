@@ -58,6 +58,7 @@ const FRAG = /* glsl */`
     sun *= movingShade(vWorld + n * 0.03);
     vec3 up = g.rgb * ${UNIT}, back = 0.24 * (up + uSunLight * g.a * uSun.y), side = up * 0.60 + back * 0.55, w = n * n;
     vec3 around = uOwn > 0.5 ? (w.z * uSix[n.z > 0.0 ? 0 : 1] + w.x * uSix[n.x > 0.0 ? 3 : 2] + w.y * uSix[n.y > 0.0 ? 4 : 5]) * ${UNIT} : w.y * (n.y > 0.0 ? up : back) + (1.0 - w.y) * side;
+    if (uOwn < 0.5 && n.z < 0.0) around += w.z * uSunLight * vec3(0.20, 0.188, 0.165) * clamp(1.0 - uPlace.z / 12.0, 0.0, 1.0) * smoothstep(-6.0, 2.0, uPlace.x) * (1.0 - smoothstep(27.0, 35.0, uPlace.x)); // the sunlit front of the building lights whoever stands before it
     vec3 h = normalize(uSun + v); float gloss = pow(max(dot(n, h), 0.0), 24.0) * 0.06, rim = 0.05 * pow(1.0 - max(dot(n, v), 0.0), 4.0);
     vec3 S = uSunLight * sun * max(dot(n, uSun), 0.0) * mix(0.75, 1.0, vCol.a);
     gl_FragColor = vec4(max(vCol.rgb * (S + around * vCol.a) + S * gloss + around * rim * vCol.a, 0.0), 1.0);
@@ -90,7 +91,7 @@ export async function createPeople({ light, lights, map, traffic }) {
   // soft shade under the feet
   const spot = new THREE.PlaneGeometry(1.1, 0.8).rotateX(-Math.PI / 2), shade = new THREE.ShaderMaterial({
     name: 'Feet', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, vertexShader: 'varying vec2 vP; void main() { vP = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'varying vec2 vP; void main() { float d = dot(vP, vP); gl_FragColor = vec4(0.0, 0.0, 0.0, 0.5 * exp(-d * 4.5) * smoothstep(1.0, 0.6, d)); }' });
+    fragmentShader: 'varying vec2 vP; void main() { float d = dot(vP, vP); gl_FragColor = vec4(0.0, 0.0, 0.0, 0.5 * exp(-d * 4.5) * (1.0 - smoothstep(0.6, 1.0, d))); }' });
   for (const c of CAST) {
     const info = people[c.who]; if (!info) continue;
     const own = { uMoment: { value: new THREE.Vector4(0, 0, 0, 1) }, uPlace: { value: new THREE.Vector4() }, uOwn: { value: info.light ? 1 : 0 }, uSix: { value: (info.light ?? Array(6).fill([0, 0, 0])).map((v) => new THREE.Vector3(...v)) } };
