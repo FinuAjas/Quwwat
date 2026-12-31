@@ -67,7 +67,7 @@ export function validate(root, sizeBytes) {
     else add(o.userData.title ? 'pass' : 'warn', `Zone ${name}`, o.userData.title ? `${meshCount} mesh(es), title "${o.userData.title}"` : 'OK, but custom property "title" is missing.');
   }
   const extra = [...hotspotIds.keys()].filter((id) => !Object.values(ZONES).includes(id));
-  if (extra.length) add('pass', 'Additional zones', `${extra.join(', ')} — tell the developer so pop-up text can be added.`);
+  if (extra.length) add('pass', 'Additional zones', `${extra.join(', ')} — tell the developer so its label gets its name (src/hero/labels.js).`);
 
   const anchorParent = root.getObjectByName('Hotspots');
   if (!anchorParent) add('fail', 'Hotspots group', 'Parent Empty named "Hotspots" not found.');

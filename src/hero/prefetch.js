@@ -19,8 +19,8 @@ const FILES = {
     'details-far.bin': 104,
     'details-far.json': 2,
     'ground-kind.png': 18,
-    'people.bin': 1115,
-    'people.json': 37,
+    'people.bin': 1136,
+    'people.json': 36,
     'places.bin': 85,
     'places.json': 1,
     'plants/low.bin': 52,
@@ -28,7 +28,7 @@ const FILES = {
     'plants/low.webp': 251,
     'rocks.bin': 202,
     'rocks.json': 2,
-    'site.glb': 1275,
+    'site.glb': 1276,
     'sky/around.webp': 18,
     'sky/pool.webp': 26,
     'sky/sky-dome.webp': 51,
@@ -99,7 +99,7 @@ const PACKED = new Set([
 const ORDER = ['site.glb', 'trees/64/trees.json', 'trees/trees.bin', 'trees/64/', 'sky/sky-', 'plants/', 'places.', 'ground-kind', 'rocks.', 'people.', 'details-far.', 'cars.', 'birds.', ''];
 
 // The scene's own code, also written by the tool: preloaded in parallel instead of being discovered one import level at a time.
-const MODULES = [/* <modules> */'app.js', 'scene.js', 'lighting.js', 'hills.js', 'loader.js', 'prefetch.js', 'performance.js', 'prepare.js', 'terrainHeight.js', 'obstacles.js', 'controls.js', 'ui.js', 'hotspots.js', 'popups.js', 'capture.js', 'forest.js', 'trees.js', 'garden.js', 'cars.js', 'people.js', 'details.js', 'post.js', 'life.js', 'ground.js', 'surfaces.js', 'water.js', 'fountain.js', 'motion.js', 'config.js', 'assets.js', 'tier.js', 'shots.js', 'content.js', 'view.js', 'packed.js', 'blossoms.js'/* </modules> */];
+const MODULES = [/* <modules> */'app.js', 'scene.js', 'lighting.js', 'hills.js', 'loader.js', 'prefetch.js', 'performance.js', 'prepare.js', 'terrainHeight.js', 'obstacles.js', 'controls.js', 'ui.js', 'hotspots.js', 'labels.js', 'capture.js', 'forest.js', 'trees.js', 'garden.js', 'cars.js', 'people.js', 'details.js', 'post.js', 'life.js', 'ground.js', 'surfaces.js', 'water.js', 'fountain.js', 'motion.js', 'config.js', 'assets.js', 'tier.js', 'shots.js', 'view.js', 'packed.js', 'blossoms.js'/* </modules> */];
 // The same from the CDN.
 // Must match the import map in index.html and mountain-courtyard.html; a stale entry only costs a wasted request.
 const THREE_BASE = 'https://cdn.jsdelivr.net/npm/three@0.170.0/';

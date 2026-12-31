@@ -1,8 +1,8 @@
-"""Decorations (wedding stage, pool terrace) from world2.blend. Cloth, pots, poles and the ball go through the same steps as the people (raw/people/d_<name>.npz + raw/decor_list.json);
+"""Decorations (wedding stage, pool terrace) from world2.blend. Pots, poles and the ball go through the same steps as the people (raw/people/d_<name>.npz + raw/decor_list.json);
 marigolds -> raw/flowers.npz, bulbs and flames -> raw/glow.json, wires -> raw/wires.json, flower pots with bougainvillea -> raw/bq.json. (The rest of the wedding stage: details.py.)"""
 from live_paths import *
 from people_src import *; import json, details, details_stage
-R=S+'raw/'; pre=('swag','col','pot','potP','pole','wire','bq','mg','bulb','ball'); reset(); bpy.context.scene.world=bpy.context.scene.world or bpy.data.worlds.new('w')
+R=S+'raw/'; pre=('pot','potP','pole','wire','bq','mg','bulb','ball'); reset(); bpy.context.scene.world=bpy.context.scene.world or bpy.data.worlds.new('w')
 with bpy.data.libraries.load(S+'world2.blend',link=False) as (a,b): b.objects=[n for n in a.objects if n.split('.')[0] in pre]
 for o in b.objects: bpy.context.scene.collection.objects.link(o)
 bpy.context.view_layer.update(); dg=bpy.context.evaluated_depsgraph_get(); rng=np.random.default_rng(5); C=dict(mgO=[(.80,.17,.006),(.72,.12,.004),.75],mgY=[(.80,.42,.010),(.82,.50,.03),.7],mgW=[(.80,.76,.66),(.76,.60,.50),.8]); at=[];sz=[];co=[];glow=[];wires=[];bq=[];out=[];seen={}; fl={k:[] for k in C}

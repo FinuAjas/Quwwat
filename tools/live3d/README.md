@@ -36,6 +36,8 @@ to bolts, chains and cushions:
   desktops, `details-*-small` on phones when somebody goes there (`src/hero/details.js`).
 - The plain boxes in `src/model/structures.js` only mark where the equipment stands. When a swing or the carousel moves, change
   `src/model/play.js` **and** `details_play.py`: the moving parts hang on the nodes of the model.
+- `benches.py` keeps hedges and bushes clear of every bench: those that would grow through one step back or aside, or go.
+- `people_lod.mjs` gives the faces more triangles than the clothes, because faces are what one looks at from close by.
 - The arch, the coloured posts, the toadstools and the things for the wedding are ideas of ours. They are not on the plan.
 
 ## Run it

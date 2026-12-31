@@ -87,22 +87,23 @@ function carMaterial(uniforms, paint, roll) {
         varying vec3 vAmbient; varying vec4 vState; varying float vPart, vOpen;
         const vec3 PART_COLOR[21] = vec3[21](${PARTS.map((p) => `vec3(${f(p[0])}, ${f(p[1])}, ${f(p[2])})`).join(', ')});
         const vec2 PART_FINISH[21] = vec2[21](${PARTS.map((p) => `vec2(${f(p[3])}, ${f(p[4])})`).join(', ')});
-        float carRough, carMetal, carCoat;`)
+        float carRough, carMetal, carCoat, carShine;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
-          int part = int(vPart + 0.5); vec2 finish = PART_FINISH[part]; carRough = finish.x; carMetal = finish.y; carCoat = 0.0;
+          int part = int(vPart + 0.5); vec2 finish = PART_FINISH[part]; carRough = finish.x; carMetal = finish.y; carCoat = 0.0; carShine = part == 7 || part == 17 ? 0.35 : 1.0; // rubber and black plastic hardly shine
           float dust = (1.0 - smoothstep(0.18, 0.75, vState.y)) * ${f(CONFIG.dust ?? 0.34)};
           if (part == 0) {
             vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), s = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
             carMetal = 0.55 * clamp((0.7 - l) / 0.68, 0.0, 1.0) * mix(1.0, 0.45, clamp((s - 0.05) * 5.0, 0.0, 1.0)) * (1.0 - dust); carCoat = 1.0 - dust * 1.6;
             diffuseColor.rgb = mix(c, vec3(0.30, 0.22, 0.15), dust * 0.55); carRough = mix(carRough, 0.75, dust);
           } else {
-            diffuseColor.rgb = mix(PART_COLOR[part], vec3(0.20, 0.15, 0.10), (part == 7 || part == 17) ? dust : 0.0);
+            diffuseColor.rgb = mix(PART_COLOR[part], vec3(0.20, 0.15, 0.10), (part == 7 || part == 17) ? dust * 0.1 : 0.0);
           }
         }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = carRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = carMetal;')
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        material.specularColor *= carShine; material.specularF90 *= carShine;
         #ifdef USE_CLEARCOAT
           material.clearcoat *= carCoat;
         #endif`)
@@ -114,7 +115,7 @@ function carMaterial(uniforms, paint, roll) {
           clearcoatRadiance += getIBLRadiance(geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness) * mirror;
         #endif`);
   };
-  m.customProgramCacheKey = () => `car-2-${!!roll}`;
+  m.customProgramCacheKey = () => `car-3-${!!roll}`;
   return m;
 }
 
@@ -122,8 +123,8 @@ function carMaterial(uniforms, paint, roll) {
 /**
  * `model` is the loaded cars.glb scene, `places` the list in cars.json.
  * Returns { group, pick, update(camera), moving(kind, paint), shape(kind, lod) }: `pick` = shapes for the pointer; `moving` makes a car for the traffic, whose
- * `userData.drive(metres)` turns the wheels (its shadow on the road is up to the page, see ground.js and goodhope/vehicles.js); `shape` = the body in another
- * level of detail. `open` = light from six sides for the moving cars (default: the average of the parked ones).
+ * `userData.drive(metres)` turns the wheels (its shadow on the road is up to the page, see ground.js and goodhope/vehicles.js). It changes its level of detail
+ * in update() like the parked ones, unless one is given: then that is up to the page too, with `shape` = the body in another level of detail. `open` = light from six sides for the moving cars (default: the average of the parked ones).
  */
 export function createCars({ model, places, open }) {
   const geometry = {};
@@ -153,15 +154,16 @@ export function createCars({ model, places, open }) {
     group.add(m);
     return m;
   }));
-  const last = new THREE.Vector3(Infinity, 0, 0);
+  const last = new THREE.Vector3(Infinity, 0, 0), driving = [], levelAt = (d) => (d < NEAR[0] ? 0 : d < NEAR[1] ? 1 : 2);
   let seen = 1;
-  /** Choose a level of detail per car whenever the camera has moved a little. `share` of the usual distances: less on slow devices. */
+  /** Choose a level of detail for the moving cars, and for the parked ones whenever the camera has moved a little. `share` of the usual distances: less on slow devices. */
   function update(camera, share = 1) {
+    for (const { car, body, kind } of driving) body.geometry = geometry[KINDS[kind] + levelAt(car.position.distanceTo(camera.position) / share)];
     if (camera.position.distanceToSquared(last) < 4 && share === seen) return;
     last.copy(camera.position); seen = share;
     for (const row of meshes) for (const m of row) m.count = 0;
     for (const c of cars) {
-      const d = c.at.distanceTo(last) / share, m = meshes[c.kind][d < NEAR[0] ? 0 : d < NEAR[1] ? 1 : 2], i = m.count++;
+      const m = meshes[c.kind][levelAt(c.at.distanceTo(last) / share)], i = m.count++;
       m.setMatrixAt(i, c.matrix); m.setColorAt(i, c.color); m.geometry.attributes.aCar.array[i] = c.row;
     }
     for (const row of meshes) for (const m of row) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = m.geometry.attributes.aCar.needsUpdate = true; }
@@ -173,12 +175,13 @@ export function createCars({ model, places, open }) {
   cars.forEach((c, i) => pick.setMatrixAt(i, c.matrix));
   pick.name = 'Cars_Pick'; pick.visible = false; pick.userData.highlight = [material];
 
-  function moving(kind, paint, lod = QUALITY.fine ? 1 : 2) {
+  function moving(kind, paint, lod) {
     const wheel = { value: new THREE.Vector3(...WHEELS[kind], 0) };
-    const car = new THREE.Group(), body = new THREE.Mesh(geometry[KINDS[kind] + lod], carMaterial(uniforms, PAINTS[paint], { uWheel: wheel }));
+    const car = new THREE.Group(), body = new THREE.Mesh(geometry[KINDS[kind] + (lod ?? 2)], carMaterial(uniforms, PAINTS[paint], { uWheel: wheel }));
     car.userData.drive = (metres) => { wheel.value.z = (metres / WHEELS[kind][1]) % (2 * Math.PI); };
     body.receiveShadow = true; // passes through the shadows of trees and buildings
     car.add(body);
+    if (lod === undefined) driving.push({ car, body, kind });
     return car;
   }
   return { group, pick, update, moving, shape: (kind, lod) => geometry[KINDS[kind] + lod] };

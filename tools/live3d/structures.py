@@ -17,6 +17,18 @@ def corners(V,F,uv,r=None,C=None):
     if r is not None: T[...,8]=r[F]
     if C is not None: T[...,9:]=C[F]
     return T
+def wall_uv(V,F):
+    """box_uv, but along a flat wall that stands slantwise the real length counts. box_uv takes x or y there, which stretches the stones, and
+    where a wall stands at 45 degrees it changes over in the middle, so that a stone is cut in two."""
+    uv=box_uv(V,F).reshape(-1,3,2); P=V[F]; n=np.cross(P[:,1]-P[:,0],P[:,2]-P[:,0]); A=np.linalg.norm(n,axis=1); h=n[:,:2]/np.maximum(np.linalg.norm(n[:,:2],axis=1),1e-12)[:,None]; c=P.mean(1)[:,:2]
+    left=(A>1e-6)&(np.abs(n[:,2])<.15*A)&(np.abs(h).min(1)>.03)
+    while left.any():
+        i=np.flatnonzero(left)[A[left].argmax()]
+        if A[i]<.5: break   # the biggest face left is smaller than a quarter of a square metre
+        same=left&(np.abs(h@h[i])>.9998)&(np.abs((c-c[i])@h[i])<.02); t=np.array([-h[i,1],h[i,0]]); u=P[same][...,:2]@(t*np.sign(t[np.abs(t).argmax()]))
+        if np.ptp(u)>=4: uv[same,:,0]=u
+        left&=~same
+    return uv.reshape(-1,2)
 def parts(o,rng):
     n,mat=o['name'],o['mat']
     if o['inst']:
@@ -27,7 +39,7 @@ def parts(o,rng):
     if n=='Amphi_Steps': _n=np.cross(V[F[:,1]]-V[F[:,0]],V[F[:,2]]-V[F[:,0]]); F=F[_n[:,2]>-.9*np.linalg.norm(_n,axis=1)-1e-9]; V=V.copy(); V[np.abs(V[:,2]-5.05)<.004,2]-=.008
     if mat=='Glass': V,F,uv,r=window_uv(V,F,rng); return corners(V,F,uv,r)
     if o.get('UV') is not None: return corners(V,F,np.asarray(o['UV'])[F].reshape(-1,2))
-    V,F=weld(V,F,1e-3); return corners(V,F,grain_uv(V,F,rng) if mat in('Timber_Frame','Timber_Pergola') else box_uv(V,F))
+    V,F=weld(V,F,1e-3); return corners(V,F,grain_uv(V,F,rng) if mat in('Timber_Frame','Timber_Pergola') else wall_uv(V,F))
 def divide(T,L):
     """split every edge longer than L in the middle, again and again; neighbours split the same way, so no gaps appear"""
     for _ in range(12):

@@ -110,6 +110,8 @@ export const CONFIG = {
     mobile: { path: [[290, 70, 420], [170, 96, 360], [70, 170, 330]], look: [60, 4, 60] },
   },
 
+  dust: 0.12, // on the lower parts of the cars
+
   // Moving cars: they drive `inbound` (road centreline, [x, z]) from the forest through the south gate, up the hairpin road, along the access
   // road, round the turning head and up the parking drive to the ring road, go once round `loop`, and leave the way
   // they came on the other side of the road. lane = offset to the left of travel (m).

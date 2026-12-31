@@ -4,12 +4,13 @@ import { CONFIG, isNarrowView } from './config.js';
 const HOVER = new THREE.Color(0xffd9a8);
 const GLOW = { selected: 0.034, hovered: 0.020 }; // in the scene's brightness units (full sunlight = 3.6)
 const DRAG_PX = 6, CLICK_MS = 500;
+const LIT = 5000, FADE = 800; // milliseconds a chosen place stays lit up, the flight there included, and how long its light takes to go out
 
 /**
  * Clickable zones (Main Building, Swimming Pool, Amphitheatre, Recreation Zone, …).
  * Any loaded node with `userData.hotspotId` becomes a hotspot. Hover highlights it,
- * a click focuses the camera and dispatches `hotspot:select` on `hero`
- * (detail: { id, title, anchor, object }); clicking empty ground dispatches `hotspot:clear`.
+ * a click flies there, lights it up for a few seconds and dispatches `hotspot:select` on `hero`
+ * (detail: { id }); when the light goes out, or at a click on empty ground, `hotspot:clear` follows.
  * Meshes in a file that arrives later can belong to a hotspot too: `userData.hotspotZone = <its id>` (the people at
  * the play area and the amphitheatre). `addParts(root)` registers them; hovering or clicking one acts on that hotspot.
  */
@@ -74,13 +75,16 @@ export function createHotspots({ camera, dom, hero, site, rig, heightAt, treeTop
   }
 
   // ---------- state ----------
-  let hovered = null, selected = null, pointerDirty = false, pointerInside = false, apart = 1; // the last one: 1 = from afar, 0 = right in front of something, where the light and the ring would only be in the way
+  let hovered = null, selected = null, until = 0, pointerDirty = false, pointerInside = false;
+  let apart = 1, fade = 1; // 1 = from afar, 0 = right in front of something, where the light and the ring would only be in the way; 1 = the chosen place is lit up, 0 = its time is over
   function setHighlight(spot, amount) {
     if (!spot) return;
     for (const m of spot.materials) { if (m.setHighlight) m.setHighlight(amount / GLOW.selected); else { m.emissive.copy(HOVER); m.emissiveIntensity = amount; } }
   }
+  /** Light of a place, or strength of its ring: `chosen` or `under` the mouse. */
+  const level = (spot, chosen, under) => { const base = spot === hovered ? under : 0; return (spot === selected ? base + (chosen - base) * fade : base) * apart; };
   function refreshHighlights() {
-    for (const s of spots) setHighlight(s, (s === selected ? GLOW.selected : s === hovered ? GLOW.hovered : 0) * apart);
+    for (const s of spots) setHighlight(s, level(s, GLOW.selected, GLOW.hovered));
     placeRing(selected ?? hovered);
   }
 
@@ -126,7 +130,7 @@ export function createHotspots({ camera, dom, hero, site, rig, heightAt, treeTop
     const spot = pick(true);
     spot ? select(spot.id) : clear();
   });
-  dom.addEventListener('keydown', (e) => { if (e.key === 'Escape') clear(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') clear(); });
 
   /** Direction to look at a place from: the one from now, or as much higher up as buildings, the hill and trees require. Places with a front (CONFIG.fronts) are seen from there. */
   function clearView(spot, focus, distance) {
@@ -168,7 +172,7 @@ export function createHotspots({ camera, dom, hero, site, rig, heightAt, treeTop
   function select(id, { fly = true } = {}) {
     const spot = byId.get(id);
     if (!spot) return;
-    selected = spot;
+    selected = spot; until = performance.now() + LIT; fade = 1;
     refreshHighlights();
     if (fly) {
       const focus = spot.sphere.center.clone();
@@ -177,7 +181,7 @@ export function createHotspots({ camera, dom, hero, site, rig, heightAt, treeTop
       // whoever is already there, and closer, stays where they are
       if (camera.position.distanceTo(focus) > distance || rig.controls.target.distanceTo(focus) > spot.sphere.radius * 1.2) rig.focus(focus, distance, clearView(spot, focus, distance));
     }
-    hero.dispatchEvent(new CustomEvent('hotspot:select', { detail: { id: spot.id, title: spot.title, anchor: spot.anchor, object: spot.object } }));
+    hero.dispatchEvent(new CustomEvent('hotspot:select', { detail: { id: spot.id } }));
   }
   function clear() {
     if (!selected) return;
@@ -207,13 +211,17 @@ export function createHotspots({ camera, dom, hero, site, rig, heightAt, treeTop
         refreshHighlights();
       }
     }
+    if (selected) {
+      const left = Math.min(1, (until - performance.now()) / FADE);
+      if (left <= 0) clear(); else if (left !== fade) { fade = left; refreshHighlights(); }
+    }
     const far = 1 - rig.sight.close;
     if (far !== apart && (Math.abs(far - apart) > 0.04 || far === 0 || far === 1)) { apart = far; refreshHighlights(); }
     if (ring.visible) {
       const pulse = 0.5 + 0.5 * Math.sin(t * 3);
       const r = ring.userData.radius * (1 + pulse * 0.06);
       ring.scale.set(r, 1, r);
-      ringMat.opacity = (selected ? 0.75 : 0.45) * (0.65 + 0.35 * pulse) * apart;
+      ringMat.opacity = level(selected ?? hovered, 0.75, 0.45) * (0.65 + 0.35 * pulse);
     }
   }
 

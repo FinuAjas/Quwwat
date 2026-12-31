@@ -26,13 +26,13 @@ const VERT = /* glsl */`
 const VERT_MAIN = /* glsl */`
   vPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vNor = normalize(mat3(modelMatrix) * normal); vOwn = position * length(modelMatrix[0].xyz);
   vTone = vec4(aColor.rgb * aColor.rgb, aColor.a); vSoft = aSoft.rgb * aSoft.rgb * uSoftest; vKind = aKind; vPrint = uv;`;
-/** What each material looks like. Sets c (colour), rough, metal, bump (metres) and glow. n1-n3 = cloudy noise, mean 0.5, from large to small. */
+/** What each material looks like. Sets c (colour), rough, metal, bump (metres), glow and shine (share of the usual reflection). n1-n3 = cloudy noise, mean 0.5, from large to small. */
 const LOOK = /* glsl */`
   const float ROUGH[16] = float[16](0.85, 0.40, 0.24, 0.34, 0.24, 0.50, 0.92, 0.42, 0.60, 0.50, 0.92, 0.14, 0.82, 0.05, 0.90, 0.30);
-  void look(int k, vec2 q, float n1, float n2, float n3, vec3 gn, inout vec3 c, out float rough, out float metal, out float bump, out vec3 glow) {
+  void look(int k, vec2 q, float n1, float n2, float n3, vec3 gn, inout vec3 c, out float rough, out float metal, out float bump, out vec3 glow, inout float shine) {
     rough = ROUGH[k]; metal = 0.0; bump = 0.0; glow = vec3(0.0); float flatness = max(gn.y, 0.0);
     if (k == 0) c *= mix(0.86, 1.10, n2);                                                       // stone, dough, paper
-    else if (k == 1) { c *= mix(0.90, 1.07, n1) * mix(0.96, 1.03, n3); rough += (n2 - 0.5) * 0.22; bump = n3 * 0.0007; c = mix(c, vec3(0.30, 0.23, 0.15), smoothstep(0.55, 0.85, n1) * 0.10 * flatness); } // moulded plastic, a little dusty on top
+    else if (k == 1) { float black = 1.0 - smoothstep(0.02, 0.09, max(c.r, max(c.g, c.b))); rough += black * 0.25; shine = 1.0 - black * 0.85; c *= 1.0 - black * 0.55; c *= mix(0.90, 1.07, n1) * mix(0.96, 1.03, n3); rough += (n2 - 0.5) * 0.22; bump = n3 * 0.0003; c = mix(c, vec3(0.30, 0.23, 0.15), smoothstep(0.55, 0.85, n1) * (0.10 - black * 0.08) * flatness); } // moulded plastic, a little dusty on top; the black one of loudspeakers and cameras is matt
     else if (k == 2) { c *= mix(0.92, 1.05, n1); c = mix(c, c * 0.45 + vec3(0.03, 0.015, 0.008), smoothstep(0.72, 0.82, n2) * 0.35); rough += smoothstep(0.55, 0.8, n2) * 0.25; } // enamelled steel with small scratches
     else if (k == 3) { metal = 1.0; rough += (n3 - 0.5) * 0.30 + (n1 - 0.5) * 0.15; }
     else if (k == 4) { metal = 1.0; c *= mix(0.74, 1.10, n2); rough += (n1 - 0.5) * 0.22 + (n3 - 0.5) * 0.12; } // brass, unevenly polished
@@ -59,16 +59,17 @@ function material({ print, moving, light, ground, prints, fine }) {
       .replace('#include <common>', `#include <common>
         varying vec4 vTone; varying vec3 vSoft, vPos, vNor, vOwn; flat varying float vKind; varying vec2 vPrint; ${print ? 'uniform sampler2D tPrint;' : ''}
         ${NOISE_GLSL}${FINE_LIGHT_GLSL}${LOOK}
-        float rough, metal, bump, sunlit = 1.0; vec3 glow, soft; bool thin;`)
+        float rough, metal, bump, shine = 1.0, sunlit = 1.0; vec3 glow, soft; bool thin;`)
       .replace('#include <color_fragment>', `{
           vec3 gn = normalize(vNor), a = abs(gn), c = max(vTone.rgb, 0.0); vec2 q = a.y > 0.6 ? vOwn.xz : a.x > a.z ? vOwn.zy : vOwn.xy;
           int kind = int(vKind + 0.5), k = kind % 32; bool lying = (kind / 32) % 2 == 1; thin = kind >= 64;
           float n1 = nA(q, 1.3), n2 = nB(q + 3.0, 7.0), n3 = nC(q, 60.0); ${print ? 'c *= texture2D(tPrint, vec2(vPrint.x, 1.0 - vPrint.y)).rgb;' : ''}
-          look(k, q, clamp((n1 - 0.5) * 1.6 + 0.5, 0.0, 1.0), clamp((n2 - 0.5) * 1.8 + 0.5, 0.0, 1.0), n3, gn, c, rough, metal, bump, glow);
+          look(k, q, clamp((n1 - 0.5) * 1.6 + 0.5, 0.0, 1.0), clamp((n2 - 0.5) * 1.8 + 0.5, 0.0, 1.0), n3, gn, c, rough, metal, bump, glow, shine);
           soft = max(vSoft, 0.0); sunlit = clamp(vTone.a, 0.0, 1.0); // beyond the values of the corners: triangles smaller than a pixel
           float level = !lying ? 0.0 : thin ? 1.0 : smoothstep(0.80, 0.92, gn.y); vec3 ground = groundLight(vPos.xz); // light on the floor, on steps and carpets, sun included
           soft = mix(soft, ground, level); sunlit *= 1.0 - level; diffuseColor.rgb = c;
         }`)
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= shine; material.specularF90 *= shine;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
       .replace('#include <normal_fragment_maps>', `
         if (bump != 0.0) {
@@ -84,7 +85,7 @@ function material({ print, moving, light, ground, prints, fine }) {
         irradiance += soft * ${(Math.PI * CONFIG.unit).toFixed(6)};
         radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * clamp(dot(vSoft, vec3(0.3, 0.5, 0.2)) * 1.1, 0.0, 1.0); // the sky, as far as this spot sees it`);
   };
-  m.customProgramCacheKey = () => `details-1-${print}`;
+  m.customProgramCacheKey = () => `details-2-${print}`;
   return m;
 }
 

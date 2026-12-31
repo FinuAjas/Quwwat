@@ -2,10 +2,11 @@
 new eyeballs (eyes0 = triangles of the fine ones, eyes1 = of the simple ones, both on the same points); colours of all its outfits
 usage: people_prep.py [names of bodies...]"""
 from live_paths import *
-import sys,os,json,glob,math; import numpy as np; from scipy.spatial import cKDTree
+import sys,os,json,glob,math; import numpy as np; from scipy.spatial import cKDTree; from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
 D=LIVE; P=D+'raw/people/'; files=sorted(f[:-4] for f in os.listdir(P) if f.endswith('.npz')); bases=[f for f in files if '.' not in f]; 
 if len(sys.argv)>1: bases=[b for b in bases if b in sys.argv[1:]]
-HAIR=np.array([.030,.019,.012]); STRIPED=('m_photo','m_stripe','s_m2','c_m2A','c_m2B'); PRINT=dict(silk=(.022,.6),sher=(.022,.6),lehe=(.022,.6),veil=(.022,.6),frock=(.035,.45),ku=(.035,.45))   # part of the clothes: metres, share of the mean colour
+HAIR=np.array([.030,.019,.012]); CHECKED=('m_photo','m_stripe','s_m2','c_m2A','c_m2B'); PICTURE=('boy','s_boy','k_reach','k_slide','k_cheer_b','k_run_b','k_sit_b','k_ride_b','k_swing_b','m_tee'); TROUSERS=np.array([(.070,.127,.240),(.360,.255,.140),(.080,.082,.092),(.034,.048,.095)])   # jeans, beige, grey, dark blue
+PRINT=dict(silk=(.022,.6),sher=(.022,.6),lehe=(.022,.6),veil=(.022,.6),frock=(.035,.45),ku=(.035,.45))   # part of the clothes: metres, share of the mean colour
 J={}; B=[]; at=0
 def put(a):
     global at
@@ -72,7 +73,21 @@ for b in bases:
             for _ in range(3): c[soft]=(.4*c+.6*np.stack([np.bincount(e[:,0],c[e[:,1],k],len(pos)) for k in range(3)],1)/np.maximum(cnt,1)[:,None])[soft]
     # stripes and small gilded dots are finer than the triangles: mostly their mean colour
     for q,l in enumerate(lab):
-        s,share=next((v for k,v in PRINT.items() if str(l).startswith(k)),(0,0)) if str(l)!='cloth' else (.018,.8) if b in STRIPED else (0,0)
+        if str(l)=='cloth' and b in CHECKED+PICTURE:   # the shirt is the upper part of the suit
+            t=tri[mat==q].ravel(); at_,w=np.unique(np.round(pos[t]*2e3).astype(int),axis=0,return_index=True,return_inverse=True)[1:]; w=w.ravel(); e=w.reshape(-1,3); w=connected_components(coo_matrix((np.ones(len(e)*2),(e[:,:2].T.ravel(),e[:,1:].T.ravel())),shape=(w.max()+1,)*2),False)[1][w]
+            *lower,shirt=sorted((np.unique(t[w==k]) for k in range(w.max()+1)),key=lambda i:pos[i][:,2].mean())
+            if b in PICTURE:   # the picture on a T-shirt is as fine as the triangles and would turn into splinters: a plain shirt, with the seams at collar, sleeves and hem
+                e,k=np.unique(np.sort(np.r_[e[:,:2],e[:,1:],e[:,[2,0]]],1),axis=0,return_counts=True); k=np.clip((cKDTree(pos[t[at_[np.unique(e[k==1])]]]).query(pos[shirt])[0]-.02)/.02,0,1)[:,None]
+                for v,c in enumerate(C):
+                    c[shirt]=c[shirt]*(1-k)+np.median(c[shirt],0)*k
+                    if b=='m_tee': continue   # he wears jeans already
+                    for i in lower: l=c[i].mean(1); c[i]=TROUSERS[(PICTURE.index(b)+v)%4]*np.clip(l/l.mean(),.6,1.5)[:,None]   # the boys' suits have one colour: trousers of their own
+                continue
+            for c in C:   # checks as fine as those of these shirts turn into blotches: one even colour. The trousers keep theirs
+                m=c[shirt].mean(0); c[shirt]=np.maximum(m.mean()+(m-m.mean())*1.6,.008)*1.35   # the average of a pattern is paler and darker than cloth dyed in one colour
+                for i in lower: c[i]=c[i]*.2+blur(pos[i],c[i],.018)*.8
+            continue
+        s,share=next((v for k,v in PRINT.items() if str(l).startswith(k)),(0,0))
         if s:
             i=np.unique(tri[mat==q])
             share=np.full(len(i),share)
