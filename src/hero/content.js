@@ -25,8 +25,8 @@ export const HOTSPOT_CONTENT = {
   },
   'prayer-hall': {
     label: 'Prayer Hall', eyebrow: 'Community', priority: 1,
-    text: 'A quiet prayer hall at the upper edge of the site, reached by a garden footpath from the courtyard.',
-    tags: ['Garden path'],
+    text: 'A quiet prayer hall at the upper edge of the site, reached by garden paths from the courtyard.',
+    tags: ['Garden paths'],
   },
   parking: {
     label: 'Visitor Parking', eyebrow: 'Access', priority: 2,

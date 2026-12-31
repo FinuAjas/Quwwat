@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { HOTSPOTS } from './layout.js';
-import { buildTerrain, bakeGroundShade, roadData, roadQuery } from './terrain.js';
+import { HOTSPOTS, PADS, ROADS_BEFORE_GARDENS, FEATURES_BEFORE_GARDENS } from './layout.js';
+import { buildTerrain, bakeGroundShade, makeGround, heightField, roadData, roadQuery } from './terrain.js';
 import { makeWorld, legacyWorld } from './legacy.js';
-import { FEATURES } from './layout.js';
 import { buildRoads } from './roads.js';
+import { buildGardens, gardenClearance, gardenPlants } from './garden-build.js';
 import { buildStructures, obstacles } from './structures.js';
 import { buildVegetation } from './vegetation.js';
 import { buildRocks } from './rocks.js';
@@ -23,19 +23,21 @@ export function buildSite() {
   const t0 = performance.now();
   const root = new THREE.Group(); root.name = 'MountainCourtyard';
 
-  const { mesh: terrain, heightAt } = buildTerrain();
-  const structures = buildStructures(heightAt);
-  // Everything scattered (parked cars, furniture, plants, rocks) is placed on two "worlds": the site as it is now,
-  // and as it was before Plan 3. Outside the Plan 3 work area the old placement is kept: see legacy.js.
-  const world = makeWorld({ roadData, roadQuery }, heightAt, obstacles, FEATURES);
+  const { mesh: terrain, heightAt, gardens } = buildTerrain();
+  // Everything scattered (parked cars, furniture, plants, rocks) is placed on two older "worlds": the site before the gardens
+  // (gardens.js) and, outside the Plan 3 work area, the site before Plan 3 (legacy.js). So nothing moves outside the gardens;
+  // what is in their way is taken out afterwards, and they have a planting of their own.
+  const before = makeGround(ROADS_BEFORE_GARDENS, PADS), garden = gardenClearance(before, { roadQuery });
+  const structures = buildStructures(heightAt, before);
+  const world = makeWorld(before, heightField(before.elevationAt).heightAt, obstacles, FEATURES_BEFORE_GARDENS);
   const legacy = legacyWorld(obstacles);
-  const { roads, parking, carCount } = buildRoads(legacy);
-  const furniture = buildFurniture(heightAt, world, legacy); // before the planting, so hedges and trees keep clear of it
-  const veg = buildVegetation(heightAt, world, legacy);
-  const rocks = buildRocks(heightAt, world, legacy);
+  const { roads, parking, carCount } = buildRoads(heightAt, before, legacy, garden);
+  const furniture = buildFurniture(heightAt, world, legacy, garden, roadData); // before the planting, so hedges and trees keep clear of it
+  const veg = buildVegetation(heightAt, world, legacy, garden, (lists) => gardenPlants({ roadData, roadQuery, heightAt, gardens, garden, lists }));
+  const rocks = buildRocks(heightAt, world, legacy, garden);
   const people = buildPeople({ benches: furniture.benches }); // parents sit on the benches that were really built
   bakeGroundShade(terrain, veg.occluders, obstacles);
-  root.add(terrain, roads, parking, structures, furniture.group, veg.group, rocks.group, people.group);
+  root.add(terrain, roads, parking, structures, buildGardens(gardens, roadQuery), furniture.group, veg.group, rocks.group, people.group);
 
   const anchors = new THREE.Group(); anchors.name = 'Hotspots';
   for (const h of HOTSPOTS) {

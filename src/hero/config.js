@@ -80,6 +80,8 @@ export const CONFIG = {
     'play-closeup': { target: [-75, 8.3, -31.6], position: [-65.5, 13.8, -18], after: 'recreation', caption: "Children's Play Area — close-up", alt: 'Children playing on the slide, swings and roundabout, with parents on the benches' },
     'wedding-closeup': { target: [-33.4, 5.4, 8.6], position: [-45.8, 17.6, -4.8], after: 'amphitheater', caption: 'A wedding in the Amphitheatre — close-up', alt: 'A bride and groom under a flower arch on the amphitheatre stage, with guests on the tiers' },
   },
+  // The picture shown with a link to the site (WhatsApp and others): hall, amphitheatre, pool and the pergola garden.
+  sharePicture: closer({ target: [-20, 4, -10], position: [22, 70, 62] }),
   // Camera presets: [target], [position]. `mobile` overrides apply to portrait/narrow screens.
   // The desktop positions below are brought DESKTOP_ZOOM times closer to their targets (see `closer`).
   presets: {
@@ -89,8 +91,8 @@ export const CONFIG = {
     // One framing per hotspot (the carousel at the bottom right lists them all, in the order of index.html).
     'swimming-pool': closer({ target: [-40, 8, -38], position: [-24, 44, -88] }),
     amphitheater: closer({ target: [-36, 5, 7], position: [-22, 40, 52] }),
-    'prayer-hall': closer({ target: [-58, 14, -74], position: [-44, 46, -30] }),
-    parking: closer({ target: [-20, 4, -10], position: [22, 70, 62] }),
+    'prayer-hall': closer({ target: [-55, 10, -65.5], position: [-35.2, 62.8, -27.2] }), // the hall and the walks of its garden
+    parking: closer({ target: [-26, 7, -56], position: [-30.4, 76.3, 5.6] }), // the two rows of bays behind the hall
     'gate-south': closer({ target: [38, -16, 77], position: [17, 4.5, 104] }),
     'gate-west': closer({ target: [-38, -2, 43], position: [-18, 28, 80] }),
   },
@@ -116,11 +118,12 @@ export const CONFIG = {
       [67.5, -37.2], [52.5, -21.75], [36, -7.5], // hairpin junction
       [30, -4.95], [24, -1.8], [15, 3.9], [6.45, 7.8], [-2.25, 11.33], [-11.4, 15], [-20.7, 18.6], // access road
       [-28.1, 20.9, -28.6, 22.4], [-32.9, 24.2, -33.8, 26.6], [-36.1, 26.3, -38.4, 27.4], [-39.46, 24.8, -41.6, 23.6], [-39.46, 20.8, -40.7, 19], [-35.7, 19.3, -36.4, 16.9], [-32.2, 17.8, -31.8, 17], // round the turning head
-      [-28.9, 14.1], [-24.96, 9.56], [-20.8, 4.8, -20.76, 5.28], [-15.3, 2.1, -16.56, 0.99], [-14.1, -2.6, -13.95, -2.4]], // up the parking drive
-    loop: [[-16.5, -6.2], [-21.1, -6.9], [-28.9, -4.7], [-42, -3], [-56.5, -4.6], [-63.9, -14.6], [-64.5, -21.5], [-64.4, -28.6], [-62.6, -35.2],
-      [-58.8, -41], [-46.6, -50.2], [-38.2, -53.3], [-29.6, -56], [-13.5, -55.2], [0, -46.8], [7.8, -36], [9, -21.3], [0, -11.7], [-9.2, -9.6], [-12.6, -6.8]],
+      [-28.9, 14.1], [-24.96, 9.56, -24.78, 9.26], [-21.29, 4.25, -21.84, 4.03], [-16.48, 1.52, -16.53, 0.67], [-15.74, -2.13, -13.6, -2.11]], // up the parking drive; on the way down nearer to the middle, past the parked car
+    loop: [[-17.45, -5.82], [-21.11, -6.77], [-29.38, -4.39], [-42, -3], [-56.5, -4.6], [-63.9, -14.6], [-64.5, -21.5], [-64.4, -28.6], [-62.6, -35.2],
+      [-58.8, -41], [-46.6, -50.2], [-38.2, -53.3], [-29.6, -56], [-13.5, -55.2], [0, -46.8], [2.2, -44], [3.2, -41.6], [3.8, -38.6], [3.8, -30.3], [3.8, -21.8],
+      [3.3, -18.8], [2.2, -16.1], [0.5, -13.8], [-2, -12.1], [-5.77, -10.46], [-8.64, -10.06], [-12.27, -6.4]],
     // start of each car in turn, as a share of a lap: the first 3, the first 5 and all 7 keep clear of each other where the lanes cross (hairpin, turning head, ring road)
-    start: [0, 0.729, 0.271, 0.542, 0.814, 0.754, 0.788],
+    start: [0, 0.745, 0.529, 0.1, 0.646, 0.174, 0.587],
     cars: [[1, 0], [0, 1], [2, 3], [0, 2], [1, 4], [2, 0], [0, 6]], // [body, paint] of each car in turn: see KINDS and PAINTS in cars.js
   },
   // Hills beyond the terrain: how far they reach past its border, the height of the valley floor between them, how high the
@@ -136,7 +139,7 @@ export const CONFIG = {
   unit: 1 / 8.861,
   // Ground: [west, south, east, north] edges in metres of the two baked pictures and the brightest value each can hold.
   // tops = model parts whose level surfaces take their light from the ground picture too (names start with ...).
-  ground: { site: [-96, -112, 128, 84], valley: [-700, -700, 700, 700], brightest: 6, brightestValley: 3, tops: ['Amphi_', 'MainBuilding_Plinth', 'PrayerHall_Plinth', 'SecurityCabin_Plinth', 'Pool_Coping'] },
+  ground: { site: [-96, -112, 128, 84], valley: [-700, -700, 700, 700], brightest: 6, brightestValley: 3, tops: ['Amphi_', 'MainBuilding_Plinth', 'PrayerHall_Plinth', 'SecurityCabin_Plinth', 'Pool_Coping', 'Garden_Edging', 'Garden_Coping', 'Garden_Walls'] },
   // Pool: depth of the water in metres; wall = the building's front beside it, for the mirror image ([normal x, normal z,
   // distance from the origin, height of its roof]); eye = where the mirrored panorama was taken [x, z].
   water: { depth: 1.55, ripple: 0.85, glitter: 0.5, wall: [-0.469, -0.883, 44.8, 15], eye: [-39.75, -36.75] },

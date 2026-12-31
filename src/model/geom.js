@@ -119,6 +119,16 @@ export function paint(g, color) {
   g.setAttribute('color', new THREE.BufferAttribute(a, 3));
   return g;
 }
+/**
+ * Parts a scatter into the items that stay and the places in the list of those that are taken out. The group of the meshes
+ * carries these places as userData.removed ({ mesh name: [places] }, every mesh in building order): tools/live3d draws one
+ * random sequence over all items, so it must still count the ones that are gone (tools/mockups/lib/site_io.py).
+ */
+export function takeOut(list, gone) {
+  const kept = [], removed = [];
+  list.forEach((item, i) => (gone(item) ? removed.push(i) : kept.push(item)));
+  return { kept, removed };
+}
 export function merge(list) { return mergeGeometries(list.map(prep), false); }
 export { mergeVertices };
 

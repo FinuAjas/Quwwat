@@ -20,7 +20,7 @@ class World:
         r=s.rng; w=s.shot.get('wet',0); gl=s.shot.get('glow',1.0); A=arch; M={}
         P=lambda z,**k:A.m_plaster(f'pl{z}',z0=z,**k)
         M['MainBuilding_Walls']=P(7.55); M['PrayerHall_Walls']=P(12.35); M['SecurityCabin_Walls']=P(-19.1); M['SouthGate_Pillars']=P(-19.8)
-        trim=A.m_plaster('trim',(.76,.69,.56),.6,-99); M.update(Wall_Trim=trim); tile=A.m_tile(); stone=A.m_stone('stone',(1.0,.94,.86),val=1.05); M.update(Roof_Tile=tile,Wall_Stone=stone,Timber_Frame=A.m_wood('joinery',(1.05,.95,.85)),Glass=A.m_window(gl),Metal=A.m_metal(),Pool_Coping=A.m_stone('coping',(.50,.56,.54),.6,.45,(.10,.11,.10),.006,sat=.12,val=1.2,rough=.35),Amphi_Seat=A.m_stone('seat',(1.75,1.70,1.56),1.2,.5,(.22,.20,.16),.008,'sandstone_cracks_2k_jpg/sandstone_cracks',.28,.78,.75),Amphi_Stage=A.m_stone('stage',(1.0,.95,.86),.9,.6,(.16,.14,.11),.008,'sandstone_cracks_2k_jpg/sandstone_cracks',.32,.80,.7),Timber_Pergola=A.m_wood('pergola',(2.0,.62,.42),val=1.15,rough=.45,wear=.35),Shade_Canvas=A.m_paint('canvas',(.42,.035,.02),.8,0,.1),Gate_Iron=A.m_paint('iron',(.018,.02,.022),.4,.2,.2),Boundary_Wall=A.m_plaster('bwall',(.60,.56,.46),1.2,-99,algae=.75),Terrain=A.m_ground(),Ground_Shoulder=A.m_ground('shoulder'),Paving_Road=A.m_asphalt('asphalt',w,base=s.shot.get('road',.052)),Road_Marking=A.m_asphalt('line',0,line=True),Paving_Path=A.m_paver('path',(.27,.085,.042),(.37,.13,.065)),Paving_Kerb=A.m_paver('kerb',(.30,.20,.145),(.38,.26,.19),.6,.6,(.08,.07,.06),lambda g:g.comb(g.mul(g.ma('ARCTAN2',g.sub(g.sep(g.pos())[1],24),g.add(g.sep(g.pos())[0],27)),38),0,0),0,.8,.006,.3),Site_Furniture=A.m_vcol(),Sign_Face=plain('sign',(.8,.78,.7),.5),
+        trim=A.m_plaster('trim',(.76,.69,.56),.6,-99); M.update(Wall_Trim=trim); tile=A.m_tile(); stone=A.m_stone('stone',(1.0,.94,.86),val=1.05); M.update(Roof_Tile=tile,Wall_Stone=stone,Timber_Frame=A.m_wood('joinery',(1.05,.95,.85)),Glass=A.m_window(gl),Metal=A.m_metal(),Pool_Coping=A.m_stone('coping',(.50,.56,.54),.6,.45,(.10,.11,.10),.006,sat=.12,val=1.2,rough=.35),Amphi_Seat=A.m_stone('seat',(1.75,1.70,1.56),1.2,.5,(.22,.20,.16),.008,'sandstone_cracks_2k_jpg/sandstone_cracks',.28,.78,.75),Amphi_Stage=A.m_stone('stage',(1.0,.95,.86),.9,.6,(.16,.14,.11),.008,'sandstone_cracks_2k_jpg/sandstone_cracks',.32,.80,.7),Timber_Pergola=A.m_wood('pergola',(2.0,.62,.42),val=1.15,rough=.45,wear=.35),Shade_Canvas=A.m_paint('canvas',(.42,.035,.02),.8,0,.1),Gate_Iron=A.m_paint('iron',(.018,.02,.022),.4,.2,.2),Boundary_Wall=A.m_plaster('bwall',(.60,.56,.46),1.2,-99,algae=.75),Terrain=A.m_ground(),Ground_Shoulder=A.m_ground('shoulder'),Paving_Road=A.m_asphalt('asphalt',w,base=s.shot.get('road',.052)),Road_Marking=A.m_asphalt('line',0,line=True),Paving_Path=A.m_paver('path',(.27,.085,.042),(.37,.13,.065)),Paving_Stone=A.m_paver('flags',(.40,.355,.285),(.50,.45,.365),.6,.6,(.16,.14,.11),grout=.008,var=.3),Paving_Kerb=A.m_paver('kerb',(.30,.20,.145),(.38,.26,.19),.6,.6,(.08,.07,.06),lambda g:g.comb(g.mul(g.ma('ARCTAN2',g.sub(g.sep(g.pos())[1],24),g.add(g.sep(g.pos())[0],27)),38),0,0),0,.8,.006,.3),Site_Furniture=A.m_vcol(),Sign_Face=plain('sign',(.8,.78,.7),.5),
           Play_Surface=A.m_paint('epdm',(.62,.33,.02),.85,0,.0),Play_Green=A.m_paint('pg',(.05,.23,.08)),Play_Red=A.m_paint('pr',(.45,.03,.02)),Play_Blue=A.m_paint('pb',(.02,.10,.36)),Play_Yellow=A.m_paint('py',(.70,.38,.01)))
         s.M=M; bc=col('tiles'); tm,rm=A.tile_mesh(tile),A.ridge_mesh(tile); nt=0; s.ol=None
         skip=('Trees_','Cars_','Rocks_','People_','Pool_Deck','Pool_Water','Fountain_Spray')
@@ -38,7 +38,9 @@ class World:
             if n=='Road_Shoulders': mesh(n,V,F,mat,s.c,colr=o['C']); continue
             if o['mat']=='Glass': V,F,uv,rr=A.window_uv(V,F,r); mesh(n,V,F,mat,s.c,uv=uv,attrs={'r':rr},smooth=False); continue
             if n.endswith('_Roof'): nt+=A.tile_roof(V,F,tm,rm,bc,r)[0]
-            V,F=weld(V,F,1e-3); wood=o['mat'] in('Timber_Frame','Timber_Pergola'); uv=grain_uv(V,F,r) if wood else box_uv(V,F); ob=mesh(n,V,F,mat,s.c,uv=uv); ob.data.set_sharp_from_angle(angle=math.radians(35))
+            V,F=weld(V,F,1e-3); wood=o['mat'] in('Timber_Frame','Timber_Pergola'); uv=grain_uv(V,F,r) if wood else box_uv(V,F); ob=mesh(n,V,F,mat,s.c,uv=uv);
+            if n=='Pergola_5': r.random((9,2))   # it lost nine boards to the gardens: their random numbers are still drawn, so that every plant after it stays the same
+            ob.data.set_sharp_from_angle(angle=math.radians(35))
             if n=='Pool_Ladder': ob.data.set_sharp_from_angle(angle=math.radians(80)); ob.data.materials.clear(); ob.data.materials.append(A.m_metal('chrome',(.78,.79,.80),.12)); q_=ob.modifiers.new('s','SUBSURF'); q_.levels=q_.render_levels=2; continue
             if wood or o['mat'] in('Wall_Stone','Wall_Trim','Amphi_Seat','Amphi_Stage','Boundary_Wall','Wall_Plaster','Pool_Coping') and len(F)<4000: b=ob.modifiers.new('bev','BEVEL'); b.width=.008 if wood else .014; b.segments=2; b.limit_method='ANGLE'; b.harden_normals=True; b.use_clamp_overlap=True
         s.log('architecture, tiles',nt); A.pool(s.O,s.c,s.sun,r,s.dir); A.fountain(s.c,r); s.log('pool')
@@ -76,8 +78,10 @@ class World:
         mp=dict(oakA=['mangoA','mangoC','mangoB'],oakB=['jackA','jackB','jackB','teakA'],oakC=['mangoB','rainB','jackB'],rain=['rainA','rainB'],cypress=['ashoka'],palm=['cocoA','cocoB','cocoC'],areca=['arecaA','arecaB'],shrub=['shrubA','shrubB'],flowering=['bougA','bougA','bougB'],flower=['bedA','bedB'],hedge=['hedgeA','hedgeB']); n=0; ex=s.shot.get('clear',[]); s.trees=[]
         for k,o in s.O.items():
             if not k.startswith('Trees_'): continue
-            t=k[6:].replace('_mid',''); M=site_io.to_z(o['M']); uh=np.ptp(o['P'][:,1]); buck={}
+            t=k[6:].replace('_mid','').replace('_garden','').replace('_bed',''); M=site_io.to_z(o['M']); uh=np.ptp(o['P'][:,1]); buck={}
             for m in M:
+                if site_io.gone(m):   # taken out for the gardens: only its random numbers
+                    r.integers(len(mp[t])); low=t in('hedge','shrub','flowering','flower'); r.random(1 if t=='hedge' else 2 if low else 4); r.normal(0,1,0 if low else 2); continue
                 p=m[:3,3].copy(); sc=np.linalg.norm(m[:3,0]); yaw=math.atan2(m[1,0],m[0,0])
                 if any((p[0]-x)**2+(p[1]-y)**2<q*q for x,y,q in ex): continue
                 if np.hypot(p[0]-s.cam[0],p[1]-s.cam[1])<s.shot.get('camclear',3) and t not in('hedge','flower'): continue
@@ -133,7 +137,9 @@ def _cars(s,skip=()):
         for m in site_io.to_z(o['M']):
             q=m[:3,3]
             if any((q[0]-x)**2+(q[1]-y)**2<d*d for x,y,d in skip): continue
-            pc=p if r.random()>.12 else ['Teal','Bronze','Grey'][r.integers(3)]; pc=s.shot.get('swap',{}).get(pc,pc) if np.hypot(q[0]-s.cam[0],q[1]-s.cam[1])<16 else pc; s.car(t,(q[0],q[1],q[2]),m[:3,2],pc,m[:3,1]); n+=1
+            pc=p if r.random()>.12 else ['Teal','Bronze','Grey'][r.integers(3)]
+            if site_io.gone(m): continue
+            pc=s.shot.get('swap',{}).get(pc,pc) if np.hypot(q[0]-s.cam[0],q[1]-s.cam[1])<16 else pc; s.car(t,(q[0],q[1],q[2]),m[:3,2],pc,m[:3,1]); n+=1
     s.log('cars',n)
 def _car(s,t,pos,fwd,paint='White',up=(0,0,1),steer=0):
     X=np.array(fwd,float); X/=np.linalg.norm(X); Z=np.array(up,float); Z/=np.linalg.norm(Z); Y=np.cross(Z,X); Y/=np.linalg.norm(Y); M=np.eye(4); M[:3,0],M[:3,1],M[:3,2],M[:3,3]=X,Y,np.cross(X,Y),pos; o=obj(s.K[t],t,M,col('cars')); o.color=(*(PAINT[paint] if isinstance(paint,str) else paint),1); return o
@@ -142,7 +148,8 @@ def _rocks(s,extra=()):
     for k,o in s.O.items():
         if not k.startswith('Rocks_'): continue
         for m in site_io.to_z(o['M']):
-            w=np.linalg.norm(m[:3,0])*np.ptp(o['P'][:,0]); i=int(r.integers(6)); me=L[f'rock{i}']; sz=np.array(me.dimensions) if hasattr(me,'dimensions') else None; k_=w/2.6*r.uniform(.95,1.25); M=s.mat(m[:3,3]-[0,0,.30*k_],r.random()*6.28,k_); T=np.eye(4); t=r.normal(0,.10,2); T[0,2],T[1,2]=t; M[:3,:3]=(T@M)[:3,:3]; obj(me,'rock',M,c); n+=1
+            w=np.linalg.norm(m[:3,0])*np.ptp(o['P'][:,0]); i=int(r.integers(6)); me=L[f'rock{i}']; sz=np.array(me.dimensions) if hasattr(me,'dimensions') else None; k_=w/2.6*r.uniform(.95,1.25); M=s.mat(m[:3,3]-[0,0,.30*k_],r.random()*6.28,k_); T=np.eye(4); t=r.normal(0,.10,2); T[0,2],T[1,2]=t; M[:3,:3]=(T@M)[:3,:3]
+            if not site_io.gone(m): obj(me,'rock',M,c); n+=1
     for i,p,yaw,k_ in extra: obj(L[f'rock{i}'],'rockx',s.mat(np.array(p,float)-[0,0,.26*k_],yaw,k_),c)
     s.log('rocks',n+len(extra))
 TROUSERS=('m_shirt','m_stripe','m_tee','boy','m_suit','m_photo','s_m1','s_m2','s_m3','s_boy')

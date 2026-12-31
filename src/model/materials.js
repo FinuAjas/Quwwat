@@ -13,6 +13,7 @@ export const M = {
   kerb: std('Paving_Kerb', 0x7e6152, { roughness: 0.9 }),
   marking: std('Road_Marking', 0xd9d8cf, { roughness: 0.7 }),
   path: std('Paving_Path', 0x9c6a52, { roughness: 0.95 }),
+  stoneway: std('Paving_Stone', 0xb9ae9a, { roughness: 0.9 }),              // light stone walks in the gardens
   plaza: std('Paving_Plaza', 0xb6ae9f, { roughness: 0.9 }),
   wall: std('Wall_Plaster', 0xd6c9b2, { roughness: 0.85 }),
   plinth: std('Wall_Stone', 0x8d8578, { roughness: 0.95 }),
