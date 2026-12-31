@@ -49,12 +49,12 @@ def slide(at, yaw, width, lanes, c, z0=1.765, z1=.46, steep=36, run0=.20, run1=.
     """A moulded slide: from the deck at `at` into the direction `yaw`, down to a flat end. Its bed is `width` wide per lane."""
     L = (z0 - z1) / math.tan(math.radians(steep)); line = [(-.05, z0), (run0, z0), (run0 + L, z1), (run0 + L + run1, z1), (run0 + L + run1 + .06, z1 - .035)]
     if wave: line[2:2] = [(run0 + L * .40, z0 + (z1 - z0) * .47), (run0 + L * .60, z0 + (z1 - z0) * .53)]
-    P = bend([(x, 0, z) for x, z in line], .55, 7); a = width * lanes / 2; e = a + .005
+    P = bend([(x, 0, z) for x, z in line], .55, 7); a = width * lanes / 2; e = a + .005; bed = lambda x: float(np.interp(x, np.asarray(P)[:, 0], np.asarray(P)[:, 2])); down = lambda x: math.atan((bed(x - .04) - bed(x + .04)) / .08)   # height and slope of the bed
     top = [(-e - .062, .165), (-e - .028, .176), (-e, .160), (-e + .008, .11), (-e + .022, .035), (-e + .065, .002)]
     for i in range(1, lanes): m = -a + i * width; top += [(m - .07, 0), (m - .035, .022), (m - .018, .062), (m, .072), (m + .018, .062), (m + .035, .022), (m + .07, 0)]
     top += [(-x, z) for x, z in top[5::-1]]; under = [(e + .078, .13), (e + .080, .055), (e + .064, .052), (e + .060, .12), (e + .036, .145), (e + .026, .10), (e + .012, .015), (e - .03, -.035), (e - .09, -.045)]
-    q = sweep(top + under + [(-x, z) for x, z in under[::-1]], P, c=c, kind='plastic', crease=50); ribs = [rbox(.03, 2 * a, .05, .008, 1, c, 'plastic').at(Matrix.Translation((run0 + L * k, 0, z0 + (z1 - z0) * k - .052)) @ Matrix.Rotation(math.radians(steep), 4, 'Y')) for k in ((.18, .38, .58, .78) if shapes.LEVEL else ())]
-    x = run0 + L * .72; z = z0 + (z1 - z0) * .72 - .05; leg = [tube([(x, s * a * .62, G), (x, s * a * .62, z)], .022, 10, c=STEEL) for s in (-1, 1)] + [tube([(x, -a * .95, z), (x, a * .95, z)], .022, 10, c=STEEL)]
+    q = sweep(top + under + [(-x, z) for x, z in under[::-1]], P, c=c, kind='plastic', crease=50); ribs = [rbox(.03, 2 * a, .05, .008, 1, c, 'plastic').at(Matrix.Translation((run0 + L * k, 0, bed(run0 + L * k))) @ Matrix.Rotation(down(run0 + L * k), 4, 'Y') @ Matrix.Translation((0, 0, -.064))) for k in ((.18, .38, .58, .78) if shapes.LEVEL else ())]
+    x = run0 + L * .72; z = bed(x) - .062 / math.cos(down(x)); leg = [tube([(x, s * a * .62, G), (x, s * a * .62, z)], .022, 10, c=STEEL) for s in (-1, 1)] + [tube([(x, -a * .95, z), (x, a * .95, z)], .022, 10, c=STEEL)]
     return each([q, ribs, leg], lambda p: p.turn(yaw).move(*at))
 
 
@@ -147,6 +147,7 @@ def carousel():
     x0, y0 = ROUND; n, out = 8, []; seg = (2, 3, 5)[shapes.LEVEL]
     for i in range(n):
         a = np.radians(np.linspace(i * 45, i * 45 + 45, seg + 1)); V = np.r_[[(0, 0, .335)], np.c_[1.12 * np.cos(a), 1.12 * np.sin(a), np.full(seg + 1, .335)]]; out.append(Part(V, np.array([(0, k + 1, k + 2) for k in range(seg)]), c=(RED, BLUE)[i % 2], kind='rubber'))
+    flag('ground', out)   # its light comes from the picture of the ground, so the shadow of the canopy stays where it is while the floor turns
     out += [lathe([(.30, .16), (1.09, .245), (1.15, .255), (1.158, .27), (1.158, .325), (1.150, .338), (1.115, .340), (1.10, .336)], 48, STEEL, 'steel'), lathe([(.16, 0), (.16, .02), (.09, .05), (.09, .2), (.30, .2)], 24, GREY, 'gloss'), only(2, lambda: [rbox(.95, .010, .006, .002, 1, STEEL, 'steel').move(.60, 0, .336).turn(i * 45) for i in range(8)])]
     out += [tube([(0, 0, .3), (0, 0, 2.30)], .045, 18, c=YELLOW, kind='gloss'), lathe([(.13, .335), (.128, .35), (.07, .385), (.048, .42)], 20, GREY, 'plastic'), lathe([(.045, .90), (.20, .905), (.285, .915), (.295, .93), (.285, .945), (.12, .95), (.06, .975), (.046, 1.0)], 28, YELLOW, 'plastic')]
     for i in range(4):   # hoops to hold on to

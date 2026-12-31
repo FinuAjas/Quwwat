@@ -72,7 +72,7 @@ def seats():
 
 
 SEATS = seats()
-TOP, PAD = .021, .038                            # how high one stands on the carpet over the stage, how high one sits on a cushion over the stone
+TOP, PAD = .021, .020                            # how high one stands on the carpet over the stage, how high one sits on a soft cushion over the stone
 def pads():
     R = np.random.default_rng(8); out = []
     for k, (a, i) in enumerate(SEATS):
@@ -244,7 +244,7 @@ def petals(n):
         if z is None:
             f = (p[1] - R0) % DEPTH; i = int((p[1] - R0) // DEPTH); z = (RISE * TIERS if i >= TIERS else RISE * (i + 1) + (.25 if f > .53 and i < TIERS - 1 and abs(p[0]) < .5 else .045 if f < .13 else 0)) + (.016 if abs(p[0]) < .42 else .004)
             if .47 < f < .56 or f > .94 or .11 < f < .15 or abs(p[0]) > .95: continue
-        q = Part(V * R.uniform(.7, 1.25), F, c=cols[int(R.choice(5, p=(.34, .26, .2, .12, .08)))], kind='petal', cloth=True, crease=180); out.append(q.turn(R.normal(0, 12), 'X').turn(R.uniform(0, 360)).move(*p, z))
+        q = Part(V * R.uniform(.7, 1.25), F, c=cols[int(R.choice(5, p=(.34, .26, .2, .12, .08)))], kind='petal', cloth=True, crease=180); q.ground = True; out.append(q.turn(R.normal(0, 12), 'X').turn(R.uniform(0, 360)).move(*p, z))
     return out
 
 
@@ -256,7 +256,7 @@ def pookalam():
 
 # the places of the prints on the sheet: (u0, v0, u1, v1), v upwards (details_print.py draws them)
 SHEET = dict(rug=(.0, .0, .375, 1.), runner=(.379, .002, .621, .498), pookalam=(.625, .5, .875, 1.), damask=(.379, .502, .621, .998), welcome=(.879, .5, .999, .84))
-POOKALAM, TABLES, URLI = (-2.62, 2.46, .60), ((2.90, 1.92), (-3.28, 1.82)), (-1.42, 3.42)
+POOKALAM, TABLES, URLI = (-2.22, 2.64, .60), ((2.90, 1.92), (-3.28, 1.82)), (-1.42, 3.42)
 EASEL = (6.64, .42, 1.5)
 LAMPS = ((-1.90, 1.02, 1.), (1.90, 1.02, 1.), (-2.72, .95, .9), (2.72, .95, .9))   # x, y, size; five wicks each
 

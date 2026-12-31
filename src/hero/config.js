@@ -82,18 +82,21 @@ export const CONFIG = {
   // Close-ups for the Site Images gallery only (Plan 4, H7): rendered from the live scene like the preset stills, each
   // shown right after the still of the preset named in `after`. [target], [position] as for the presets.
   closeups: {
-    'play-closeup': { target: [-75, 8.3, -31.6], position: [-65.5, 13.8, -18], after: 'recreation', caption: "Children's Play Area — close-up", alt: 'Children playing on the slide, swings and roundabout, with parents on the benches' },
-    'wedding-closeup': { target: [-33.4, 5.4, 8.6], position: [-45.8, 17.6, -4.8], after: 'amphitheater', caption: 'A wedding in the Amphitheatre — close-up', alt: 'A bride and groom under a flower arch on the amphitheatre stage, with guests on the tiers' },
+    'play-closeup': { target: [-75.4, 8.3, -32.6], position: [-67.4, 11.6, -24.4], after: 'recreation', caption: "Children's Play Area — close-up", alt: 'Children playing on the slide, swings and roundabout, with parents on the benches' },
+    'wedding-closeup': { target: [-33.4, 5.5, 9.4], position: [-40.4, 9.4, 3.6], after: 'amphitheater', caption: 'A wedding in the Amphitheatre — close-up', alt: 'A bride and groom under a flower arch on the amphitheatre stage, with guests on the tiers' },
   },
+  // Places that have a front: the direction it faces, how far to either side of it a click may put the camera
+  // (degrees, 0 = south, 90 = east), and from how many metres it is shown (not on phones: too narrow).
+  fronts: { amphitheater: { faces: -135, side: 62, distance: 38 } },
   // Camera presets: [target], [position]. `mobile` overrides apply to portrait/narrow screens.
   // The desktop positions below are brought DESKTOP_ZOOM times closer to their targets (see `closer`).
   presets: {
     aerial: closer({ target: [-27.3, 8, -21.75], position: [-47, 165, 145], mobile: { target: [-27.3, 8, -21.75], position: [-33.9, 166.4, 120.8] } }),
     'main-building': closer({ target: [-28, 8, -22], position: [8, 46, 32], mobile: { target: [-28, 8, -10], position: [-5.6, 61.6, 46] } }),
-    recreation: closer({ target: [-52, 7, -34], position: [-62, 38, 22], mobile: { target: [-52, 7, -20], position: [-56.8, 57.4, 40] } }),
+    recreation: closer({ target: [-66, 7, -33], position: [-57.2, 33.4, 3.3], mobile: { target: [-72, 7, -33], position: [-63, 34, 1.5] } }), // the whole play area, the pool beside it
     // One framing per hotspot (the carousel at the bottom right lists them all, in the order of index.html).
     'swimming-pool': closer({ target: [-40, 8, -38], position: [-24, 44, -88] }),
-    amphitheater: closer({ target: [-36, 5, 7], position: [-22, 40, 52] }),
+    amphitheater: closer({ target: [-34, 5, 7], position: [-61.5, 32.5, 8], mobile: { target: [-33.5, 5, 7.5], position: [-64.5, 37, 8.5] } }), // from the seats' side, over the garden
     'prayer-hall': closer({ target: [-55, 10, -65.5], position: [-35.2, 62.8, -27.2] }), // the hall and the walks of its garden
     parking: closer({ target: [-26, 7, -56], position: [-30.4, 76.3, 5.6] }), // the two rows of bays behind the hall
     'gate-south': closer({ target: [38, -16, 77], position: [17, 4.5, 104] }),
@@ -142,7 +145,7 @@ export const CONFIG = {
   unit: 1 / 8.861,
   // Ground: [west, south, east, north] edges in metres of the two baked pictures and the brightest value each can hold.
   // tops = model parts whose level surfaces take their light from the ground picture too (names start with ...).
-  ground: { site: [-96, -112, 128, 84], valley: [-700, -700, 700, 700], brightest: 6, brightestValley: 3, tops: ['Amphi_', 'MainBuilding_Plinth', 'PrayerHall_Plinth', 'SecurityCabin_Plinth', 'Pool_Coping', 'Garden_Edging', 'Garden_Coping', 'Garden_Walls'] },
+  ground: { site: [-96, -112, 128, 84], valley: [-700, -700, 700, 700], fine: { play: [-83, 23.8, -67, 39.8], stage: [-42.9, -18.5, -24.2, 0.2] }, brightest: 6, brightestValley: 3, tops: ['Amphi_', 'MainBuilding_Plinth', 'PrayerHall_Plinth', 'SecurityCabin_Plinth', 'Pool_Coping', 'Garden_Edging', 'Garden_Coping', 'Garden_Walls'] },
   // Pool: depth of the water in metres; wall = the building's front beside it, for the mirror image ([normal x, normal z,
   // distance from the origin, height of its roof]); eye = where the mirrored panorama was taken [x, z].
   water: { depth: 1.55, ripple: 0.85, glitter: 0.5, wall: [-0.469, -0.883, 44.8, 15], eye: [-39.75, -36.75] },
@@ -165,10 +168,6 @@ export const CONFIG = {
     Metal: { kind: 'metal', color: [0.55, 0.56, 0.57], roughness: 0.28 },
     Gate_Iron: { kind: 'paint', color: [0.018, 0.02, 0.022], dirt: 0.2, roughness: 0.4 },
     Shade_Canvas: { kind: 'paint', color: [0.42, 0.035, 0.02], dirt: 0.1, roughness: 0.8 },
-    Play_Green: { kind: 'paint', color: [0.05, 0.23, 0.08], dirt: 0.35, roughness: 0.35 },
-    Play_Red: { kind: 'paint', color: [0.45, 0.03, 0.02], dirt: 0.35, roughness: 0.35 },
-    Play_Blue: { kind: 'paint', color: [0.02, 0.10, 0.36], dirt: 0.35, roughness: 0.35 },
-    Play_Yellow: { kind: 'paint', color: [0.70, 0.38, 0.01], dirt: 0.35, roughness: 0.35 },
     Site_Furniture: { kind: 'furniture' },
   },
   // Sun shadows on the ultra / high tiers are sharp where an object meets the ground and blur with distance from it.

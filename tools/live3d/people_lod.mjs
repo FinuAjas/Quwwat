@@ -8,6 +8,7 @@ for(const [k,m] of Object.entries(J)){ const F=(q,T=Float32Array)=>new T(AB,q[0]
  for(let i=0;i<n;i++){ at_.set([nor[i*3],nor[i*3+1],nor[i*3+2],Math.sqrt(c[i*3]),Math.sqrt(c[i*3+1]),Math.sqrt(c[i*3+2]),kind[i]===0?1:0],i*W); }
  let cur=idx; const L=[]; const w=[[.10,.10,.10,.55,.55,.55,.3],[.08,.08,.08,.4,.4,.4,.3],[.03,.03,.03,.25,.25,.25,.1]];
  for(let l=0;l<3;l++){ let [o,e]=S.simplifyWithAttributes(cur,pos,3,at_,W,w[l],null,Math.min(T[l]*3,cur.length),1,l<1?[]:['Prune']); if(o.length>T[l]*3*1.25){ const q=S.simplifySloppy(o,pos,3,null,T[l]*3,1); o=q[0]; } L.push(o); cur=o; }
+ [m.eyes0,m.eyes1].forEach((q,l)=>{ const e=F(q,Uint32Array), o=new Uint32Array(L[l].length+e.length); o.set(L[l]); o.set(e,L[l].length); L[l]=o; }); // the eyes stay as they are
  // order the vertices so each level's are at the front
  const map=new Int32Array(n).fill(-1), order=[]; const cnt=[]; for(const l of [2,1,0]){ for(const i of L[l]) if(map[i]<0){ map[i]=order.length; order.push(i); } cnt[l]=order.length; }
  const pick=(a,s)=>{ const r=new Float32Array(order.length*s); order.forEach((i,j)=>{ for(let q=0;q<s;q++) r[j*s+q]=a[i*s+q]; }); return r; };

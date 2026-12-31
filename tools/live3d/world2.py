@@ -12,8 +12,12 @@ def base(n):
         P_[n]=me
     return P_[n]
 def verts(me): v=np.empty(len(me.vertices)*3,'f4'); me.vertices.foreach_get('co',v); return v.reshape(-1,3)
+# bodies that sit upright, straight over their origin: height of the seat (the cloth of a long skirt sags below it) and how far behind the
+# edge of a step they sit, so that calves and skirt hang in front of the stone; metres, measured on the finished bodies
+SIT=dict(m1=(.47,.305),m2=(.475,.31),m3=(.45,.305),f1=(.385,.258),f2=(.385,.268),f3=(.385,.258),f4=(.39,.278),boy=(.31,.185))
 def hips(n,ride=False):
     """where the seat touches: (y, z) in the body's own frame"""
+    if n[:2] in('s_','c_'): return 0.,SIT[n[2:].rstrip('AB')][0]
     v=verts(base(n)); top=v[:,2].max(); y=v[v[:,2]>top*.62][:,1].mean(); w=.05 if ride else .16; q=v[(np.abs(v[:,1]-y)<.10)&(np.abs(v[:,0])<w)&(v[:,2]<top*.62)]; return y,float(np.percentile(q[:,2],1))
 def place(n,p,yaw,zone,hip=None,pitch=0.,k=1.,outfit=None,**extra):
     me=outfit or base(n); T=Matrix.Translation(tuple(float(q) for q in p))@Matrix.Rotation(yaw,4,'Z')@Matrix.Rotation(pitch,4,'X')@Matrix.Scale(k,4)
@@ -55,14 +59,14 @@ for n,a,b,t in(('f_saree1',1.74,1.62,-28),('m_suit',-1.40,1.66,-30),('m_old',-2.
 p=pt(-.92,2.95); place('m_photo',(*p,Z0+DS.TOP),look(p,pt(0,1.80)),'wedding')
 for o in C.objects:   # the couple stands on the carpet in front of the sofa
     if o['zone']=='wedding' and o.name.split('.')[0] in('bride','groom'): o.matrix_world=Matrix.Translation((*(n_*.75),DS.TOP))@o.matrix_world
-# ---- every guest on the steps sits on one of the cushions
+# ---- every guest on the steps sits on one of the cushions, the legs in front of the step
 from scipy.optimize import linear_sum_assignment; ctr=np.array(details.PLACES['stage'][1])[:2,3]; stage_=[o for o in C.objects if o['zone']=='wedding' and 5.2<o.matrix_world.translation.z<7.1]; ring=lambda o:min(DS.TIERS-1,int(np.hypot(*(np.array(o.matrix_world.translation)[:2]-ctr))-DS.R0-.10))
 for i in range(DS.TIERS):
     who_=[o for o in stage_ if ring(o)==i]; free=[a for a,k in DS.SEATS if k==i]
     if not who_: continue
     ang=np.array([(math.degrees(math.atan2(*(np.array(o.matrix_world.translation)[:2]-ctr)[::-1]))-45)%360 for o in who_]); q=np.abs(ang[:,None]-np.array(free)[None]); r_,c_=linear_sum_assignment(q); print('step',i,'guests',len(who_),'cushions',len(free),'moved by at most',(q[r_,c_].max()*math.pi/180*(DS.R0+i)).round(2),'m')
-    for k,j in zip(r_,c_):   # turned round the middle of the stage, then in or out so that the hips are over the cushion
-        o=who_[k]; T=Matrix.Translation((*ctr,0))@Matrix.Rotation(math.radians(free[j]-ang[k]),4,'Z')@Matrix.Translation((*(-ctr),0))@o.matrix_world; h=hips(o.data.name.split('.')[0]); w=np.array(T@Vector((0,h[0],h[1])))[:2]-ctr; u=np.array([math.cos(math.radians(free[j]+45)),math.sin(math.radians(free[j]+45))]); T=Matrix.Translation((*(u*(DS.R0+i*DS.DEPTH+.36)-w),0))@T; T.translation.z+=4.8+DS.RISE*(i+1)+DS.PAD-float((T@Vector((0,h[0],h[1]))).z); o.matrix_world=T
+    for k,j in zip(r_,c_):   # turned round the middle of the stage, then in or out
+        o=who_[k]; n=o.data.name.split('.')[0]; T=Matrix.Translation((*ctr,0))@Matrix.Rotation(math.radians(free[j]-ang[k]),4,'Z')@Matrix.Translation((*(-ctr),0))@o.matrix_world; h=hips(n); w=np.array(T@Vector((0,h[0],h[1])))[:2]-ctr; u=np.array([math.cos(math.radians(free[j]+45)),math.sin(math.radians(free[j]+45))]); T=Matrix.Translation((*(u*(DS.R0+i*DS.DEPTH+SIT[n[2:]][1]*o.matrix_world.to_scale()[0])-w),0))@T; T.translation.z+=4.8+DS.RISE*(i+1)+DS.PAD-float((T@Vector((0,h[0],h[1]))).z); o.matrix_world=T
 # ---- some of the seated guests clap
 seat=[o for o in C.objects if o['zone']=='wedding' and o.data.name.split('.')[0] in('s_m1','s_m2','s_f1','s_f4') and o.matrix_world.translation.z<7.4]; K={}
 for o in seat:

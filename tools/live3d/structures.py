@@ -49,7 +49,7 @@ def reached(T,up,W):
     return np.concatenate(L).reshape(-1,len(W)).max(1)>.004
 FEW=np.array([(1,1,1),(2.4,.3,.3),(.3,2.4,.3),(.3,.3,2.4),(1.35,1.35,.3),(.3,1.35,1.35),(1.35,.3,1.35)])/3
 MANY=np.array([(i+.12,j+.12,9.12-i-j) for i in range(10) for j in range(10-i)])/9.36
-def seen(R,known=None):
+def seen(R):
     """{part: which of its triangles can be seen}; the others are buried in the ground or lie inside another wall. Those no light reaches at FEW
     points are hidden, but where one touches a visible one it is measured again at MANY points: above a ledge or under the eaves often only a
     narrow strip of it shows. On roofs, ridges and beside them they all stay: the mockup's tiles cover what the flat roofs of the live scene show.
@@ -58,7 +58,7 @@ def seen(R,known=None):
     roof=BVHTree.FromPolygons(flat.reshape(-1,3).tolist(),np.arange(flat.size//3).reshape(-1,3).tolist())
     trees=[o for o in bpy.data.collections['trees'].objects if not o.hide_render]
     for o in trees: o.hide_render=True
-    s=reached(T,up,FEW) if known is None else np.concatenate([known[nm] for nm in R]); first=s.sum(); c=np.unique(np.c_[np.repeat(part,3),np.round(T.reshape(-1,3)*500)].astype(int),axis=0,return_inverse=True)[1].reshape(-1,3); new,done=s.copy(),s.copy()
+    s=reached(T,up,FEW); first=s.sum(); c=np.unique(np.c_[np.repeat(part,3),np.round(T.reshape(-1,3)*500)].astype(int),axis=0,return_inverse=True)[1].reshape(-1,3); new,done=s.copy(),s.copy()
     for k in range(4):   # those that came in now have neighbours too
         on=np.zeros(c.max()+1,bool); on[c[new]]=True; q=on[c].any(1)&~done; done|=q
         if k==0: tiles[q]|=np.array([roof.find_nearest(p,.12)[0] is not None for p in T[q].reshape(-1,3).tolist()],bool).reshape(-1,3).any(1)

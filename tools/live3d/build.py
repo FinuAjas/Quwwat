@@ -79,7 +79,7 @@ STEPS = [
     ('buildings', 'pack_structures', 'pack.py structures', 'all baked parts in one file'),
     ('buildings', 'export_site', 'export_site.mjs {out}/site.glb', 'site.glb'),
     ('details', 'details_light', 'details.py light 48', 'light on the play equipment and the wedding stage'),
-    ('details', 'details_ground', 'details.py ground 64', 'light on the ground there, 1.6 cm per pixel'),
+    ('details', 'details_ground', 'details.py ground 28', 'light on the ground there, 1.6 cm per pixel'),
     ('details', 'blossoms', 'blossoms.py', 'marigolds and roses for close views'),
     ('details', 'details_pictures', 'details.py pictures', 'details-*-light*.webp, surface/prints*.webp'),
     ('details', 'export_details', 'export_details.mjs', 'details-*.bin'),

@@ -12,7 +12,7 @@ import { CONFIG } from './config.js';
 const CELL = 0.5, FINE = 2; // metres per cell, and points per cell and direction at which the height is taken: walls are only 30 cm thick
 const STEEP = 4; // beside something high the camera has to climb: metres up per metre towards it
 /** Too thin to be in the way: one may look past them. */
-const THIN = /^(Street_Lamps|Bollards|Fountain_Spray|SouthGate_Barrier|(West|South)Gate_Leaves|Sign_|Play_(Swing|Steel)|Shade_\d_Post|Pool_Ladder)/;
+const THIN = /^(Street_Lamps|Bollards|Fountain_Spray|SouthGate_Barrier|(West|South)Gate_Leaves|Sign_|Details_\w+_(slender|swing\d)|Shade_\d_Post|Pool_Ladder)/;
 const LAND = /^(Terrain|Road_|TurningHead|Garden_(Paths|Walks)|Pool_Water)/;
 
 export function createObstacles({ root, heightAt, bulk = [], breathe = async () => {} }) {

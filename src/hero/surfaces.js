@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CONFIG, QUALITY } from './config.js';
 import { texture } from './assets.js';
 import { LIVE } from './prefetch.js';
-import { LIGHT_GLSL, NOISE_GLSL } from './ground.js';
+import { FINE_LIGHT_GLSL, LIGHT_GLSL, NOISE_GLSL } from './ground.js';
 
 /**
  * What the buildings and everything else that stands still are made of. CONFIG.surfaces names a recipe per material:
@@ -124,7 +124,7 @@ export function createSurfaces(sunDir, ground) {
     if (k === 'roof') { uniforms.tRoof = picture('roof'); uniforms.tRoofHeight = picture('roof-height'); }
     if (k === 'stone') uniforms.tStone = picture(recipe.photo ?? 'stone');
     if (k === 'wood') uniforms.tWood = picture('wood');
-    if (tops) Object.assign(uniforms, { tLight: ground.uniforms.tLight, uRect: ground.uniforms.uRect });
+    if (tops) Object.assign(uniforms, ground.light(tops)); // 'stage' = the amphitheatre, where a finer picture of the light may follow
     const m = new THREE.MeshStandardMaterial({ name: source.name, color: 0xffffff, side: source.side, vertexColors: k === 'furniture' });
     m.shadowSide = THREE.DoubleSide; // faces nobody can see were left out of the model, so walls have no far side to cast from
     m.onBeforeCompile = (shader) => {
@@ -150,7 +150,7 @@ export function createSurfaces(sunDir, ground) {
           varying vec4 vLight; varying vec3 vPos; varying vec3 vNor; varying vec2 vTile;
           uniform vec3 uSun, uColor, uBrick, uJoint, uStone; uniform float uFoot, uDirt, uAlgae;
           ${PICTURE[k] ? `uniform sampler2D ${PICTURE[k]};` : ''}
-          ${NOISE_GLSL}${tops ? LIGHT_GLSL : ''}
+          ${NOISE_GLSL}${tops === 'stage' ? FINE_LIGHT_GLSL : tops ? LIGHT_GLSL : ''}
           float level = 0.0; vec3 levelLight = vec3(0.0); // level surfaces: light from the ground picture
           float rough = 0.7, metal = 0.0, spec = 1.0, bump = 0.0, occ = 1.0, sunlit = 1.0; vec3 glow = vec3(0.0), bn = vec3(0.0);`)
         .replace('#include <color_fragment>', `{
@@ -173,11 +173,11 @@ export function createSurfaces(sunDir, ground) {
           .replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= sunlit;'))
         .replace('#include <lights_fragment_maps>', baked ? `
           float open = clamp(dot(vLight.rgb, vec3(0.3, 0.5, 0.2)) * 0.9, 0.0, 1.0) * occ; // how much of the sky this spot sees
-          irradiance += mix(vLight.rgb, levelLight, level) * occ * ${(Math.PI * CONFIG.unit).toFixed(6)};
+          irradiance += mix(max(vLight.rgb, 0.0), levelLight, level) * occ * ${(Math.PI * CONFIG.unit).toFixed(6)};
           radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * mix(open, 1.0, ${k === 'glass' ? '0.6' : '0.0'});`
           : '#include <lights_fragment_maps>');
     };
-    m.customProgramCacheKey = () => `surface-9-${k}-${baked}-${tops}-${!!recipe.algae}`;
+    m.customProgramCacheKey = () => `surface-10-${k}-${baked}-${tops}-${!!recipe.algae}`;
     made.set(key, m);
     return m;
   }
@@ -189,7 +189,7 @@ export function createSurfaces(sunDir, ground) {
       const recipe = o.isMesh && W[o.material?.name];
       if (!recipe) return;
       box.setFromObject(o);
-      o.material = material(o.material, recipe, recipe.kind === 'plaster' && recipe.foot !== false ? box.min.y : 0, !!o.geometry.attributes._light, CONFIG.ground.tops.some((n) => o.name.startsWith(n)));
+      o.material = material(o.material, recipe, recipe.kind === 'plaster' && recipe.foot !== false ? box.min.y : 0, !!o.geometry.attributes._light, o.name.startsWith('Amphi_') ? 'stage' : CONFIG.ground.tops.some((n) => o.name.startsWith(n)) ? 'plain' : '');
       o.receiveShadow = true;
     });
   }

@@ -1,12 +1,10 @@
 import * as THREE from 'three';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { CONFIG, QUALITY } from './config.js';
-import { texture } from './assets.js';
-import { LIVE as DIR, bytes, json } from './prefetch.js';
+import { container, unpack } from './packed.js';
 
 /**
  * Everybody on the site - the wedding in the amphitheatre, children and parents at the play area, people by the pool, on
- * the benches and in the driveway - and the decorations of the wedding stage.
+ * the benches and in the driveway - and the garlands, cloth and string lights of the wedding stage and the pool.
  *
  * A body is shared by everyone who strikes the same pose. Each person has a set of colours of their own: skin, hair and
  * clothes times the light that falls on them right where they are, path-traced offline (tools/live3d). So nothing here is
@@ -21,17 +19,6 @@ const CLAPS = 1.7; // per second
 const ZONES = { play: 'recreation-zone', swing0: 'recreation-zone', swing1: 'recreation-zone', riders: 'recreation-zone', wedding: 'amphitheater', decor: 'amphitheater', pool: 'swimming-pool', prayer: 'prayer-hall' };
 const RIDES = { swing0: 'Play_Swing_0', swing1: 'Play_Swing_1', riders: 'Play_Roundabout' }; // groups that move with a part of the playground
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-/** One packed array of a file: [offset, bytes, count, bytes per item, 0 = vertices | 1 = indices]. */
-function unpack(bytes, [at, length, count, stride, index]) {
-  const out = new Uint8Array(count * stride), source = bytes.subarray(at, at + length);
-  if (index) MeshoptDecoder.decodeIndexBuffer(out, count, stride, source); else MeshoptDecoder.decodeVertexBuffer(out, count, stride, source);
-  return out.buffer;
-}
-async function container(name) {
-  const [info, data] = await Promise.all([json(`${DIR}${name}.json`), bytes(`${DIR}${name}.bin`), MeshoptDecoder.ready]);
-  return { info, data: new Uint8Array(data) };
-}
 
 const VERT = /* glsl */`
   #include <common>
@@ -50,7 +37,9 @@ const FRAG = /* glsl */`
   uniform float uBright; varying vec3 vLight; varying float vAway;
   void main() {
     if (vAway < 1.3 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > smoothstep(0.5, 1.3, vAway)) discard; // whoever stands right at the camera dissolves
-    gl_FragColor = vec4(vLight * vLight * vLight * uBright, 1.0); // stored as cube roots: finer steps in the dark
+    vec3 l = clamp(vLight, 0.0, 1.0); // triangles smaller than a pixel give values beyond those of their corners: black and blue dots
+    if (!gl_FrontFacing) l *= 0.6; // the inside of a headscarf, a collar or a sleeve lies in shade
+    gl_FragColor = vec4(l * l * l * uBright, 1.0); // stored as cube roots: finer steps in the dark
     #include <fog_fragment>
   }`;
 
@@ -58,22 +47,21 @@ function shared(uniforms, name, vertexShader, fragmentShader, more = {}) {
   return new THREE.ShaderMaterial({ name, fog: true, vertexShader, fragmentShader, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...uniforms }, ...more });
 }
 
-/** Garlands: thousands of marigolds, each a small ball with the light from six sides. `every` = 3 keeps a third of them, larger. */
-function flowers({ count: all, at, light, unit, origin }, fine, every = 1) {
+/** Garlands from afar: thousands of marigolds, each a small ball with the light from six sides. `every` = 3 keeps a third of them, larger. (Up close: blossoms.js.) */
+function flowers({ count: all, at, light, unit, origin }, every = 1) {
   const P = new Int16Array(at), L = new Uint8Array(light), count = Math.floor(all / every), dirs = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], stride = L.length / all;
-  const ball = new THREE.OctahedronGeometry(1, fine ? 1 : 0), seen = new Map(), unique = [], index = [];
+  const ball = new THREE.OctahedronGeometry(1, 0), seen = new Map(), unique = [], index = [];
   for (let i = 0; i < ball.attributes.position.count; i++) {
     const v = [0, 1, 2].map((k) => ball.attributes.position.getComponent(i, k)), key = v.map((x) => x.toFixed(3)).join();
     if (!seen.has(key)) { seen.set(key, unique.length); unique.push(v); } index.push(seen.get(key));
   }
   const n = unique.length, pos = new Float32Array(count * n * 3), col = new Uint8Array(count * n * 4), idx = new Uint32Array(count * index.length);
-  let seed = 3; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < count; i++) {
     const f = i * every, x = P[f * 4] / unit + origin[0], y = P[f * 4 + 1] / unit + origin[1], z = P[f * 4 + 2] / unit + origin[2], r = (P[f * 4 + 3] / 1e4) * Math.sqrt(every);
     unique.forEach((d, j) => {
-      const q = (i * n + j) * 3, s = r * (fine ? 0.86 + rnd() * 0.24 : 1.02), dent = fine ? 0.86 + rnd() * 0.2 : 1; // uneven petals
+      const q = (i * n + j) * 3, s = r * 1.02;
       pos[q] = x + d[0] * s; pos[q + 1] = z + d[2] * s; pos[q + 2] = -(y + d[1] * s);
-      for (let c = 0; c < 3; c++) { let v = 0, w = 0; dirs.forEach((e, k) => { const g = Math.max(d[0] * e[0] + d[1] * e[1] + d[2] * e[2], 0) ** 2; v += g * L[f * stride + k * 3 + c]; w += g; }); col[(i * n + j) * 4 + c] = Math.min(255, (v / w) * dent); }
+      for (let c = 0; c < 3; c++) { let v = 0, w = 0; dirs.forEach((e, k) => { const g = Math.max(d[0] * e[0] + d[1] * e[1] + d[2] * e[2], 0) ** 2; v += g * L[f * stride + k * 3 + c]; w += g; }); col[(i * n + j) * 4 + c] = v / w; }
     });
     for (let j = 0; j < index.length; j++) idx[i * index.length + j] = i * n + index[j];
   }
@@ -82,12 +70,24 @@ function flowers({ count: all, at, light, unit, origin }, fine, every = 1) {
   return g;
 }
 
-/** String lights over the terraces and the flames of the brass lamps: glowing points on thin wires that fade away with distance. */
+/**
+ * String lights over the terraces and the flames of the brass lamps: glowing points on thin wires that fade away with distance.
+ * Up close a bulb is clear glass with a bright wire inside, and a flame is pointed, pale at its heart and amber at its edge.
+ */
 function lights({ glow, wires }) {
-  const group = new THREE.Group(), ball = new THREE.IcosahedronGeometry(1, 1), m = new THREE.Matrix4();
+  const group = new THREE.Group(), m = new THREE.Matrix4();
   for (const { r, c, at } of glow) {
-    const mesh = new THREE.InstancedMesh(ball, new THREE.MeshBasicMaterial({ name: 'Glow', color: new THREE.Color().setRGB(...c).multiplyScalar(K) }), at.length);
-    at.forEach(([x, y, z], i) => mesh.setMatrixAt(i, m.makeScale(r, r * 1.5, r).setPosition(x, z, -y))); mesh.name = 'Lights'; mesh.computeBoundingSphere(); group.add(mesh);
+    const flame = r < 0.02, ball = new THREE.IcosahedronGeometry(1, QUALITY.fine ? 2 : 1), p = ball.attributes.position, v = new THREE.Vector3(); // about as wide as high: drawn out to a drop
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const up = v.y * 0.5 + 0.5, w = flame ? Math.sin(Math.PI * Math.pow(Math.max(up, 0.0), 0.62)) * 0.9 + 0.1 * (1 - up) : 1 - 0.42 * up ** 2; const k = Math.hypot(v.x, v.z) || 1, s = flame ? w / k * Math.min(1, k * 1e3) : w; p.setXYZ(i, v.x * s, v.y, v.z * s); }
+    const mesh = new THREE.InstancedMesh(ball, new THREE.ShaderMaterial({
+      name: 'Glow', uniforms: { uColor: { value: new THREE.Vector3(...c).multiplyScalar(K) } },
+      vertexShader: 'varying vec3 vN, vV; varying float vUp; void main() { vec4 p = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vN = normalMatrix * mat3(instanceMatrix) * normal; vV = -p.xyz; vUp = position.y; gl_Position = projectionMatrix * p; }',
+      fragmentShader: `uniform vec3 uColor; varying vec3 vN, vV; varying float vUp; void main() {
+        float face = max(dot(normalize(vN), normalize(vV)), 0.0), close = 1.0 - smoothstep(9.0, 26.0, length(vV)); // from afar: a plain bright dot
+        vec3 c = ${flame ? 'uColor * mix(vec3(0.75, 0.32, 0.10), vec3(1.05, 1.15, 1.6), smoothstep(0.35, 0.95, face) * (1.0 - 0.45 * smoothstep(0.0, 1.0, vUp)))' : 'uColor * mix(vec3(0.16, 0.10, 0.05), vec3(1.5, 1.6, 1.7), pow(face, 5.0))'};
+        gl_FragColor = vec4(mix(uColor, c, close), 1.0); }`,
+    }), at.length);
+    at.forEach(([x, y, z], i) => mesh.setMatrixAt(i, m.makeScale(r, r * (flame ? 2.3 : 1.5), r).setPosition(x, z, -y))); mesh.name = 'Lights'; mesh.computeBoundingSphere(); group.add(mesh);
   }
   const P = []; for (const w of wires) for (let i = 0; i + 5 < w.length; i += 3) P.push(w[i], w[i + 2], -w[i + 1], w[i + 3], w[i + 5], -w[i + 4]);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
@@ -100,22 +100,13 @@ function lights({ glow, wires }) {
   return group;
 }
 
-/** The carpet of the couple and the petals around it: a picture taken from straight above, with all its light and shadows. */
-function carpet() {
-  const map = texture(`${DIR}stage.webp`, { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 });
-  const g = new THREE.PlaneGeometry(7.8, 3.9).rotateX(-Math.PI / 2).rotateY(Math.PI / 4), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i)); // the picture's first row lies at the guests' end
-  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ name: 'Carpet', map, color: new THREE.Color().setScalar(4 * K), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-  mesh.position.set(-32.051 - Math.SQRT1_2 * 2.15, 5.066, -(-10.654 + Math.SQRT1_2 * 2.15)); mesh.name = 'Carpet'; mesh.renderOrder = 2; mesh.updateMatrix(); mesh.matrixAutoUpdate = false;
-  return mesh;
-}
-
 /**
  * `site` is the loaded model: groups on the swings and the roundabout take their motion and pivot from it.
- * Returns { group, update(t, camera), loadNear() }.
+ * Returns { group, update(t, camera), loadNear(), garlands }: `garlands.blossoms` for blossoms.js, `garlands.hide(true)` while those are shown.
  */
 export async function createPeople({ site }) {
   const { info, data } = await container('people'), group = new THREE.Group(); group.name = 'People';
-  const uniforms = { uTime: { value: new THREE.Vector2(0, 0) }, uBright: { value: info.bright * K } }, material = shared(uniforms, 'People', VERT, FRAG);
+  const uniforms = { uTime: { value: new THREE.Vector2(0, 0) }, uBright: { value: info.bright * K } }, material = shared(uniforms, 'People', VERT, FRAG, { side: THREE.DoubleSide });
   const bodies = new Map(Object.entries(info.bodies).map(([k, b]) => [k, { pos: new Int16Array(unpack(data, b.pos)), n: b.n, idx: b.idx.map((e) => unpack(data, e)), wide: b.idx.map((e) => e[3] === 4) }]));
 
   const sets = new Map(); // people that share a mesh
@@ -159,11 +150,12 @@ export async function createPeople({ site }) {
     merge(s, l, (p) => { const b = bodies.get(p.body); return { n: b.n[l - 1], pos: b.pos, idx: index(b, l - 1), colour: new Uint8Array(unpack(data, p.col[l - 1])), move: p.move && new Int8Array(unpack(data, p.move)) }; });
   }
   for (const s of sets.values()) { s.box = new THREE.Box3(); s.levels[2].geometry.computeBoundingBox(); s.box.copy(s.levels[2].geometry.boundingBox).translate(s.pivot); if (s.motion) s.box.expandByScalar(1); }
-  // the stage: garlands in three levels of detail, string lights, carpet
+  // the stage: garlands in two levels of detail, string lights
   const petals = { ...info.flowers, unit: info.unit, at: unpack(data, info.flowers.at), light: unpack(data, info.flowers.light) };
-  const garland = [flowers(petals, true), flowers(petals, false), flowers(petals, false, 3)].map((g, l) => { const m = new THREE.Mesh(g, material); m.name = `Garlands_${l}`; m.castShadow = l === 1; m.visible = false; m.matrixAutoUpdate = false; group.add(m); return m; });
+  const garland = [null, flowers(petals), flowers(petals, 3)].map((g, l) => { if (!g) return null; const m = new THREE.Mesh(g, material); m.name = `Garlands_${l}`; m.castShadow = l === 1; m.visible = false; m.matrixAutoUpdate = false; group.add(m); return m; });
   garland[2].geometry.computeBoundingBox(); sets.set('garlands', { levels: garland, box: garland[2].geometry.boundingBox.clone() });
-  group.add(lights(info), carpet());
+  const garlands = { blossoms: petals, hidden: false, hide(on) { if (on !== garlands.hidden) { garlands.hidden = on; dirty = true; } } };
+  group.add(lights(info));
   group.updateMatrixWorld(true);
 
   const last = new THREE.Vector3(Infinity, 0, 0); let dirty = true, seen = 1;
@@ -174,7 +166,7 @@ export async function createPeople({ site }) {
     last.copy(camera.position); dirty = false; seen = share;
     for (const s of sets.values()) {
       const d = s.box.distanceToPoint(last) / share, want = d < REACH[0] ? 0 : d < REACH[1] ? 1 : 2, use = s.levels[want] ? want : 1;
-      s.levels.forEach((m, l) => { if (m) m.visible = l === use; });
+      s.levels.forEach((m, l) => { if (m) m.visible = l === use && !(garlands.hidden && s.levels === garland); });
     }
   }
 
@@ -190,5 +182,5 @@ export async function createPeople({ site }) {
       await new Promise((r) => setTimeout(r, 0));
     }
   }
-  return { group, update, loadNear, sets, material };
+  return { group, update, loadNear, garlands, sets, material };
 }

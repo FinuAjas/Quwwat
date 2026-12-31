@@ -24,12 +24,17 @@ def group(q):
     if z=='wedding': c=np.array([-32.05,-10.65]); a=(np.degrees(np.arctan2(*(p-c)[::-1]))+360)%360; return 'wedding-stage' if np.array(q['M'])[2,3]<5.6 else f'wedding-{int(a//50)}'
     return ('play-0' if p[0]<-75 else 'play-1') if z=='play' else z
 def moves(b):
-    """way of every vertex from the pose with the hands apart to the one with the hands together; cloth that was draped differently follows the body"""
+    """way of every vertex from the pose with the hands apart to the one with the hands together; cloth that was draped differently follows the skin under it"""
     A,Bp=[np.load(R+f'people/{b[:-1]}{k}.npz',allow_pickle=True) for k in 'AB']; pa,pb=A['pos'],Bp['pos']; d=np.zeros_like(pa); ok=np.zeros(len(pa),bool); la,lb=[[str(x).replace(b[:-1]+k,'') for x in z['lab']] for z,k in((A,'A'),(Bp,'B'))]
     for m,l in enumerate(la):
         ia,ib=np.unique(A['tri'][A['mat']==m]),np.unique(Bp['tri'][Bp['mat']==m])
-        if len(ia)==len(ib) and la[m]==lb[m]: d[ia]=pb[ib]-pa[ia]; ok[ia]=True
-    if not ok.all(): t=cKDTree(pa[ok]); q,i=t.query(pa[~ok],k=8); w=1/(q+.004); d[~ok]=(d[ok][i]*w[...,None]).sum(1)/w.sum(1)[:,None]; print('follows the body',b,int((~ok).sum()))
+        if l==lb[m] and l[:2] not in('sl','ku','hj'): d[ia]=pb[ib]-pa[ia]; ok[ia]=True   # draped cloth is numbered differently in the two poses
+    if not ok.all():
+        skin=np.zeros(len(pa),bool); skin[np.unique(A['tri'][A['mat']==la.index('skin')])]=True; under=skin&ok&(A['ao']<.12)   # without the open hands
+        g=~ok; w,i=cKDTree(pa[under]).query(pa[g],k=40); w=np.exp(-.5*((w-w[:,:1])/.012)**2); d[g]=(d[under][i]*w[...,None]).sum(1)/w.sum(1)[:,None]
+        t=A['tri'][g[A['tri']].all(1)]; e=np.r_[t[:,[0,1]],t[:,[1,2]],t[:,[2,0]]]; e=np.r_[e,e[:,::-1]]; n=np.maximum(np.bincount(e[:,0],minlength=len(pa)),1)[:,None]
+        for _ in range(12): d[g]=(.4*d+.6*np.stack([np.bincount(e[:,0],d[e[:,1],k],len(pa)) for k in range(3)],1)/n)[g]
+        print('follows the skin',b,int(g.sum()))
     t=cKDTree(pa); return lambda v:d[t.query(v)[1]]
 mid,near=Box(),Box(); bodies={};nb={};people=[];np_=[]; use=sorted({q['body'] for q in L}); mean=[]
 for b in use:
