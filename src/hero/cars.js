@@ -34,6 +34,18 @@ export function plainGeometry(mesh) {
   return g;
 }
 
+/** Every triangle shows the part its last corner belongs to: that goes into `_part.w`, and corners shared by different parts are doubled. */
+function onePart(g) {
+  const { count } = g.attributes._part, part = g.attributes._part.array, index = Array.from(g.index.array), shown = new Float32Array(count).fill(-1), copies = new Map(), from = [];
+  for (let i = 0; i < index.length; i += 3) {
+    const p = part[index[i + 2] * 4];
+    for (let k = i; k < i + 3; k++) { const v = index[k], key = v * 64 + p; if (shown[v] < 0) shown[v] = p; else if (shown[v] !== p) { if (!copies.has(key)) { copies.set(key, count + from.length); from.push([v, p]); } index[k] = copies.get(key); } }
+  }
+  for (const [name, a] of Object.entries(g.attributes)) { const n = a.itemSize, out = new Float32Array((count + from.length) * n); out.set(a.array); from.forEach(([v], i) => out.copyWithin((count + i) * n, v * n, (v + 1) * n)); g.setAttribute(name, new THREE.BufferAttribute(out, n)); }
+  const all = g.attributes._part.array; for (let i = 0; i < count; i++) all[i * 4 + 3] = shown[i] < 0 ? all[i * 4] : shown[i]; from.forEach(([, p], i) => { all[(count + i) * 4 + 3] = p; });
+  g.setIndex(index); return g;
+}
+
 function carMaterial(uniforms, paint, roll) {
   const coat = QUALITY.bloom; // clear coat over the paint: desktops
   const m = new (coat ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ name: 'Car', color: paint ? new THREE.Color().setRGB(...paint) : 0xffffff });
@@ -43,7 +55,7 @@ function carMaterial(uniforms, paint, roll) {
     if (roll) shader.defines = { ...shader.defines, ROLL: '' };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 _part;
+        attribute vec4 _part; // the corner's own part, light that gets there, -, part of the triangle
         #ifdef USE_INSTANCING
           attribute float aCar;
         #endif
@@ -51,7 +63,7 @@ function carMaterial(uniforms, paint, roll) {
         #ifdef ROLL
           uniform vec3 uWheel; // axle distance, wheel radius, how far the wheels have turned (radians)
         #endif
-        varying vec4 vState; flat varying int vPart; varying float vOpen;`)
+        varying vec4 vState; varying float vPart, vOpen; // no flat values, here or anywhere else: on Windows and Apple devices they slow down all triangles of a shader`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef ROLL
           if (_part.x == 17.0 || _part.x == 20.0) {
@@ -68,24 +80,24 @@ function carMaterial(uniforms, paint, roll) {
           vec3 n = normalize(normal), w = n * n; // light from six sides: front, back, left, right, top, bottom (z, x, y)
           vAmbient = w.z * texelFetch(tCarLight, ivec2(n.z > 0.0 ? 0 : 1, row), 0).rgb + w.x * texelFetch(tCarLight, ivec2(n.x > 0.0 ? 2 : 3, row), 0).rgb + w.y * texelFetch(tCarLight, ivec2(n.y > 0.0 ? 4 : 5, row), 0).rgb;
           vOpen = clamp(dot(texelFetch(tCarLight, ivec2(4, row), 0).rgb, vec3(0.3, 0.5, 0.2)) * 1.1, 0.0, 1.0);
-          vPart = int(_part.x + 0.5); vState = vec4(position, _part.y / 255.0);
+          vPart = _part.w; vState = vec4(position, _part.y / 255.0);
         }`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vAmbient; varying vec4 vState; flat varying int vPart; varying float vOpen;
+        varying vec3 vAmbient; varying vec4 vState; varying float vPart, vOpen;
         const vec3 PART_COLOR[21] = vec3[21](${PARTS.map((p) => `vec3(${f(p[0])}, ${f(p[1])}, ${f(p[2])})`).join(', ')});
         const vec2 PART_FINISH[21] = vec2[21](${PARTS.map((p) => `vec2(${f(p[3])}, ${f(p[4])})`).join(', ')});
         float carRough, carMetal, carCoat;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
-          vec2 finish = PART_FINISH[vPart]; carRough = finish.x; carMetal = finish.y; carCoat = 0.0;
+          int part = int(vPart + 0.5); vec2 finish = PART_FINISH[part]; carRough = finish.x; carMetal = finish.y; carCoat = 0.0;
           float dust = (1.0 - smoothstep(0.18, 0.75, vState.y)) * ${f(CONFIG.dust ?? 0.34)};
-          if (vPart == 0) {
+          if (part == 0) {
             vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), s = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
             carMetal = 0.55 * clamp((0.7 - l) / 0.68, 0.0, 1.0) * mix(1.0, 0.45, clamp((s - 0.05) * 5.0, 0.0, 1.0)) * (1.0 - dust); carCoat = 1.0 - dust * 1.6;
             diffuseColor.rgb = mix(c, vec3(0.30, 0.22, 0.15), dust * 0.55); carRough = mix(carRough, 0.75, dust);
           } else {
-            diffuseColor.rgb = mix(PART_COLOR[vPart], vec3(0.20, 0.15, 0.10), (vPart == 7 || vPart == 17) ? dust : 0.0);
+            diffuseColor.rgb = mix(PART_COLOR[part], vec3(0.20, 0.15, 0.10), (part == 7 || part == 17) ? dust : 0.0);
           }
         }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = carRough;')
@@ -116,7 +128,7 @@ function carMaterial(uniforms, paint, roll) {
 export function createCars({ model, places, open }) {
   const geometry = {};
   model.updateMatrixWorld(true);
-  model.traverse((o) => { if (o.isMesh) geometry[o.name] = plainGeometry(o); });
+  model.traverse((o) => { if (o.isMesh) geometry[o.name] = onePart(plainGeometry(o)); });
   // six light values per car; row 0 is the average of the cars in the open, for the moving ones
   const rows = [open ?? Array.from({ length: 6 }, (_, k) => [0, 1, 2].map((c) => places.reduce((s, p) => s + p.light[k][c], 0) / places.length)), ...places.map((p) => p.light)];
   const data = new Uint16Array(rows.length * 24);

@@ -21,7 +21,7 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
   // ---- mood ----
   function wear() {
     const x = 2 ** look.ev / CONFIG.unit; renderer.toneMappingExposure = x; grade.uPunch.value = look.punch; grade.uSaturation.value = look.saturation; grade.uGreens.value = look.greens; grade.uVignette.value = look.vignette; grade.uGrain.value = look.grain;
-    if (post.bloom) { post.bloom.strength = look.bloom; post.bloom.threshold = look.threshold / x; post.bloom.materialHighPassFilter.uniforms.cap.value = 9.8 / x; }
+    if (post.glow) { post.glow.strength = look.bloom; post.glow.threshold = look.threshold / x; post.glow.cap = 9.8 / x; }
     scene.fog.color.setScalar(look.dim); lights.sky.uniforms.gain.value = CONFIG.unit * look.dim;
   }
   function adapt(dt) { const k = dt === Infinity ? 1 : 1 - Math.exp(-dt * 2.6); for (const key in want) look[key] = key === 'dim' ? Math.exp(Math.log(look.dim) + (Math.log(want.dim) - Math.log(look.dim)) * k) : look[key] + (want[key] - look[key]) * k; wear(); }

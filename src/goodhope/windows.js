@@ -42,7 +42,7 @@ export function createWindows({ cut }) {
       #include <fog_pars_vertex>
       #include <clipping_planes_pars_vertex>
       attribute vec3 aMin, aMax; attribute vec4 aHow, aAt; // aMin.z: how much higher the pane's middle is than the camera was
-      varying vec3 vP; varying vec2 vC; flat varying vec3 vMin, vMax, vR, vI; flat varying vec4 vHow, vAt;
+      varying vec3 vP; varying vec2 vC; varying vec3 vMin, vMax, vR, vI; varying vec4 vHow, vAt;
       void main() {
         vec4 w = instanceMatrix * vec4(position, 1.0); vec2 size = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));
         vMin = aMin; vMax = aMax; vHow = aHow; vAt = aAt; vR = instanceMatrix[0].xyz / size.x; vI = instanceMatrix[2].xyz; vP = vec3(position.x * size.x, position.y * size.y + aMin.z, -aAt.x);
@@ -54,7 +54,7 @@ export function createWindows({ cut }) {
       #include <common>
       #include <fog_pars_fragment>
       #include <clipping_planes_pars_fragment>
-      uniform sampler2D tRooms, tCloth; varying vec3 vP; flat varying vec3 vMin, vMax, vR, vI; flat varying vec4 vHow, vAt; // vHow: picture, curtain picture (negative: mirrored), how far open, lamps; vAt: glass to eye, glass to curtain, size of the curtain picture
+      uniform sampler2D tRooms, tCloth; varying vec3 vP, vMin, vMax, vR, vI; varying vec4 vHow, vAt; // vHow: picture, curtain picture (negative: mirrored), how far open, lamps; vAt: glass to eye, glass to curtain, size of the curtain picture
       vec2 tile(float n, vec2 e, float edge) { n = floor(n + 0.5); return (vec2(mod(n, ${f(TILES[0])}), floor(n / ${f(TILES[0])})) + clamp(e, edge, 1.0 - edge)) / vec2(${f(TILES[0])}, ${f(TILES[1])}); }
       void main() {
         #include <clipping_planes_fragment>

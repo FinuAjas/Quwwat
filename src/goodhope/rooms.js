@@ -128,7 +128,7 @@ async function pictures(meta) {
   };
 }
 
-export async function createRooms({ renderer, scene, camera, lights, light, garden = [] }) {
+export async function createRooms({ renderer, scene, camera, post, lights, light, garden = [] }) {
   const file = await pack('rooms'), { meta } = file, small = QUALITY.fullPictures ? '' : '-small', mats = meta.materials, n = mats.length, of = (m) => LOOK[m] ?? LOOK.white;
   const reflections = createReflections({ renderer, scene, sky: lights.sky });
   const [closed, open] = ['rooms-light', 'rooms-open'].map((name) => texture(`${DIR}${name}${small}.webp`, { generateMipmaps: false, minFilter: THREE.LinearFilter, format: THREE.RedFormat, colorSpace: THREE.NoColorSpace })); // three grey pictures one above the other: brightness, share of red, share of blue
@@ -142,8 +142,8 @@ export async function createRooms({ renderer, scene, camera, lights, light, gard
   const ID = (m) => mats.indexOf(m);
 
   // ---- parts made by hand ----
-  const info = 'attribute vec4 info; attribute vec2 uvm_; varying vec2 vUvm; varying float vRnd; flat varying int vId;', infoMain = 'vId = int(info.z + 0.5); vRnd = info.w / 127.0; vUvm = uvm_ / 512.0;';
-  const pars = `varying vec2 vUvm; varying float vRnd; flat varying int vId; ${tables}`, start = 'int id = vId; float rnd = vRnd; vec2 uvm = vUvm;';
+  const info = 'attribute vec4 info; attribute vec2 uvm_; varying vec2 vUvm; varying float vRnd, vIdNo;', infoMain = 'vIdNo = info.z; vRnd = info.w / 127.0; vUvm = uvm_ / 512.0;';
+  const pars = `varying vec2 vUvm; varying float vRnd, vIdNo;\n#define vId int(vIdNo + 0.5)\n${tables}`, start = 'int id = vId; float rnd = vRnd; vec2 uvm = vUvm;';
   const standard = (o) => new THREE.MeshStandardMaterial({ color: 0xffffff, fog: false, clippingPlanes: [cut], clipShadows: true, shadowSide: THREE.DoubleSide, ...o });
   const walls = `(KIND[vId] == ${PAINT} || KIND[vId] == ${SLABS})`; // cupboards that are cut open show their inside
   const flat = dress(standard({ name: 'Rooms_flat', side: THREE.DoubleSide }), uniforms, {
@@ -166,8 +166,8 @@ export async function createRooms({ renderer, scene, camera, lights, light, gard
   sheerDepth.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('void main() {', 'void main() { vec3 q_ = fract(gl_FragCoord.xyx * 0.1031); q_ += dot(q_, q_.yzx + 33.33); if (fract((q_.x + q_.y) * q_.z) < 0.42) discard;'); };
   const pane = new THREE.ShaderMaterial({
     name: 'Rooms_glass', transparent: true, depthWrite: false, side: THREE.DoubleSide, clipping: true, clippingPlanes: [cut], uniforms, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    vertexShader: `#include <common>\n#include <clipping_planes_pars_vertex>\nattribute vec4 info; varying vec3 vPos, vNor; flat varying int vId;\nvoid main() { vec2 o = info.xy / 127.0; vec3 n = vec3(o, 1.0 - abs(o.x) - abs(o.y)); if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0); vNor = normalize(n); vId = int(info.z + 0.5); vPos = (modelMatrix * vec4(position, 1.0)).xyz; vec4 mvPosition = viewMatrix * vec4(vPos, 1.0); gl_Position = projectionMatrix * mvPosition;\n#include <clipping_planes_vertex>\n}`,
-    fragmentShader: `#include <common>\n#include <clipping_planes_pars_fragment>\nvarying vec3 vPos, vNor; flat varying int vId; ${REFLECTION_GLSL}${MIRROR_GLSL}\nvoid main() {\n#include <clipping_planes_fragment>\n vec3 n = normalize(vNor), v = normalize(cameraPosition - vPos); if (dot(n, v) < 0.0) n = -n; float s = 1.0 - max(dot(n, v), 0.0), fr = vId == ${ID('mirror')} ? 1.0 : 0.076 + 0.924 * s * s * s * s * s; vec3 seen = roomView(vPos, n, reflect(-v, n), vId == ${ID('frost')} ? 0.35 : 0.0, vec3(${f(0.12 * CONFIG.unit)})), glass; if (vId == ${ID('mirror')} && inMirror(vPos, n, glass)) seen = glass; gl_FragColor = vec4(seen * fr * (vId == ${ID('mirror')} ? vec3(0.90, 0.92, 0.91) : vec3(1.0)), vId == ${ID('mirror')} ? 1.0 : 1.0 - (1.0 - fr) * (vId == ${ID('frost')} ? 0.86 : 0.95)); }`,
+    vertexShader: `#include <common>\n#include <clipping_planes_pars_vertex>\nattribute vec4 info; varying vec3 vPos, vNor; varying float vIdNo;\nvoid main() { vec2 o = info.xy / 127.0; vec3 n = vec3(o, 1.0 - abs(o.x) - abs(o.y)); if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0); vNor = normalize(n); vIdNo = info.z; vPos = (modelMatrix * vec4(position, 1.0)).xyz; vec4 mvPosition = viewMatrix * vec4(vPos, 1.0); gl_Position = projectionMatrix * mvPosition;\n#include <clipping_planes_vertex>\n}`,
+    fragmentShader: `#include <common>\n#include <clipping_planes_pars_fragment>\nvarying vec3 vPos, vNor; varying float vIdNo; ${REFLECTION_GLSL}${MIRROR_GLSL}\nvoid main() {\n#include <clipping_planes_fragment>\n int vId = int(vIdNo + 0.5); vec3 n = normalize(vNor), v = normalize(cameraPosition - vPos); if (dot(n, v) < 0.0) n = -n; float s = 1.0 - max(dot(n, v), 0.0), fr = vId == ${ID('mirror')} ? 1.0 : 0.076 + 0.924 * s * s * s * s * s; vec3 seen = roomView(vPos, n, reflect(-v, n), vId == ${ID('frost')} ? 0.35 : 0.0, vec3(${f(0.12 * CONFIG.unit)})), glass; if (vId == ${ID('mirror')} && inMirror(vPos, n, glass)) seen = glass; gl_FragColor = vec4(seen * fr * (vId == ${ID('mirror')} ? vec3(0.90, 0.92, 0.91) : vec3(1.0)), vId == ${ID('mirror')} ? 1.0 : 1.0 - (1.0 - fr) * (vId == ${ID('frost')} ? 0.86 : 0.95)); }`,
   });
 
   const group = new THREE.Group(), parts = []; group.name = 'Rooms'; group.visible = false;
@@ -182,7 +182,7 @@ export async function createRooms({ renderer, scene, camera, lights, light, gard
     else { const [thin, thick] = split(g, (id) => id === ID('sheer')), a = g.clone(); if (thick.length) { g.setIndex(thick); put(g, cloth); } if (thin.length) { a.setIndex(thin); put(a, sheer, 4).customDepthMaterial = sheerDepth; } }
   }
 
-  const mirrors = createMirrors({ renderer, scene, camera, group, meshes: parts.filter((m) => m.material === pane), id: ID('mirror'), solid: parts.filter((m) => m.material === flat || m.material === corner), tops: [{ id: ID('granite'), height: 0.86, reach: 2.5 }, { id: ID('lobbytile'), height: 0 }], leaveOut: garden }); Object.assign(uniforms, mirrors.uniforms); let here = null;
+  const mirrors = createMirrors({ renderer, scene, camera, post, group, meshes: parts.filter((m) => m.material === pane), id: ID('mirror'), solid: parts.filter((m) => m.material === flat || m.material === corner), tops: [{ id: ID('granite'), height: 0.86, reach: 2.5 }, { id: ID('lobbytile'), height: 0 }], leaveOut: garden }); Object.assign(uniforms, mirrors.uniforms); let here = null;
 
   // ---- furniture ----
   const wide = 512, data = (key) => { const a = file.arrays(key).l.array, rows = Math.ceil(a.length / 4 / wide), out = new Uint8Array(wide * rows * 4); out.set(a); const t = new THREE.DataTexture(out, wide, rows, THREE.RGBAIntegerFormat, THREE.UnsignedByteType); t.internalFormat = 'RGBA8UI'; t.needsUpdate = true; return t; };

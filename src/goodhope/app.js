@@ -33,12 +33,12 @@ function siteHeight() {
 
 export async function startGoodHope({ hero, dock = null, onProgress = () => {}, onStatus = () => {} }) {
   const stage = hero.querySelector('#stage');
-  const { renderer, scene, camera, onResize } = createScene(stage);
+  const { renderer, scene, camera, setShare, onResize } = createScene(stage);
   onDownload((share) => onProgress(share * 0.85));
   const lights = setupLighting(scene, renderer); lights.sunLight = lights.sun.color.clone().multiplyScalar(lights.sun.intensity / Math.PI); // shared by plants, grass and people
   const post = createPost(renderer, scene, camera);
-  onResize((w, h) => post.setSize(w, h));
-  const perf = createPerformance(renderer, stage, { onPixelRatio: () => post.setSize(stage.clientWidth, stage.clientHeight) });
+  onResize(() => post.setSize());
+  const perf = createPerformance({ renderer, container: stage, camera, post, setShare });
   renderer.localClippingEnabled = true;
   renderer.shadowMap.autoUpdate = false; // nothing in the big shadow map moves: it is drawn once
   renderer.info.autoReset = false;
@@ -78,7 +78,7 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
   onStatus('Preparing the model…'); onProgress(0.9);
   await Promise.all([lights.ready, light.ready, shell.ready, around.ready, grass.ready, windows.ready]);
   const fit = fitSun();
-  const compile = () => { const before = renderer.getRenderTarget(); renderer.setRenderTarget(post.composer.readBuffer); try { return renderer.compileAsync(scene, camera); } finally { renderer.setRenderTarget(before); } };
+  const compile = () => { const before = renderer.getRenderTarget(); renderer.setRenderTarget(post.picture); try { return renderer.compileAsync(scene, camera); } finally { renderer.setRenderTarget(before); } };
   await compile();
 
   /** Everything that stands still goes into the sun's shadow map once. Leaves have a simpler copy for that on a layer of their own, which only this camera sees; it looks away from the site. */
@@ -90,16 +90,16 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
 
   /** The furnished floor is fetched when somebody wants to look inside. */
   let rooms = null, ui = null;
-  async function loadRooms() { const { createRooms } = await import('./rooms.js'); rooms = await createRooms({ renderer, scene, camera, lights, light, garden: [plants.group, grass.group, vehicles.group, people.group] }); scene.add(rooms.group); return rooms; }
+  async function loadRooms() { const { createRooms } = await import('./rooms.js'); rooms = await createRooms({ renderer, scene, camera, post, lights, light, garden: [plants.group, grass.group, vehicles.group, people.group] }); scene.add(rooms.group); return rooms; }
   const tour = createTour({ renderer, scene, camera, lights, post, light, shell, glass, windows, plants, people, traffic: vehicles.traffic, rig, map, loadRooms, fitSun, soften, drawShadows, onStatus: (text) => ui?.status(text) });
 
   vehicles.traffic.guest = people.guest = () => (tour.state.mode === 'walk' ? rig.eye.at : null); // cars and people heed a visitor on foot
   const clock = new THREE.Clock(); let now = 0;
   function draw(t = now, dt = 0) {
     renderer.info.reset(); rig.update(dt); tour.update(dt); trees.update(t, camera); plants.update(t, camera); grass.update(t); vehicles.traffic.update(dt); vehicles.update(camera); people.update(dt, camera); birds.update(t, camera); ui?.update(dt);
-    light.drawMoving([...vehicles.moving, ...people.moving]); post.update(t); post.render();
+    light.drawMoving([...vehicles.moving, ...people.moving]); post.update(t); perf.look(); post.render();
   }
-  function frame() { const dt = Math.min(clock.getDelta(), 0.1); now += dt; if (perf.tick()) draw(now, dt); }
+  function frame() { const dt = Math.min(clock.getDelta(), 0.1); now += dt; if (perf.tick()) perf.frame(() => draw(now, dt)); }
   const app = { THREE, CONFIG, QUALITY, OUTSIDE, renderer, scene, camera, lights, light, shell, glass, windows, forest, trees, plants, grass, vehicles, people, map, birds, post, perf, rig, tour, draw, drawShadows, fit, fitSun, get rooms() { return rooms; }, get ui() { return ui; } };
   if (dock) ui = createUi({ hero, stage, app, dock });
   onProgress(1);

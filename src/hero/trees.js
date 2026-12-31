@@ -91,14 +91,14 @@ const VERT = /* glsl */`
   attribute vec4 aPos;   // x, y, z of the foot, scale
   attribute vec4 aKind;  // type, mirrored, brightness, hue
   uniform vec4 uShape[TYPES]; uniform float uCrown[TYPES]; uniform vec3 uMatchSun[TYPES], uMatchSky[TYPES]; uniform vec2 uSide, uFade, uWind;
-  flat varying vec3 vMatchSun, vMatchSky; varying vec3 vWorld, vN, vT, vB, vTint; varying vec4 vLight; varying vec2 vUv2, vVary; varying float vFade; flat varying vec4 vCrown; flat varying int vKind;
+  varying vec3 vMatchSun, vMatchSky, vWorld, vN, vT, vB, vTint; varying vec4 vLight, vCrown; varying vec2 vUv2, vVary; varying float vFade, vPart;
   ${OCT_GLSL}
   void main() {
     int type = int(aKind.x + 0.5); float s = aPos.w; vec3 p = position;
-    float h = p.z * s; vKind = int(aFace.w + 0.5);
+    float h = p.z * s; vPart = aFace.w;
     float gust = 0.5 + 0.5 * sin(uWind.x * 0.31 + aPos.x * 0.021 + aPos.z * 0.017), a = uWind.x + aPos.x * 0.9 + aPos.z * 0.7; // the whole crown leans, bunches of leaves flutter
     p.xy += uWind.y * h * h * (0.4 + gust) * 0.00042 * vec2(sin(a * 0.9), cos(a * 0.77));
-    if (vKind >= 8) p += uWind.y * (0.3 + gust) * 0.013 * vec3(sin(uWind.x * 2.3 + p.x * 2.1 + p.z * 1.7), cos(uWind.x * 1.9 + p.y * 2.3 + p.z), sin(uWind.x * 2.9 + p.x * 1.3 - p.y * 1.9));
+    if (vPart > 7.5) p += uWind.y * (0.3 + gust) * 0.013 * vec3(sin(uWind.x * 2.3 + p.x * 2.1 + p.z * 1.7), cos(uWind.x * 1.9 + p.y * 2.3 + p.z), sin(uWind.x * 2.9 + p.x * 1.3 - p.y * 1.9));
     vWorld = aPos.xyz + toWorld(mirrorTree(p, uSide, aKind.y)) * s;
     vec3 n = normalize(aFace.xyz), t = normalize(aSide.xyz + vec3(1e-4)), b = cross(n, t);
     vN = toWorld(mirrorTree(n, uSide, aKind.y)); vT = toWorld(mirrorTree(t, uSide, aKind.y)); vB = toWorld(mirrorTree(b, uSide, aKind.y));
@@ -138,13 +138,13 @@ const FRAG = /* glsl */`
   #include <common>
   #include <fog_pars_fragment>
   uniform sampler2D tLeaf, tFacing, tFlecks; uniform sampler2DArray tBark; uniform vec2 uSheet, uTune; uniform float uColour, uBounce; uniform vec3 uSunColor, uSkyColor, uBounceTint;
-  flat varying vec3 vMatchSun, vMatchSky; varying vec3 vWorld, vN, vT, vB, vTint; varying vec4 vLight; varying vec2 vUv2, vVary; varying float vFade; flat varying vec4 vCrown; flat varying int vKind;
+  varying vec3 vMatchSun, vMatchSky, vWorld, vN, vT, vB, vTint; varying vec4 vLight, vCrown; varying vec2 vUv2, vVary; varying float vFade, vPart;
   ${SITE_LIGHT_GLSL}${SOLID}
   ${COVER_GLSL}
   float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }${SUN_MAP}
   void main() {
     if (vFade > 0.0 && ign(gl_FragCoord.xy) <= vFade) discard; // the forest's photograph of this tree fills these pixels
-    float alpha = 1.0, thin = 0.0, gloss = 0.0; vec3 colour = vec3(0.0), N = normalize(vN), n = N, toCam = normalize(cameraPosition - vWorld);
+    int vKind = int(vPart + 0.5); float alpha = 1.0, thin = 0.0, gloss = 0.0; vec3 colour = vec3(0.0), N = normalize(vN), n = N, toCam = normalize(cameraPosition - vWorld);
     if (vKind >= 8) {
       vec4 t = texture2D(tLeaf, vUv2); alpha = leafCover(t.a, vUv2 * uSheet, vKind == 8); if (alpha < 0.08) discard;
       vec2 q = texture2D(tFacing, vUv2).rg * 2.0 - 1.0; float side = dot(N, toCam) < 0.0 ? -1.0 : 1.0;

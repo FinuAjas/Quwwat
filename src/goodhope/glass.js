@@ -20,10 +20,10 @@ const VERT = /* glsl */`
   #include <common>
   #include <fog_pars_vertex>
   #include <clipping_planes_pars_vertex>
-  attribute vec4 info; attribute vec2 js; varying vec3 vN; varying vec2 vJs; flat varying int vId;
+  attribute vec4 info; attribute vec2 js; varying vec3 vN; varying vec2 vJs; varying float vId;
   void main() {
     vec2 o = info.xy / 127.0; vec3 n = vec3(o, 1.0 - abs(o.x) - abs(o.y)); if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
-    vN = normalize(n); vJs = js / 512.0; vId = int(info.z + 0.5);
+    vN = normalize(n); vJs = js / 512.0; vId = info.z;
     vec4 mvPosition = viewMatrix * (modelMatrix * vec4(position, 1.0)); gl_Position = projectionMatrix * mvPosition;
     #include <clipping_planes_vertex>
     #include <fog_vertex>
@@ -32,7 +32,7 @@ const FRAG = /* glsl */`
   #include <common>
   #include <fog_pars_fragment>
   #include <clipping_planes_pars_fragment>
-  uniform float uMirror, uThrough; uniform vec2 uStorey; uniform vec3 uSun; varying vec3 vN; varying vec2 vJs; flat varying int vId;
+  uniform float uMirror, uThrough; uniform vec2 uStorey; uniform vec3 uSun; varying vec3 vN; varying vec2 vJs; varying float vId;
   ${AROUND_GLSL}${NOISE_GLSL}
   void main() {
     #include <clipping_planes_fragment>
@@ -51,7 +51,7 @@ const FRAG = /* glsl */`
     #else // clear and dark panes: reflection + what is behind
       if (!gl_FrontFacing) n = -n;
       n = normalize(n + (vec3(nA(q, 1.3), nA(q + 7.0, 1.3), nA(q + 13.0, 1.3)) - 0.5) * 0.006);
-      float s = 1.0 - max(dot(n, v), 0.0), fr = 0.076 + 0.924 * s * s * s * s * s; vec3 tint = vId == ID_SMOKE ? vec3(0.16, 0.175, 0.195) : vec3(0.93, 0.955, 0.945);
+      float s = 1.0 - max(dot(n, v), 0.0), fr = 0.076 + 0.924 * s * s * s * s * s; vec3 tint = int(vId + 0.5) == ID_SMOKE ? vec3(0.16, 0.175, 0.195) : vec3(0.93, 0.955, 0.945);
       float m = p.y > uStorey.x && p.y < uStorey.y ? uMirror : 1.0; // panes of the storey one is in, or looks into from above, mirror less
       vec3 c = haze(aroundView(reflect(-v, n), 0.0), p) * fogColor * fr * m;
       gl_FragColor = vec4(c, 1.0 - (1.0 - fr * m) * tint.g);

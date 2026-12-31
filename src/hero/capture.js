@@ -72,7 +72,7 @@ const POSTERS = [
 export async function savePosters(renderer, camera, post, prepare = () => {}, quality = 0.45) {
   const canvas = renderer.domElement;
   const saved = { size: renderer.getSize(new THREE.Vector2()), ratio: renderer.getPixelRatio(), pos: camera.position.clone(), quat: camera.quaternion.clone() };
-  const setFrame = (w, h) => { renderer.setSize(w, h, false); post.setSize(w, h); frameCamera(camera, w, h); };
+  const setFrame = (w, h) => { renderer.setSize(w, h, false); post.setSize(); frameCamera(camera, w, h); };
   const target = new THREE.Vector3(), out = [];
   renderer.setPixelRatio(1);
   try {

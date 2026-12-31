@@ -31,7 +31,7 @@ async function run() {
   async function shoot({ name, target: t, position, fov = 35 }) {
     const [w, h] = SIZE;
     renderer.setPixelRatio(1);
-    renderer.setSize(w, h, false); post.setSize(w, h);
+    renderer.setSize(w, h, false); post.setSize(); post.setSharpness(1);
     camera.clearViewOffset(); camera.aspect = w / h; camera.fov = fov; camera.updateProjectionMatrix();
     camera.position.fromArray(position); camera.lookAt(target.fromArray(t)); camera.updateMatrixWorld();
     motion.update(T); detail(camera);

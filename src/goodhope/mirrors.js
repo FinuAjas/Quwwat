@@ -43,11 +43,11 @@ function findTops(meshes, tops) {
   return list;
 }
 
-export function createMirrors({ renderer, scene, camera, group, meshes, id, solid = [], tops = [], leaveOut = [] }) {
+export function createMirrors({ renderer, scene, camera, post, group, meshes, id, solid = [], tops = [], leaveOut = [] }) {
   const list = [...find(meshes, id), ...findTops(solid, tops)], target = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: QUALITY.fullPictures ? 4 : 0 }), eye = new THREE.PerspectiveCamera();
   const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true; // while the mirror's picture is drawn, nothing may read from it
   const uniforms = { tMirror: { value: target.texture }, uMirrorView: { value: new THREE.Matrix4() }, uMirrorPlane: { value: new THREE.Vector4(0, 0, 0, 9999) } };
-  const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), size = new THREE.Vector2(), v = new THREE.Vector3(), at = new THREE.Vector3(), up = new THREE.Vector3(), box = new THREE.Box3(), plane = new THREE.Plane(), clip = new THREE.Vector4(), q = new THREE.Vector4(); let turn = 0;
+  const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), v = new THREE.Vector3(), at = new THREE.Vector3(), up = new THREE.Vector3(), box = new THREE.Box3(), plane = new THREE.Plane(), clip = new THREE.Vector4(), q = new THREE.Vector4(); let turn = 0;
   function choose(zone) {
     frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); let best = null, most = 0.02;
     for (const m of list) {
@@ -68,7 +68,7 @@ export function createMirrors({ renderer, scene, camera, group, meshes, id, soli
       // nothing between that eye and the mirror may be drawn: the mirror itself becomes the near end of the view
       plane.setFromNormalAndCoplanarPoint(m.normal, v.copy(m.normal).multiplyScalar(offset + (m.level ? 0.0008 : 0.004))).applyMatrix4(eye.matrixWorldInverse); clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant); const e = eye.projectionMatrix.elements;
       q.set((Math.sign(clip.x) + e[8]) / e[0], (Math.sign(clip.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); clip.multiplyScalar(2 / clip.dot(q)); e[2] = clip.x; e[6] = clip.y; e[10] = clip.z + 1; e[14] = clip.w; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
-      renderer.getDrawingBufferSize(size).multiplyScalar(QUALITY.fullPictures ? 0.75 : 0.5).round(); if (target.width !== size.x || target.height !== size.y) target.setSize(size.x, size.y);
+      const [w, h] = [post.picture.width, post.picture.height].map((n) => Math.max(1, Math.round(n * (QUALITY.fullPictures ? 0.75 : 0.5)))); if (target.width !== w || target.height !== h) target.setSize(w, h);
       const shown = leaveOut.filter((o) => o.visible), before = renderer.getRenderTarget(); for (const o of shown) o.visible = false; const plane0 = uniforms.uMirrorPlane.value.w; uniforms.uMirrorPlane.value.w = 9999; uniforms.tMirror.value = blank;
       renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, eye); renderer.setRenderTarget(before); uniforms.uMirrorPlane.value.w = plane0; uniforms.tMirror.value = target.texture; for (const o of shown) o.visible = true;
     },

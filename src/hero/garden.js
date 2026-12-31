@@ -24,9 +24,9 @@ function lightTexture(rows) {
   return t;
 }
 const AROUND_GLSL = /* glsl */`
-  uniform sampler2D tAround; flat varying int vRow;
+  uniform sampler2D tAround; varying float vRow;
   vec3 around(vec3 n) { // z south, x east, y up
-    vec3 w = n * n; return w.z * texelFetch(tAround, ivec2(n.z > 0.0 ? 0 : 1, vRow), 0).rgb + w.x * texelFetch(tAround, ivec2(n.x > 0.0 ? 3 : 2, vRow), 0).rgb + w.y * texelFetch(tAround, ivec2(n.y > 0.0 ? 4 : 5, vRow), 0).rgb;
+    vec3 w = n * n; int row = int(vRow + 0.5); return w.z * texelFetch(tAround, ivec2(n.z > 0.0 ? 0 : 1, row), 0).rgb + w.x * texelFetch(tAround, ivec2(n.x > 0.0 ? 3 : 2, row), 0).rgb + w.y * texelFetch(tAround, ivec2(n.y > 0.0 ? 4 : 5, row), 0).rgb;
   }`;
 
 /** Leaf material: colour, outline and leaf directions from the picture sheet, sunlight on and through the leaves. */
@@ -36,19 +36,19 @@ function leafMaterial(uniforms) {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 aFace, aSide, aLight; attribute float aRow; uniform vec2 uWind; varying vec3 vN, vT, vB, vPos; varying vec2 vLeaf, vOpen; flat varying int vRow, vKind;`)
+        attribute vec4 aFace, aSide, aLight; attribute float aRow; uniform vec2 uWind; varying vec3 vN, vT, vB, vPos; varying vec2 vLeaf, vOpen; varying float vRow, vPart;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         mat3 turn = mat3(modelMatrix) * mat3(instanceMatrix); vec3 foot = instanceMatrix[3].xyz;
-        vN = normalize(turn * aFace.xyz); vT = normalize(turn * aSide.xyz); vB = cross(vN, vT); vLeaf = uv; vOpen = aLight.yz * aLight.yz; vRow = int(aRow + 0.5); vKind = int(aFace.w + 0.5);
-        transformed.xz += uWind.y * transformed.y * (vKind == 7 ? 0.10 : 0.012) * vec2(sin(uWind.x * 1.7 + foot.x * 0.6 + foot.z * 0.45 + transformed.x * 3.0), cos(uWind.x * 1.3 + foot.x * 0.5 - foot.z * 0.7 + transformed.z * 3.0));`)
+        vN = normalize(turn * aFace.xyz); vT = normalize(turn * aSide.xyz); vB = cross(vN, vT); vLeaf = uv; vOpen = aLight.yz * aLight.yz; vRow = aRow; vPart = aFace.w;
+        transformed.xz += uWind.y * transformed.y * (aFace.w == 7.0 ? 0.10 : 0.012) * vec2(sin(uWind.x * 1.7 + foot.x * 0.6 + foot.z * 0.45 + transformed.x * 3.0), cos(uWind.x * 1.3 + foot.x * 0.5 - foot.z * 0.7 + transformed.z * 3.0));`)
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
         vPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D tLeaf, tFacing, tFlecks; uniform vec2 uSheet; uniform float uColour; uniform vec3 uSunWay; varying vec3 vN, vT, vB, vPos; varying vec2 vLeaf, vOpen; flat varying int vKind; vec3 leafThrough, leafN; float leafSun;
+        uniform sampler2D tLeaf, tFacing, tFlecks; uniform vec2 uSheet; uniform float uColour; uniform vec3 uSunWay; varying vec3 vN, vT, vB, vPos; varying vec2 vLeaf, vOpen; varying float vPart; vec3 leafThrough, leafN; float leafSun;
         ${AROUND_GLSL} ${COVER_GLSL}`)
       .replace('#include <map_fragment>', `
-        vec3 N = normalize(vN); leafN = N; leafThrough = vec3(0.0); float front = dot(N, cameraPosition - vPos) < 0.0 ? -1.0 : 1.0, open = front > 0.0 ? vOpen.x : vOpen.y;
+        int vKind = int(vPart + 0.5); vec3 N = normalize(vN); leafN = N; leafThrough = vec3(0.0); float front = dot(N, cameraPosition - vPos) < 0.0 ? -1.0 : 1.0, open = front > 0.0 ? vOpen.x : vOpen.y;
         if (vKind >= 7) {
           vec4 t = texture2D(tLeaf, vLeaf); diffuseColor.a = leafCover(t.a, vLeaf * uSheet, vKind == 7); if (diffuseColor.a < 0.08) discard;
           vec2 q = texture2D(tFacing, vLeaf).rg * 2.0 - 1.0; leafN = normalize(vT * q.x + vB * q.y + N * sqrt(max(1.0 - dot(q, q), 0.05))) * front;
@@ -83,8 +83,8 @@ function rockMaterial(uniforms) {
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aPaint; attribute float aRow; varying vec4 vPaint; varying vec3 vP, vNo; varying mat3 vTurn; flat varying int vRow;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaint = aPaint; vP = position; vNo = normal; vTurn = mat3(modelMatrix) * mat3(instanceMatrix); vRow = int(aRow + 0.5);');
+      .replace('#include <common>', '#include <common>\nattribute vec4 aPaint; attribute float aRow; varying vec4 vPaint; varying vec3 vP, vNo; varying mat3 vTurn; varying float vRow;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaint = aPaint; vP = position; vNo = normal; vTurn = mat3(modelMatrix) * mat3(instanceMatrix); vRow = aRow;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform sampler2D tRock, tRockNormal; varying vec4 vPaint; varying vec3 vP, vNo; varying mat3 vTurn; vec3 rockN;

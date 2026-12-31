@@ -38,14 +38,14 @@ import { CONFIG } from './config.js';
  */
 export async function startHero({ hero, page, onProgress = () => {}, onStatus = () => {} }) {
   const stage = hero.querySelector('#stage');
-  const { renderer, scene, camera, onResize } = createScene(stage);
+  const { renderer, scene, camera, setShare, onResize } = createScene(stage);
   onDownload((share) => onProgress(share * 0.85));
   const lights = setupLighting(scene, renderer);
   const ground = createGround(lights.sunDir);
   const surfaces = createSurfaces(lights.sunDir, ground);
   const post = createPost(renderer, scene, camera);
-  onResize((w, h) => post.setSize(w, h));
-  const perf = createPerformance(renderer, stage, { onPixelRatio: () => post.setSize(stage.clientWidth, stage.clientHeight) });
+  onResize(() => post.setSize());
+  const perf = createPerformance({ renderer, container: stage, camera, post, setShare });
 
   // The scenery is static and the sun never moves: render the shadow map once, on demand.
   // (Moving cars do not cast into it: the ground works their shadows out by itself, see ground.js.)
@@ -90,7 +90,7 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   // synchronously, so the previous target can be restored straight away.
   const compileFor = (...args) => {
     const prev = renderer.getRenderTarget();
-    renderer.setRenderTarget(post.composer.readBuffer);
+    renderer.setRenderTarget(post.picture);
     try { return renderer.compileAsync(...args); } finally { renderer.setRenderTarget(prev); }
   };
 
@@ -124,8 +124,9 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   const closeups = gallery ? Object.entries(CONFIG.closeups ?? {}) : [];
   const toDraw = [], drawn = [];
   partsReady.then(() => toDraw.push(...shots.map((s) => s.dataset.preset), ...closeups.map(([name]) => name)));
+  function sharp() { const s = post.sharpness; post.setSharpness(1); post.render(); post.setSharpness(s); } // with every pixel, even while the view moves
   function drawNext() { // borrows the camera and puts it back at once; the picture is encoded later
-    drawn.push(capturePresets(renderer, scene, camera, [toDraw.shift()], { large: gallery ? [1280, 800] : null, render: post.render, prepare: detail })
+    drawn.push(capturePresets(renderer, scene, camera, [toDraw.shift()], { large: gallery ? [1280, 800] : null, render: sharp, prepare: detail })
       .then((captures) => { applyThumbnails(hero, captures); return captures; })
       .catch((err) => { console.warn('Preset picture could not be rendered', err); return {}; }));
     if (gallery && !toDraw.length) Promise.all(drawn).then((all) => {
@@ -138,22 +139,26 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   }
 
   let lastDrawn = 0;
-  function frame() {
-    if (!perf.tick()) return;
+  function draw() {
     const t = clock.getElapsedTime();
-    if (toDraw.length && t - lastDrawn > 0.25) { lastDrawn = t; drawNext(); perf.ignoreFrame(); }
     renderer.info.reset(); // count draw calls across all post-processing passes of this frame
     detail(camera);
     traffic.update(t);
     motion.update(t);
     birds.update(t, camera);
-    fountain.update(t, camera, renderer.domElement.height);
+    fountain.update(t, camera, post.picture.height);
     water.update(t);
     rig.update();
     hotspots.update(t);
     post.update(t);
+    perf.look();
     post.render();
     popups.update();
+  }
+  function frame() {
+    if (!perf.tick()) return;
+    if (toDraw.length && clock.getElapsedTime() - lastDrawn > 0.25) { lastDrawn = clock.elapsedTime; drawNext(); perf.ignoreFrame(); }
+    perf.frame(draw);
   }
 
   const onViewChange = (view) => {

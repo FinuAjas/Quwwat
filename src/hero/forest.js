@@ -107,7 +107,7 @@ const VERT = /* glsl */`
   uniform float uCrown[TYPES]; // width of the crown (radius, metres at scale 1)
   uniform vec2 uSide, uFade; uniform float uGrow; uniform vec3 uSunTree;
   varying vec4 vA, vB, vC; varying vec3 vWeight, vWorld; varying vec2 vTint; varying float vFade, vSize;
-  flat varying vec4 vCell0, vCrown; flat varying vec3 vCell1; flat varying vec3 vToCam; flat varying vec2 vHill;
+  varying vec4 vCell0, vCrown; varying vec3 vCell1, vToCam; varying vec2 vHill;
   ${OCT_GLSL}
   void view(vec2 cell, vec3 q, vec3 ray, float R, out vec4 o) {
     vec3 d = octDir(cell / (FRAMES - 1.0)), r, u; octBasis(d, r, u);
@@ -156,7 +156,7 @@ const FRAG = /* glsl */`
   uniform sampler2DArray tLeaf, tShade; uniform vec4 uLight[TYPES]; // rgb: colour of sky light on the leaves, w: scale of the sunlit photograph
   uniform vec3 uSunColor, uSkyColor; uniform vec2 uTune;
   varying vec4 vA, vB, vC; varying vec3 vWeight, vWorld; varying vec2 vTint; varying float vFade, vSize;
-  flat varying vec4 vCell0, vCrown; flat varying vec3 vCell1; flat varying vec3 vToCam; flat varying vec2 vHill;
+  varying vec4 vCell0, vCrown; varying vec3 vCell1, vToCam; varying vec2 vHill;
   ${SITE_LIGHT_GLSL}${SOLID}
   void photo(vec4 v, vec2 cell, float w, inout vec4 sun, inout vec2 rest) {
     if (w < 0.004) return;

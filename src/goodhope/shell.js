@@ -121,11 +121,11 @@ export async function createShell({ file, balconies, light, lights }) {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
           attribute vec4 info; ${kind === 'flat' ? 'attribute vec2 lightUv; centroid varying vec2 vLightUv;' : kind === 'corner' ? 'attribute vec4 light; centroid varying vec3 vCorner;' : ''} ${js ? 'attribute vec2 js; varying vec2 vJs;' : ''}
-          varying vec3 vPos, vNor; varying float vRnd; flat varying int vId;`)
+          varying vec3 vPos, vNor; varying float vRnd, vId;`)
         .replace('#include <beginnormal_vertex>', `
           vec2 o_ = info.xy / 127.0; vec3 objectNormal = vec3(o_, 1.0 - abs(o_.x) - abs(o_.y)); if (objectNormal.z < 0.0) objectNormal.xy = (1.0 - abs(objectNormal.yx)) * vec2(objectNormal.x >= 0.0 ? 1.0 : -1.0, objectNormal.y >= 0.0 ? 1.0 : -1.0); objectNormal = normalize(objectNormal);`)
         .replace('#include <project_vertex>', `#include <project_vertex>
-          vPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vNor = objectNormal; vId = int(info.z + 0.5); vRnd = info.w / 127.0;
+          vPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vNor = objectNormal; vId = info.z; vRnd = info.w / 127.0;
           ${kind === 'flat' ? 'vLightUv = lightUv;' : kind === 'corner' ? `vCorner = light.rgb * light.rgb * ${f(LIGHT_MAX)};` : ''} ${js ? 'vJs = js / 512.0;' : ''}`)
         // the parapets on the roof are thin walls one also sees from behind: their shadow is looked up on the side one sees, or they would shade
         // themselves (further down, the backs of walls are only the inside of the empty building behind a window: that stays dark)
@@ -134,7 +134,7 @@ export async function createShell({ file, balconies, light, lights }) {
         .replace('#include <common>', `#include <common>
           ${tables}
           #define UNIT ${f(CONFIG.unit)}
-          varying vec3 vPos, vNor; varying float vRnd; flat varying int vId; ${kind === 'flat' ? 'centroid varying vec2 vLightUv; uniform sampler2D tLight;' : kind === 'corner' ? 'centroid varying vec3 vCorner;' : ''} ${js ? 'varying vec2 vJs;' : 'const vec2 vJs = vec2(0.0);'}
+          varying vec3 vPos, vNor; varying float vRnd, vId; ${kind === 'flat' ? 'centroid varying vec2 vLightUv; uniform sampler2D tLight;' : kind === 'corner' ? 'centroid varying vec3 vCorner;' : ''} ${js ? 'varying vec2 vJs;' : 'const vec2 vJs = vec2(0.0);'}
           uniform sampler2D tDetail, tWood, tRoad; uniform vec3 uSun, uLawn; uniform float uLamps, uCutLight; uniform vec2 uStorey;
           ${NOISE_GLSL}${MOVING_GLSL}${level ? '' : PLAN_GLSL}${level ? GROUND_LIGHT_GLSL + FINE_GLSL : ''}${JOINTS_GLSL}
           float rough = 0.7, metal = 0.0, spec = 1.0, bump = 0.0, sunlit = 1.0; vec2 beyond = vec2(1.0); vec3 glow = vec3(0.0), still = vec3(0.0);`)
@@ -142,7 +142,7 @@ export async function createShell({ file, balconies, light, lights }) {
         .replace('#include <color_fragment>', `${level ? '' : `if (vPos.y > uStorey.x && vPos.y < uStorey.y) { vec4 f_ = inFlat(vPos); vec2 e_ = vec2(${LIVING('b', 1.622)}, ${LIVING('c', -2.972)}); if (f_.z < 3.5 && f_.x > e_.x && f_.x < e_.y && f_.y > 2.872 && f_.y < 7.878) discard; } // the outer wall of the red tower would show in two living rooms
             if (uCutLight > 0.0 && !gl_FrontFacing) { gl_FragColor = vec4(vec3(0.045, 0.060, 0.052) * uCutLight, 1.0); return; } // the inside of a cut wall`}
           {
-            vec3 p = vPos, gn = normalize(vNor), c = vec3(0.5); int id = vId; float rnd = vRnd;
+            vec3 p = vPos, gn = normalize(vNor), c = vec3(0.5); int id = int(vId + 0.5); float rnd = vRnd;
             ${level ? LEVEL : WALLS}
             ${kind === 'flat' ? `still = textureLod(tLight, vLightUv, 0.0).rgb; still *= still * ${f(LIGHT_MAX)};` : kind === 'corner' ? 'still = vCorner;' : 'vec4 g = groundLight(p.xz); still = g.rgb; beyond = vec2(g.a, inShadowMap());'}
             diffuseColor.rgb = c;

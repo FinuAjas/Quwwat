@@ -109,18 +109,10 @@ const THREE_MODULES = [
   'build/three.module.js',
   'examples/jsm/loaders/GLTFLoader.js',
   'examples/jsm/controls/OrbitControls.js',
-  'examples/jsm/postprocessing/EffectComposer.js',
-  'examples/jsm/postprocessing/UnrealBloomPass.js',
   'examples/jsm/renderers/CSS2DRenderer.js',
   'examples/jsm/libs/meshopt_decoder.module.js',
   // imported by the modules above: listed too, so they do not wait for their importer to arrive
   'examples/jsm/utils/BufferGeometryUtils.js',
-  'examples/jsm/postprocessing/Pass.js',
-  'examples/jsm/postprocessing/RenderPass.js',
-  'examples/jsm/postprocessing/ShaderPass.js',
-  'examples/jsm/postprocessing/MaskPass.js',
-  'examples/jsm/shaders/CopyShader.js',
-  'examples/jsm/shaders/LuminosityHighPassShader.js',
 ];
 
 const pending = new Map(); // absolute URL -> Promise<ArrayBuffer>
