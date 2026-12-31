@@ -40,5 +40,9 @@ export function roomView(flat, name, level) {
   return { name: v.name, pos: new THREE.Vector3(px, py, pz), target: new THREE.Vector3(tx, ty, tz), fov: lens(upright ? v.phone[0] : v.mm), shift: upright ? v.phone[1] : v.shift };
 }
 
-/** The opened building: floor `n` seen from above; on upright screens from further away, and above the panels. */
-export const opened = (n) => (isNarrowView() ? fromPlan({ pos: [6.1, -15.2, floorHeight(n) + 44.5], target: [14.6, 7.3, floorHeight(n) + 0.5], mm: 33, shift: -0.24 }) : fromPlan({ pos: [7.6, -11.2, floorHeight(n) + 36.8], target: [14.6, 7.3, floorHeight(n) + 0.5], mm: 33 }));
+/** The opened building: floor `n` seen from above; on upright screens from further away, and above the panels. In squarer windows a little further away; there and on phones held sideways also to the side, clear of the panel at the left. */
+export function opened(n) {
+  const y = floorHeight(n); if (isNarrowView()) return fromPlan({ pos: [6.1, -15.2, y + 44.5], target: [14.6, 7.3, y + 0.5], mm: 33, shift: -0.24 });
+  const sideways = innerHeight <= 480, far = THREE.MathUtils.clamp((sideways ? 750 : 1.6 * innerHeight) / innerWidth, 1, 1.25), aside = (sideways ? 4 : 0) + (far - 1) * 12, target = [14.6 - 0.935 * aside, 7.3 + 0.354 * aside, y + 0.5];
+  return fromPlan({ pos: [target[0] - 7 * far, target[1] - 18.5 * far, target[2] + 36.3 * far], target, mm: 33 });
+}

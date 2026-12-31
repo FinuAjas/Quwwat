@@ -110,6 +110,7 @@
 .hero--flats:fullscreen .hero__copy { opacity: 1; pointer-events: none; }
 .hero--flats:fullscreen .minimap, .hero--flats:fullscreen .where { top: 34px; }
 @media (max-width: 1280px) { .dock .shot { width: 100px; height: 62px; } .hero--flats .hero__copy { max-width: min(420px, calc(100% - 2 * var(--gutter) - 690px)); } }
+@media (max-width: 1280px), (max-height: 700px) { .look { width: 240px; padding: 14px; } .look h2 { font-size: 21px; } .look p { display: none; } } /* small, so that the opened flats stay in view */
 @media (max-width: 1100px), (max-height: 700px) {
   .where { width: 236px; }
   .keys p { font-size: 13px; }
@@ -117,7 +118,6 @@
 @media (max-width: 1100px) {
   .hero--flats .hero__copy { bottom: 210px; max-width: 420px; }
   .hero--flats .hero__logo { height: 118px; }
-  .look { bottom: 126px; }
   .keys { bottom: 126px; }
 }
 @media (max-width: 760px) and (min-height: 481px) {
@@ -155,6 +155,7 @@
   .dock { bottom: 12px; padding: 8px; } .dock .views__tab { padding: 8px 14px; font-size: 13px; } .dock .shot { width: 84px; height: 46px; }
   .dock .shot span { left: 7px; right: 0; bottom: 5px; font-size: 11px; letter-spacing: -.01em; white-space: nowrap; }
   .where .stack > div > span { display: none; } .where .stack { gap: 8px; margin-top: 0; }
+  .where .seg, .look .seg { gap: 5px; } .where .seg button, .look .seg button { min-width: 0; }
   .minimap { width: 120px; top: 84px; } .where, .look { top: 84px; bottom: auto; width: 210px; padding: 10px; } .stick { bottom: 24px; left: 24px; }
 }
 @media (prefers-reduced-motion: reduce) { .dock, .panel-glass { animation: none; } }
