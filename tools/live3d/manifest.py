@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """
-Writes the download list of the 3D scene (names and sizes) into src/hero/prefetch.js, and checks it.
+Writes the download list of the 3D scene (names and sizes, and the scene's own code) into src/hero/prefetch.js, and checks it.
 Models that gzip makes clearly smaller also get a packed copy, <name>.gz: that is what visitors download.
 
-    python tools/live3d/manifest.py            # after adding, removing or replacing a file in public/live3d
+    python tools/live3d/manifest.py            # after adding, removing or replacing a file in public/live3d or a module in src/hero
     python tools/live3d/manifest.py --check    # only compare; exit code 1 when the list is out of date
 
 Three lists: files for everyone, for every tier but low ("full") and only for the tier low ("small").
 """
 import gzip
 import json
+import posixpath
 import re
 import sys
 from pathlib import Path
@@ -21,6 +22,7 @@ CODE = ROOT / 'src' / 'hero' / 'prefetch.js'
 FULL = re.compile(r'^(plants/(trees\.|bark)|ground-light\.webp|sky/sky-horizon\.webp)')
 SMALL = re.compile(r'^(ground-light|sky/sky-horizon)-small\.webp')
 LATER = re.compile(r'^(people-near\.|trees/128/)')  # fetched once the scene is on screen (people.js, forest.js)
+IMPORT = re.compile(r"^\s*(?:import\s*(?:[^;'\"]*?\sfrom\s*)?|export\s*[^;'\"=]*?\sfrom\s*)['\"](\.[^'\"]+\.js)['\"]", re.M)
 MODEL = re.compile(r'\.(glb|bin)$')  # hosts compress .json themselves; pictures are compressed already
 
 
@@ -46,6 +48,23 @@ def packed(write=False, folder=LIVE):
                 raise SystemExit(f'OUT OF DATE: {copy.name} belongs to no file — run {sys.argv[0]}')
             copy.unlink()
     return out
+
+
+def modules(entry, swap={}):
+    """`entry` (a path in src/) and every module it imports, the nearest first. `swap`: what the page's import map puts in place of a module."""
+    found, todo = [], [entry]
+    while todo:
+        name = swap.get(todo[0], todo[0])
+        todo.pop(0)
+        if name in found:
+            continue
+        found.append(name)
+        todo += [posixpath.normpath(posixpath.join(posixpath.dirname(name), other)) for other in IMPORT.findall((ROOT / 'src' / name).read_text(encoding='utf-8'))]
+    return found
+
+
+def with_modules(code, names):
+    return re.sub(r'(<modules> \*/).*?(/\* </modules>)', lambda m: m[1] + ', '.join(f"'{name}'" for name in names) + m[2], code, flags=re.S)
 
 
 def lists(copies):
@@ -76,6 +95,7 @@ def main():
     new = re.sub(r'  // <files>.*?// </files>', lambda _: block(found), code, flags=re.S)
     names = ''.join(f"  '{name}',\n" for name in copies)
     new = re.sub(r'  // <packed>.*?  // </packed>', lambda _: f'  // <packed>\n{names}  // </packed>', new, flags=re.S)
+    new = with_modules(new, [name.removeprefix('hero/') for name in modules('hero/app.js')])
     total = {k: sum(v.values()) for k, v in found.items()}
     print(f"desktop {(total['all'] + total['full']) / 1024:.1f} MB, phone {(total['all'] + total['small']) / 1024:.1f} MB "
           f"({len(found['all'])} files for everyone, {len(found['full'])} more on desktops, {len(found['small'])} on phones)")

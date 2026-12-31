@@ -51,7 +51,7 @@ Run in this folder, in this order. A step can be repeated alone when nothing bef
 | 13* | `windows.py` | the rooms as seen through the windows from outside (`windows.py 29 3` only takes these two again; the numbers are those of `OPENINGS` in `src/goodhope/windows.js`) |
 | 14 | `balconies.py` | balcony furniture, and the lobby round the lift, for every floor |
 | 15* | `stills.py` | still pictures and the small pictures on the buttons (`public/assets/images/good-hope/3d/`) |
-| last | `manifest.py` | the download list in `src/goodhope/downloads.js`, and packed copies (`.gz`) of the large files; `--check` only compares |
+| last | `manifest.py` | the lists in `src/goodhope/downloads.js`: the model's files and the page's own code (run it after adding a module, too), and packed copies (`.gz`) of the large files; `--check` only compares. The order of the downloads (`ORDER`) is written by hand: what the model needs first comes first |
 
 Only some plants changed: `plants_pack.py light own <names>`, then `write`; a new kind of plant also has to be added to
 `NOT_SOLID` in `plants_light.py`, or it stands in its own light and turns black (`plants_pack.py light place` works out only

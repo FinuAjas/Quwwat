@@ -8,7 +8,7 @@ const cache = new Map();
  * Extra options are texture properties, e.g. `wrapS`, `anisotropy`, `colorSpace`; the same request gives the same texture.
  */
 export function texture(path, { repeat = false, ...options } = {}) {
-  const key = `${path}|${repeat}|${JSON.stringify(options)}`;
+  const key = `${path}|${repeat}|${JSON.stringify(Object.entries(options).sort())}`;
   if (cache.has(key)) return cache.get(key);
   const t = new THREE.Texture();
   t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
