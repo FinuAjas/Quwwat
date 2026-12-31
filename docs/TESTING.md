@@ -17,6 +17,7 @@ forward until they are fixed.
 | Change | Files |
 |---|---|
 | The logo in the header of the Good Hope page led to the Mountain Courtyard page. It now leads to the Good Hope page. | `good-hope-flats.html` |
+| "Contact Us" on the Good Hope page, in the menu and at the bottom, led to the wedding enquiry form of Mountain Courtyard. It now leads to the enquiry form on the same page. | `good-hope-flats.html` |
 | WhatsApp button (+91 85939 90207) with a first sentence that names the project. On the 3D model it is the last button at the right edge; further down, and on the other pages, it stands in the bottom corner, beside "Back to top". | all pages, `src/styles/`, `src/pages/site.js` |
 | Enquiries go to finudeveloper@gmail.com. If no mail app opens, the message under the form offers to send the same text on WhatsApp. | `src/pages/site.js`, `contact.html`, `good-hope-flats.html` |
 | Mountain Courtyard: on windows lower than about 800 px (most laptops) the last buttons at the right edge lay hidden under the small pictures. They now stay above them. | `src/styles/hero.css` |
@@ -26,6 +27,7 @@ forward until they are fixed.
 | | Check | Result |
 |---|---|---|
 | ✅ | Logo, WhatsApp buttons, number, email, "Back to top" clicked on all five pages, computer and phone | right page, number, text and address |
+| ✅ | "Contact Us" on the Good Hope page, in the menu and at the bottom, at seven window sizes, also with the model running | the form "Ask about a flat", without loading the page again |
 | ✅ | Both forms: empty, then filled in | empty ones are not sent; the mail and the WhatsApp text hold everything that was typed |
 | ✅ | WhatsApp button and the buttons beside it at 27 window sizes; with the model running, while only pictures are shown, and at the end of the page | nothing lies on anything else |
 | ✅ | Good Hope with the model running at four sizes: outside, on foot, opened floor, rooms | buttons, panels and labels clear of each other |
