@@ -1,6 +1,6 @@
-"""Bodies, places, colours x light -> two plain containers for encode.mjs: people (middle + far detail, garlands, bulbs, wires) and people-near (full detail), and the carpet picture stage.webp"""
+"""Bodies, places, colours x light -> two plain containers for encode.mjs: people (middle + far detail, garlands, bulbs, wires) and people-near (full detail)"""
 from live_paths import *
-import numpy as np,json,sys,os; from scipy.spatial import cKDTree; from PIL import Image
+import numpy as np,json,sys,os; from scipy.spatial import cKDTree
 S=LIVE; R=S+'raw/'; L=json.load(open(R+'people_list.json'))+json.load(open(R+'decor_list.json')); J=json.load(open(R+'people_lod.json')); B=open(R+'people_lod.bin','rb').read(); Z=np.load(R+'people_light.npz'); soft_,sun_,start=Z['soft'],Z['sun'],Z['start']; U=6000; CM=10.; MOVE=.3
 f4=lambda q:np.frombuffer(B,'<f4',q[1],q[0]).reshape(-1,3); u4=lambda q:np.frombuffer(B,'<u4',q[1],q[0])
 class Box:
@@ -37,7 +37,6 @@ for b in use:
 for i,q in enumerate(L):
     b=q['body']
     j=J[b]; v=f4(j['pos']); nr=f4(j['nor']); out={o['name']:o for o in j['outfits']}; a=f4(out[q['mesh']]['col']).copy(); t=u4(j['idx'][0]).reshape(-1,3); s0,s1=start[i],start[i+1]; so=smooth(soft_[s0:s1],t,nr,4); su=smooth(sun_[s0:s1],t,nr,1); k=u4(j['kind']); E=so+su
-    if b in('d_lamp0',): a=np.maximum(a,.25)*np.array([1.2,1.,.7]); E=.55*so+.45*so.mean(0)+su*.7   # brass: mostly reflections
     c=a*E; mean.append(c.mean(0)); M=np.array(q['M'])[:3]; p=dict(body=b,M=[round(float(x),5) for x in M.ravel()],group=group(q)); e=dict(col=near.put(col(c),'v')); p['col']=[]
     for lv in(1,2):
         m=j['verts'][lv]; w=cKDTree(v[:m]).query(v)[1]; p['col'].append(mid.put(col(np.stack([np.bincount(w,c[:,h],m) for h in range(3)],1)/np.maximum(np.bincount(w,minlength=m),1)[:,None]),'v'))
@@ -50,5 +49,3 @@ fl=dict(count=len(FL),at=mid.put(q[order],'v'),light=mid.put(lt[order],'v'),orig
 glow=json.load(open(R+'glow.json')); G=[dict(r=r,c=[round(x*e,2) for x in c],at=[[round(float(x),3) for x in g[:3]] for g in glow if g[3]==r]) for r,c,e in((.024,(1,.62,.27),26.),(.011,(1,.50,.13),70.))]
 wires=json.load(open(R+'wires.json'))
 json.dump(dict(unit=U,bright=CM,move=MOVE,bodies=bodies,people=people,flowers=fl,glow=G,wires=wires),open(R+'people_mid.json','w')); json.dump(dict(bodies=nb,people=np_),open(R+'people_near.json','w')); open(R+'people_mid.bin','wb').write(mid.b); open(R+'people_near.bin','wb').write(near.b); from collections import Counter; print('raw KB',len(mid.b)//1024,len(near.b)//1024,len(people),Counter(p['group'] for p in people)); print('mean colour',np.mean(mean,0).round(3),'flowers',c.mean((0,1)).round(3))
-if os.path.exists(R+'stage.exr'):
-    import OpenEXR; ch=OpenEXR.File(R+'stage.exr').channels(); a=np.asarray(ch['RGBA'].pixels,'f4'); al=np.clip(a[...,3:],0,1); c=a[...,:3]/np.maximum(al,1e-3); from scipy.ndimage import distance_transform_edt as D_; h=D_(al[...,0]<.5,return_indices=True)[1]; c=c[h[0],h[1]]; m=4.; s=np.clip(c/m,0,1); s=np.where(s<=.0031308,s*12.92,1.055*s**(1/2.4)-.055); Image.fromarray((np.concatenate([s,al],-1)*255+.5).astype('u1'),'RGBA').save(S+'out/stage.webp',quality=82,method=6,alpha_quality=80); print('carpet',a.shape,os.path.getsize(S+'out/stage.webp')//1024,'KB')

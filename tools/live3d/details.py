@@ -1,8 +1,11 @@
 """The detailed play area and wedding stage (details_play.py, details_stage.py) in the scene, and the light on them.
 
+    details.py model         details_play.py and details_stage.py in three finenesses -> raw/details_model.pkl
     place()                  called by world2.py: takes the plain equipment, the old carpet and the old lamps out of the scene, puts the new things in
     details.py light [spp]   world2.blend -> raw/details.json/.bin: both places in three finenesses (2 = close up, 1 = phones, 0 = from afar),
-                             every point with its light: from the sky and thrown back by the surroundings, and its share of the sun"""
+                             every point with its light: from the sky and thrown back by the surroundings, and its share of the sun
+    details.py ground [spp]  world2.blend -> raw/fine_<place>.npy: the light on the ground once more, finer
+    details.py pictures      -> out/details-<place>-light*.webp and out/tex/prints*.webp"""
 from live_paths import *
 import json, time
 import shapes, probes
@@ -13,25 +16,33 @@ PLACES = {'play': (details_play, Matrix.Translation((-75., 31.8, 7.5))), 'stage'
 MOVES = {'swing0': 'Play_Swing_0', 'swing1': 'Play_Swing_1', 'round': 'Play_Roundabout'}     # nodes of the live model (src/model/play.js)
 
 
+def model():
+    """raw/details_model.pkl: {(place, level): {name: arrays}} in each place's own frame; what the camera may pass through is kept apart. (Done in an empty scene: in the full one the letters take minutes.)"""
+    import pickle; reset(); out = {}
+    for p in PLACES:
+        for lv in (0, 1, 2):
+            shapes.level(lv); q = out[p, lv] = {}
+            for k, parts in PLACES[p][0].build().items():
+                for n, some in ((k, parts),) if k != 'still' else (('still', [x for x in parts if not x.slender]), ('slender', [x for x in parts if x.slender])): q[n] = arrays(some); print(p, lv, n, 'triangles', len(q[n]['F']), 'points', len(q[n]['V']))
+    pickle.dump(out, open(LIVE + 'raw/details_model.pkl', 'wb'))
+
+
 def pieces(place, level):
-    """{name: arrays} of a place in its own frame; what the camera may pass through is kept apart."""
-    shapes.level(level); out = {}
-    for k, parts in PLACES[place][0].build().items():
-        if k != 'still': out[k] = arrays(parts); continue
-        for n, q in (('still', [p for p in parts if not p.slender]), ('slender', [p for p in parts if p.slender])): out[n] = arrays(q)
-    shapes.level(2); return out
+    import pickle
+    if not hasattr(pieces, 'all'): pieces.all = pickle.load(open(LIVE + 'raw/details_model.pkl', 'rb'))
+    return pieces.all[place, level]
 
 
 def place():
     old = [o for o in bpy.data.objects if (o.name.startswith('Play_') and not o.name.startswith(('Play_Surface', 'Play_Rim'))) or o.name.split('.')[0] in ('rug', 'petal', 'lamp') or o.name.startswith('Detail_')]
-    print('taken out', sorted({o.name.split('.')[0] for o in old}), len(old)); [bpy.data.objects.remove(o) for o in old]; c = col('details')
+    print('taken out', sorted({o.name.split('.')[0] for o in old}), len(old)); bpy.data.batch_remove(old); c = col('details')
     sheet_ = LIVE + 'out/details-print.png'; m = bpy.data.materials.get('detail_print')
     for p, (mod, M) in PLACES.items():
         for k, D in pieces(p, 2).items():
-            for g in (False, True):
-                f = D['ground'][D['F'][:, 0]] == g
+            for g in (0, 1):   # what one stands on apart from the rest; of the carousel, the hoops, which throw no fixed shadow, apart from what looks the same from all sides
+                f = D['slender' if k == 'round' else 'ground'][D['F'][:, 0]] == g
                 if not f.any(): continue
-                u, inv = np.unique(D['F'][f], return_inverse=True); E = {a: b[u] for a, b in D.items() if a != 'F'}; E['F'] = inv.reshape(-1, 3); o = to_object(E, f"{MOVES.get(k, 'Detail_' + ('ground_' if g else '') + p + '_' + k)}", c, M)
+                u, inv = np.unique(D['F'][f], return_inverse=True); E = {a: b[u] for a, b in D.items() if a != 'F'}; E['F'] = inv.reshape(-1, 3); o = to_object(E, MOVES[k] + '_Steel' * g if k in MOVES else 'Detail_' + 'ground_' * g + p + '_' + k, c, M)
                 l = np.empty(len(o.data.loops), 'i4'); o.data.loops.foreach_get('vertex_index', l); o.data.uv_layers.new(name='UVMap').data.foreach_set('uv', E['uv'][l].astype('f4').ravel())
     m = bpy.data.materials['detail_print']; t = m.node_tree; b = next(n for n in t.nodes if n.type == 'BSDF_PRINCIPLED'); i = t.nodes.new('ShaderNodeTexImage'); i.image = bpy.data.images.load(sheet_); i.image.pack(); t.links.new(i.outputs[0], b.inputs['Base Color'])
 
@@ -57,12 +68,11 @@ def lights(spp):
         P, N = [], []
         for q in which:
             D = A[q]; s = spots(D); i = slice(None) if todo is None else todo[q]; P.append(s[i]); N.append((np.broadcast_to(S, s.shape) if kinds == ('sun',) else D['N'])[i])
-        if not sum(map(len, P)): return {q: {k: np.zeros((0, 3)) for k in kinds} for q in which}
         P.append(np.array([[-50., 10., 300.]])); N.append(S[None]); r = probes.light(np.concatenate(P), np.concatenate(N), kinds, spp, off=.0015, size=.002); at = np.cumsum([0] + [len(x) for x in P]); ask.full = r[kinds[-1]][-1]; return {q: {k: r[k][a:b] for k in kinds} for q, a, b in zip(which, at, at[1:])}
     for fixed in (True, False):
         which = [q for q in A if (q[2] in ('still', 'slender')) == fixed]; still(fixed); new = {q: np.ones(len(A[q]['V']), bool) for q in which}
-        for q in which: A[q]['sun'] = np.zeros(len(A[q]['V']))
-        for step in range(6):
+        for q in which: A[q]['sun'] = np.zeros(len(A[q]['V'])) if fixed else np.ones(len(A[q]['V']))   # what moves gets its sun from the live shadow map
+        for step in range(6 if fixed else 0):
             r = ask(which, ('sun',), 12 if step < 5 else 16, new); full = ask.full.mean()
             for q in which: A[q]['sun'][new[q]] = np.clip(r[q]['sun'].mean(1) / full, 0, 1)
             if step == 5: break
@@ -72,9 +82,19 @@ def lights(spp):
                 if q[1] == 0: new[q] = np.zeros(n, bool); continue
                 E = divide(D, short, lambda a, b, l: (np.abs(a['sun'][..., 0] - b['sun'][..., 0]) > .34) & (a['ground'][..., 0] < .5)); old = {tuple(x) for x in np.round(np.c_[D['V'], D['N']] * 5e3).astype('i8').tolist()}; new[q] = np.array([tuple(x) not in old for x in np.round(np.c_[E['V'], E['N']] * 5e3).astype('i8').tolist()]); A[q] = E; grown += len(E['V']) - n
             print('step', step, 'new points', grown, 'all', sum(len(A[q]['V']) for q in which), round(time.time() - t0), 's', flush=True)
-        r = ask(which, ('sky', 'bounce'), spp)
-        for q in which: A[q]['soft'] = r[q]['sky'] + r[q]['bounce']
-    full = ask(which, ('sun',), 64); print('full sun', ask.full.round(3))
+        for q in which: A[q]['soft'] = 0
+        turns = 1 if fixed else 4; ride = [] if fixed else [(o, o.matrix_world.copy()) for o in bpy.data.objects if o.get('zone') == 'riders' or o.name.startswith('Play_Roundabout')]; hub = PLACES['play'][1] @ Matrix.Translation(details_play.PIVOT['round'])
+        for t in range(turns):   # the carousel gets the average of four positions
+            T = hub @ Matrix.Rotation(t * math.pi / 2, 4, 'Z') @ hub.inverted(); R = np.array(T)
+            for o, m in ride: o.matrix_world = T @ m
+            here = {q: (A[q]['V'], A[q]['N']) for q in which if q[2] == 'round'}
+            for q in here: A[q]['V'] = A[q]['V'] @ R[:3, :3].T + R[:3, 3]; A[q]['N'] = A[q]['N'] @ R[:3, :3].T
+            r = ask(which, ('sky', 'bounce'), max(16, spp // turns))
+            for q in here: A[q]['V'], A[q]['N'] = here[q]
+            for q in which: A[q]['soft'] = A[q]['soft'] + (r[q]['sky'] + r[q]['bounce']) / turns
+        for o, m in ride: o.matrix_world = m
+        print('soft light', round(time.time() - t0), 's', flush=True)
+    ask([], ('sun',), 64); print('full sun', ask.full.round(3))
     J = dict(sun=[float(x) for x in ask.full], parts=[]); B = open(LIVE + 'raw/details.bin', 'wb'); at = 0
     def put(a): nonlocal at; a = np.ascontiguousarray(a); r = [at, a.size]; B.write(a.tobytes()); at += a.nbytes; return r
     for (p, lv, k), D in A.items():
@@ -85,7 +105,36 @@ def lights(spp):
         piv = np.array(PLACES[p][1])[:3, 3] if k in ('still', 'slender') else np.array(PLACES[p][1])[:3, 3] + details_play.PIVOT[k]; up = lambda a: np.stack([a[:, 0], a[:, 2], -a[:, 1]], -1).astype('f4')
         J['parts'].append(dict(place=p, level=lv, name=k, origin=[float(piv[0]), float(piv[2]), float(-piv[1])], n=len(D['V']), pos=put(up(D['V'] - piv)), nor=put(up(D['N'])), col=put(np.clip(D['C'], 0, 1).astype('f4')), kind=put((D['K'] + 32 * D['ground'] + 64 * D['cloth']).astype('f4')), soft=put(soft.astype('f4')), sun=put(D['sun'].astype('f4')), uv=put(np.clip(D['uv'], 0, 1).astype('f4')), idx=put(D['F'].astype('u4')))); print(p, lv, k, 'points', len(D['V']), 'triangles', len(D['F']), 'light', soft.mean(0).round(3), 'sun', D['sun'].mean().round(3))
     f = details_stage.flowers(); M = np.array(PLACES['stage'][1]); names = list(details_stage.BLOSSOM); R = np.random.default_rng(5); v = f[:, :3] @ M[:3, :3].T + M[:3, 3]; X6 = np.array([(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)], float); r = probes.light(np.repeat(v, 6, 0), np.tile(X6, (len(v), 1)), ('sky', 'bounce', 'sun'), spp, off=np.repeat(f[:, 3] * 1.2, 6), size=.002); c = np.array([details_stage.BLOSSOM[names[int(i)]][int(R.random() < .3)] for i in f[:, 4]]) * R.uniform(.85, 1.15, (len(f), 1))
-    np.savez(LIVE + 'raw/details_flowers.npz', at=v, size=f[:, 3], colour=c, light=sum(r.values()).reshape(-1, 6, 3)); json.dump(J, open(LIVE + 'raw/details.json', 'w')); print('done', round(time.time() - t0), 's', at // 2 ** 20, 'MB')
+    L = sum(r.values()).reshape(-1, 6, 3); L = c[:, None] * (.68 * L + .32 * L[:, [1, 0, 3, 2, 5, 4]])   # light comes through the petals, as in people_pack.py
+    J['blossoms'] = dict(at=put(v.astype('f4')), size=put(f[:, 3].astype('f4')), light=put(L.reshape(-1, 18).astype('f4')), kind=[int(i) for i in f[:, 4]]); json.dump(J, open(LIVE + 'raw/details.json', 'w')); print('done', round(time.time() - t0), 's', at // 2 ** 20, 'MB')
+
+
+FINE = {'play': (-83., 23.8, -67., 39.8), 'stage': (-42.9, -18.5, -24.2, .2)}   # west, south, east, north in metres, as in src/hero/config.js (ground.fine)
+
+
+def ground(spp, W=1024):
+    """raw/fine_<place>.npy: the light on the ground (ground_light.py) once more, with sharp shadows for views from close by"""
+    from ground_light import white, MOVING, isground, ortho; import OpenEXR, gate_apply
+    t0 = time.time(); bpy.ops.wm.open_mainfile(filepath=LIVE + 'world2.blend'); gate_apply.apply(); white()
+    for o in bpy.data.objects:
+        if o.type not in ('MESH', 'CURVE'): continue
+        o.visible_camera = isground(o)
+        if o.get('zone') in ('swing0', 'swing1', 'riders') or o.name.startswith(MOVING): o.visible_shadow = o.visible_diffuse = False
+    for p, rect in FINE.items():
+        ortho(*rect); sc = cycles(W, W, spp, 0, denoise=True, bounces=(5, 4, 1, 2, 12), clamp=6); c = sc.cycles; c.denoiser = 'OPENIMAGEDENOISE'; c.denoising_input_passes = 'RGB_ALBEDO_NORMAL'; c.denoising_prefilter = 'FAST'; c.use_auto_tile = False; c.filter_width = 1.; sc.render.film_transparent = False; sc.render.use_persistent_data = True
+        f = sc.render.image_settings; f.media_type = 'IMAGE'; f.file_format = 'OPEN_EXR'; f.color_depth = '16'; f.exr_codec = 'ZIP'; q = f'/dev/shm/fine_{p}.exr'; sc.render.filepath = q; bpy.ops.render.render(write_still=True); ch = OpenEXR.File(q).channels(); L = np.asarray((ch['RGBA'] if 'RGBA' in ch else ch['RGB']).pixels, 'f4')[..., :3]; os.remove(q); np.save(LIVE + f'raw/fine_{p}.npy', L.astype('f2')); print(p, L.shape, 'mean', L.mean((0, 1)).round(3), 'max', L.max().round(2), round(time.time() - t0), 's', flush=True)
+
+
+def pictures():
+    """What export_details.mjs does not write: the light pictures, the sheet of prints"""
+    from PIL import Image; from scipy.ndimage import median_filter; M = 6.; O = LIVE + 'out/'
+    for p in FINE:
+        L = np.load(LIVE + f'raw/fine_{p}.npy').astype('f4'); m = median_filter(L, size=(3, 3, 1)); L = np.where(L > m * 2.5 + .05, m, L)
+        for n, k, q in ((f'details-{p}-light', 1, 86), (f'details-{p}-light-small', 2, 80)):
+            l = L.reshape(L.shape[0] // k, k, L.shape[1] // k, k, 3).mean((1, 3)); x = np.cbrt(np.clip(l / np.maximum(l.max(-1, keepdims=True), M), 0, 1)) * 255; r = np.random.default_rng(1).random(x.shape[:2])[..., None] - .5   # the same code as pack_light.py
+            Image.fromarray(np.clip(np.round(x + r), 0, 255).astype('u1')).save(f'{O}{n}.webp', quality=q, method=6, use_sharp_yuv=True); print(n, l.shape[:2], os.path.getsize(f'{O}{n}.webp') // 1024, 'KB')
+    im = Image.open(O + 'details-print.png').convert('RGB')
+    for n, w, q in (('prints', 2048, 82), ('prints-small', 1024, 74)): im.resize((w, w // 2), Image.LANCZOS).save(f'{O}tex/{n}.webp', quality=q, method=6, use_sharp_yuv=True); print(n, os.path.getsize(f'{O}tex/{n}.webp') // 1024, 'KB')
 
 
 def even(x, F, N, V, rounds=4):
@@ -95,4 +144,4 @@ def even(x, F, N, V, rounds=4):
     return y
 
 
-if __name__ == '__main__': lights(int(sys.argv[2]) if len(sys.argv) > 2 else 96)
+if __name__ == '__main__': dict(model=model, light=lambda: lights(int(sys.argv[2]) if len(sys.argv) > 2 else 96), ground=lambda: ground(int(sys.argv[2]) if len(sys.argv) > 2 else 64), pictures=pictures)[sys.argv[1]]()

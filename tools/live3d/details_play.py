@@ -151,8 +151,8 @@ def carousel():
     out += [tube([(0, 0, .3), (0, 0, 2.30)], .045, 18, c=YELLOW, kind='gloss'), lathe([(.13, .335), (.128, .35), (.07, .385), (.048, .42)], 20, GREY, 'plastic'), lathe([(.045, .90), (.20, .905), (.285, .915), (.295, .93), (.285, .945), (.12, .95), (.06, .975), (.046, 1.0)], 28, YELLOW, 'plastic')]
     for i in range(4):   # hoops to hold on to
         a = math.radians(i * 90 + 45 / 2); d, s = V3(math.cos(a), math.sin(a), 0), V3(-math.sin(a), math.cos(a), 0); f = lambda r, w, z: d * r + s * w + [0, 0, z]
-        out.append(tube(bend([f(.98, -.19, .33), f(.98, -.19, 1.02), f(.98, .19, 1.02), f(.98, .19, .33)], .16, 7), .0165, 12, c=STEEL)); out += [lathe([(.036, 0), (.034, .008), (.0165, .014)], 12, GREY, 'plastic').move(*f(.98, w, .336)) for w in (-.19, .19) if shapes.LEVEL]
-        out.append(tube([f(.98, 0, 1.02), f(.05, 0, 1.12)], .0125, 10, c=STEEL))
+        out.append(flag('slender', tube(bend([f(.98, -.19, .33), f(.98, -.19, 1.02), f(.98, .19, 1.02), f(.98, .19, .33)], .16, 7), .0165, 12, c=STEEL))); out += [lathe([(.036, 0), (.034, .008), (.0165, .014)], 12, GREY, 'plastic').move(*f(.98, w, .336)) for w in (-.19, .19) if shapes.LEVEL]
+        out.append(flag('slender', tube([f(.98, 0, 1.02), f(.05, 0, 1.12)], .0125, 10, c=STEEL)))
     m, rad = 24 if shapes.LEVEL else 16, (3, 5, 9)[shapes.LEVEL]   # the canopy: eight panels, red and blue, with a scalloped edge
     for i in range(n):
         a = np.radians(np.linspace(i * 45 - .1, i * 45 + 45.1, m // 4 + 1)); r = np.linspace(.03, 1, rad); w = np.abs(np.sin((a - math.radians(i * 45)) * 4)); A, R_ = np.meshgrid(a, r, indexing='ij'); flat = np.cos(math.radians(22.5)) / np.cos(A - math.radians(i * 45 + 22.5)); q = 1.24 * R_ * (1 + (flat - 1) * .8)

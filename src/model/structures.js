@@ -164,6 +164,7 @@ function amphitheatre() {
 }
 
 // ---------- playground ----------
+/** Plain stand-ins for the equipment; the scene shows the detailed one of tools/live3d/details_play.py in the same places. */
 function playground() {
   const f = FEATURES.playground;
   const g = new THREE.Group(); g.name = 'RecreationZone';
@@ -174,7 +175,7 @@ function playground() {
   const red = [], blue = [], green = [], yellow = [], steel = [];
 
   // play tower: four posts, deck, guard rails, pyramid roof, ladder, slide with side rails
-  const tx = -2.2, tz = -1.2, deckY = G + 1.5;
+  const tx = -1.9, tz = -2.3, deckY = G + 1.5;
   for (const sx of [-0.75, 0.75]) for (const sz of [-0.75, 0.75]) blue.push(cyl(0.07, 0.07, 3.0, tx + sx, G + 1.5, tz + sz));
   yellow.push(box(1.7, 0.1, 1.7, tx, deckY, tz));
   for (const s of [-1, 1]) red.push(box(0.05, 0.5, 1.5, tx + s * 0.78, deckY + 0.5, tz)); // guard panels on the two open sides
@@ -198,7 +199,7 @@ function playground() {
   });
 
   // see-saw: beam on a pivot with handles
-  const wx = 1.9, wz = -2.9, wr = 0.45;
+  const wx = 2.9, wz = -3.7, wr = -Math.PI / 4;
   steel.push(cyl(0.07, 0.1, 0.5, wx, G + 0.25, wz));
   green.push(prep(new THREE.BoxGeometry(3.2, 0.09, 0.26).rotateZ(0.16).rotateY(wr).translate(wx, G + 0.52, wz)));
   for (const s of [-1, 1]) {
@@ -219,7 +220,7 @@ function playground() {
   }
 
   // two spring riders
-  for (const [qx, qz, mat] of [[3.9, -0.4, yellow], [-4.3, 1.6, green]]) {
+  for (const [qx, qz, mat] of [[5.25, 0.75, yellow], [-4.6, 1.5, green]]) {
     steel.push(cyl(0.09, 0.09, 0.4, qx, G + 0.2, qz, 6));
     mat.push(box(0.26, 0.42, 0.8, qx, G + 0.6, qz, 0.5));
     steel.push(bar([qx - 0.22, G + 0.78, qz], [qx + 0.22, G + 0.78, qz], 0.02));

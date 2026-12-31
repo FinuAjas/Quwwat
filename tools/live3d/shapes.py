@@ -279,9 +279,9 @@ def on(p, d=(0, 0, 1), roll=0.):
 
 # ---------------------------------------------------------------- together
 def arrays(parts):
-    """All parts as one: V, N, C, K, F, cloth, ground (one value per point), uv (-1 where there is none)."""
+    """All parts as one: V, N, C, K, F, cloth, ground, slender (one value per point), uv (-1 where there is none)."""
     parts = group(parts); s = np.cumsum([0] + [len(p.V) for p in parts]); cat = lambda f: np.concatenate([f(p) for p in parts])
-    return dict(V=cat(lambda p: p.V), N=cat(lambda p: p.N), C=cat(lambda p: p.C), K=cat(lambda p: p.K), F=np.concatenate([p.F + o for p, o in zip(parts, s)]), cloth=cat(lambda p: np.full(len(p.V), p.cloth)), ground=cat(lambda p: np.full(len(p.V), p.ground)), uv=cat(lambda p: p.uv if p.uv is not None else np.full((len(p.V), 2), -1.)))
+    return dict(V=cat(lambda p: p.V), N=cat(lambda p: p.N), C=cat(lambda p: p.C), K=cat(lambda p: p.K), F=np.concatenate([p.F + o for p, o in zip(parts, s)]), cloth=cat(lambda p: np.full(len(p.V), p.cloth)), ground=cat(lambda p: np.full(len(p.V), p.ground)), slender=cat(lambda p: np.full(len(p.V), p.slender)), uv=cat(lambda p: p.uv if p.uv is not None else np.full((len(p.V), 2), -1.)))
 
 
 def divide(D, L, where=None):
@@ -303,7 +303,7 @@ def divide(D, L, where=None):
     A = T.reshape(-1, T.shape[2]); A[:, inn:inn + 3] /= np.maximum(np.linalg.norm(A[:, inn:inn + 3], axis=1), 1e-9)[:, None]; scale = np.concatenate([np.full(b - a, dict(V=2e4, N=100., C=500., uv=4e3).get(k, 100.)) for k, a, b in zip(keys, at, at[1:])]); _, ix, inv = np.unique(np.round(A * scale).astype('i8'), axis=0, return_index=True, return_inverse=True); A = A[ix]
     out = {k: (A[:, a:b] if np.ndim(D[k]) > 1 else A[:, a]) for k, a, b in zip(keys, at, at[1:])}
     for k in ('K',): out[k] = out[k].round().astype(int)
-    for k in ('cloth', 'ground'): out[k] = out[k] > .5
+    for k in ('cloth', 'ground', 'slender'): out[k] = out[k] > .5
     F = inv.reshape(-1, 3); return {**out, 'F': F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]}
 
 

@@ -340,7 +340,7 @@ function defaultPlayBenches() {
 function playPeople(rand, benches) {
   const list = [], swingKids = PLAY.swings.seats.map(() => []), riders = [], G = PLAY.G; // G: top of the play surface
   // slide and tower
-  const tx = -2.2, tz = -1.2;
+  const tx = -1.9, tz = -2.3;
   put(list, kid(rand, 'slide', { h: 1.12 }), [tx, G + 0.83, tz + 0.8 + 1.5], 0);
   put(list, kid(rand, 'wave', { h: 1.15 }), [tx + 0.1, G + 1.55, tz + 0.15], 0.5);
   put(list, kid(rand, 'reachUp', { h: 1.05 }), [tx, G, tz - 1.75], 0);              // waiting at the ladder
@@ -350,7 +350,7 @@ function playPeople(rand, benches) {
   PLAY.swings.seats.forEach((c, i) => put(swingKids[i], kid(rand, 'swing', { h: 1.1 + rand() * 0.15 }), [sx0 + c, G + 0.56, sz0 + 0.14], 0));
   put(list, woman(rand, 'push'), [sx0 - 1.12, G, sz0 - 1.3], 0.22); // behind the seat and half a step aside, out of its path
   // see-saw
-  const wx = 1.9, wz = -2.9, wr = 0.45;
+  const wx = 2.9, wz = -3.7, wr = -Math.PI / 4;
   for (const s of [-1, 1]) {
     put(list, kid(rand, 'seesaw', { h: 1.08 }), [wx + Math.cos(wr) * s * 1.48, G + 0.6 + s * 0.24, wz - Math.sin(wr) * s * 1.48], Math.atan2(-s * Math.cos(wr), s * Math.sin(wr)));
   }
@@ -360,21 +360,21 @@ function playPeople(rand, benches) {
   for (const a of [0.9, 3.9]) put(riders, kid(rand, 'sitWave', { h: 1.1 }), [rx + Math.cos(a) * 0.95, G + 0.35, rz + Math.sin(a) * 0.95], Math.atan2(Math.cos(a), Math.sin(a)));
   put(list, kid(rand, 'run', { h: 1.25 }), [rx + Math.cos(2.4) * 1.75, G, rz + Math.sin(2.4) * 1.75], Math.atan2(-Math.sin(2.4), Math.cos(2.4)));
   // spring riders
-  put(list, kid(rand, 'ride', { h: 0.98 }), [3.9, G + 0.84, -0.4], 0.5);
-  put(list, kid(rand, 'ride', { h: 1.0 }), [-4.3, G + 0.84, 1.6], 0.5);
-  put(list, man(rand, 'holdDown'), [-4.95, G, 2.0], 0.5 + Math.PI / 2);               // dad beside the small one
+  put(list, kid(rand, 'ride', { h: 0.98 }), [5.25, G + 0.84, 0.75], 0.5);
+  put(list, kid(rand, 'ride', { h: 1.0 }), [-4.6, G + 0.84, 1.5], 0.5);
+  put(list, man(rand, 'holdDown'), [-5.25, G, 1.9], 0.5 + Math.PI / 2);               // dad beside the small one
   // tag across the open middle, and a ball game
-  put(list, kid(rand, 'run', { h: 1.3 }), [-0.55, G, 0.45], 2.2);
-  put(list, kid(rand, 'run', { h: 1.22 }), [0.45, G, -0.75], 2.3);
-  put(list, kid(rand, 'cheer', { h: 1.18 }), [-0.6, G, -3.9], 0.9);
-  put(list, kid(rand, 'walk', { h: 1.1 }), [0.9, G, -4.6], -1.6);
-  list.push(ball([0.15, G + 0.13, -4.3], 0.13, 0xe8462f, [1, 1, 1], 8, 5));
+  put(list, kid(rand, 'run', { h: 1.3 }), [-0.45, G, -0.62], 2.2);
+  put(list, kid(rand, 'run', { h: 1.22 }), [1.0, G, -0.95], 2.3);
+  put(list, kid(rand, 'cheer', { h: 1.18 }), [0.2, G, -4.35], 0.9);
+  put(list, kid(rand, 'walk', { h: 1.1 }), [1.2, G, -5.3], -1.6);
+  list.push(ball([1.28, G + 0.13, 3.8], 0.13, 0xe8462f, [1, 1, 1], 8, 5));
   // toddler holding a parent's hand, and a parent taking a photo
   // in front of the swings, beyond their reach, and 5 m from the middle: the moving cars cut across the play area's
   // east edge (their route, not the road, is off there; see Plan 4, H5)
   put(list, woman(rand, 'holdDown'), [2.3, G, 4.75], -2.3);
   put(list, kid(rand, 'reachUp', { h: 0.86 }), [1.95, G, 4.4], -2.3);
-  put(list, man(rand, 'photo'), [-0.4, G, 5.3], Math.PI * 0.92);
+  put(list, man(rand, 'photo'), [0.2, G, 5.35], Math.PI * 0.92);
   // parents on the benches round the edge: only on benches the model really has (local frame; see buildPeople)
   const seats = [[[-0.4, woman], [0.35, man]], [[0.3, woman]], [[-0.3, man]], [[0.2, woman]], []];
   benches.forEach((b, i) => {

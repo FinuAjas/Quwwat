@@ -67,11 +67,12 @@ def seats():
         r = R0 + i * DEPTH; w = math.degrees(.655 / r); edges = [ARC[0] + 6, *AISLES, ARC[1] - 1.2]
         for a, b in zip(edges, edges[1:]):
             lo, hi = a + (math.degrees(AISLES[a] / r) if a in AISLES else w / 2), b - (math.degrees(AISLES[b] / r) if b in AISLES else w / 2); n = int((hi - lo) / w) + 1
-            if hi >= lo: out += [(float(x), i) for x in (np.linspace(lo, hi, n) if n > 1 else [(lo + hi) / 2]) if i > 1 or x < 154]   # a loudspeaker stands at the end of the first row
+            if hi >= lo: out += [(float(x), i) for x in (np.linspace(lo, hi, n) if n > 1 else [(lo + hi) / 2]) if (i > 1 or x < 154) and (i != 2 or x > 10)]   # a loudspeaker stands at the end of the first row, the welcome board at that of the second
     return out
 
 
 SEATS = seats()
+TOP, PAD = .021, .038                            # how high one stands on the carpet over the stage, how high one sits on a cushion over the stone
 def pads():
     R = np.random.default_rng(8); out = []
     for k, (a, i) in enumerate(SEATS):
@@ -250,12 +251,13 @@ def petals(n):
 def pookalam():
     """A round carpet of petals on the floor."""
     x, y, r = POOKALAM; n = fine(48, 16); a = np.arange(n) * 2 * np.pi / n; u0, v0, u1, v1 = SHEET['pookalam']; q = np.r_[[(0, 0)], np.c_[np.cos(a), np.sin(a)]]; i = np.arange(n)
-    return [Part(np.c_[q * r + [x, y], np.full(n + 1, S + .0165)], np.c_[np.zeros(n, int), i + 1, (i + 1) % n + 1], c=(1, 1, 1), kind='print', uv=(q * .97 + 1) / 2 * [u1 - u0, v1 - v0] + [u0, v0]), only(1, lambda: ring(r - .004, r + .012, 0, 360, S + .0150, 48, LEAF, 'petal'))]
+    return [Part(np.c_[q * r + [x, y], np.full(n + 1, S + .0165)], np.c_[np.zeros(n, int), i + 1, (i + 1) % n + 1], c=(1, 1, 1), kind='print', uv=(q * .97 + 1) / 2 * [u1 - u0, v1 - v0] + [u0, v0]), only(1, lambda: ring(r - .004, r + .012, 0, 360, S + .0150, 48, LEAF, 'petal').move(x, y, 0))]
 
 
 # the places of the prints on the sheet: (u0, v0, u1, v1), v upwards (details_print.py draws them)
 SHEET = dict(rug=(.0, .0, .375, 1.), runner=(.379, .002, .621, .498), pookalam=(.625, .5, .875, 1.), damask=(.379, .502, .621, .998), welcome=(.879, .5, .999, .84))
 POOKALAM, TABLES, URLI = (-2.62, 2.46, .60), ((2.90, 1.92), (-3.28, 1.82)), (-1.42, 3.42)
+EASEL = (6.64, .42, 1.5)
 LAMPS = ((-1.90, 1.02, 1.), (1.90, 1.02, 1.), (-2.72, .95, .9), (2.72, .95, .9))   # x, y, size; five wicks each
 
 
@@ -263,7 +265,7 @@ def still():
     x, y = TABLES[0]
     return [flag('ground', floor(), pads(), carpets(), pookalam(), dais()), flag('slender', rails(), lamps_in_steps(), frame(), toran(), aisle(), petals((0, 260, 900)[shapes.LEVEL])),
             sofa(), [lamp(a, b, k=k) for a, b, k in LAMPS], urli(*URLI), umbrella(-3.98, .42, CRIMSON, seed=1), umbrella(3.98, .42, CRIMSON, seed=2), umbrella(*polar(162.5, 9.62)[:2], ORANGE, 2.3, .58, 2.5, 3), umbrella(*polar(8, 9.62)[:2], TEAL, 2.3, .58, 2.5, 4),
-            table(*TABLES[0]), cake(x, y), table(*TABLES[1], .40), presents(TABLES[1][0] + .02, TABLES[1][1]), speaker(4.72, .52, .5, 118), speaker(-4.62, 1.36, .5, 48), film(1.42, 3.25, 252), only(1, lambda: microphone(-1.25, 2.40, -90)), easel(5.72, .42, 1.0, -90)]
+            table(*TABLES[0]), cake(x, y), table(*TABLES[1], .40), presents(TABLES[1][0] + .02, TABLES[1][1]), speaker(4.72, .52, .5, 118), speaker(-4.62, 1.36, .5, 48), film(1.42, 3.25, 252), only(1, lambda: microphone(-1.25, 2.40, -90)), easel(*EASEL, -90)]
 
 
 def build(): return {'still': group(still())}
@@ -302,7 +304,7 @@ def flowers():
     for r, z in ((.150, .13), (.105, .235), (.0, .345)):   # on the cake
         for a in (np.arange(3) * 40 + 200 + z * 300 if r else [0]): add((x + r * math.cos(math.radians(a)), y + r * math.sin(math.radians(a)), S + .7725 + z + .012), .021, ('rose', 'pink')[int(a) % 2])
     for a in np.arange(0, 360, 15): add((x + .474 * math.cos(math.radians(a)), y + .474 * math.sin(math.radians(a)), S + .575 - .03 * abs(math.sin(math.radians(a * 3)))), .021, ('pink', 'white')[int(a / 15) % 2])
-    for dx, dz, r in ((-.24, .84, .036), (-.17, .87, .030), (-.28, .77, .028), (.24, .06, .034), (.17, .04, .028), (.28, .12, .028)): add((5.72 - dx, .30, 1.60 + dz), r, ('rose', 'pink', 'white')[int(abs(dx) * 100) % 3])   # on the board
+    for dx, dz, r in ((-.24, .84, .036), (-.17, .87, .030), (-.28, .77, .028), (.24, .06, .034), (.17, .04, .028), (.28, .12, .028)): add((EASEL[0] - dx, EASEL[1] - .12, EASEL[2] + .60 + dz), r, ('rose', 'pink', 'white')[int(abs(dx) * 100) % 3])   # on the board
     return np.array(out)
 
 

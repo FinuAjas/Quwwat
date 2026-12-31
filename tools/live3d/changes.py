@@ -111,11 +111,13 @@ def keep(old):
         if o and share([[q['at'][0], -q['at'][2]]])[0] <= 0: q['light'] = o['light']; n += 1
     json.dump(b, open(D + f, 'w')); print('cars', len(b), 'with old light', n)
     # people and decorations; long shadows of trees reach further than FAR, so what counts is whether the light really is another one
-    f = 'raw/people_light.npz'; a, b = np.load(old + '/' + f), dict(np.load(D + f)); s = b['start']; assert (s == a['start']).all(); L = json.load(open(D + 'raw/people_list.json')) + json.load(open(D + 'raw/decor_list.json')); O = json.load(open(old + '/raw/people_list.json')) + json.load(open(old + '/raw/decor_list.json')); n = 0
-    for i, (q, o) in enumerate(zip(L, O)):
-        j = slice(s[i], s[i + 1]); same = np.allclose(q['M'], o['M'], atol=2e-3); d = np.abs((b['soft'] + b['sun'])[j].mean(0) - (a['soft'] + a['sun'])[j].mean(0)).max()
-        if same and d < .035 and share([[q['M'][0][3], q['M'][1][3]]])[0] <= 0: b['soft'][j] = a['soft'][j]; b['sun'][j] = a['sun'][j]; n += 1
-        else: print('new light:', q['body'], np.round([q['M'][0][3], q['M'][1][3]], 1).tolist(), 'moved' if not same else '', 'difference', round(float(d), 3))
+    f = 'raw/people_light.npz'; a, b = np.load(old + '/' + f), dict(np.load(D + f)); L, O = (json.load(open(p + '/raw/people_list.json')) + json.load(open(p + '/raw/decor_list.json')) for p in (D, old)); n = 0
+    key = lambda q: (q['body'], *(int(round(x * 200)) for x in np.array(q['M'])[:3, 3])); at = {}; [at.setdefault(key(q), i) for i, q in enumerate(O)]
+    for i, q in enumerate(L):
+        k = key(q); o = next((at[c] for c in ((k[0], k[1] + x, k[2] + y, k[3] + z) for x in (0, -1, 1) for y in (0, -1, 1) for z in (0, -1, 1)) if c in at), None); j = slice(b['start'][i], b['start'][i + 1]); m = None if o is None else slice(a['start'][o], a['start'][o + 1])
+        same = o is not None and np.allclose(q['M'], O[o]['M'], atol=2e-3) and m.stop - m.start == j.stop - j.start; d = np.abs((b['soft'] + b['sun'])[j].mean(0) - (a['soft'] + a['sun'])[m].mean(0)).max() if same else 0
+        if same and d < .035 and share([[q['M'][0][3], q['M'][1][3]]])[0] <= 0: b['soft'][j] = a['soft'][m]; b['sun'][j] = a['sun'][m]; n += 1
+        elif same: print('new light:', q['body'], np.round([q['M'][0][3], q['M'][1][3]], 1).tolist(), 'difference', round(float(d), 3))
     np.savez(D + f, **b); print('people and decorations', len(L), 'with old light', n)
 
 
