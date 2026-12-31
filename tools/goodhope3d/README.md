@@ -42,7 +42,7 @@ Run in this folder, in this order. A step can be repeated alone when nothing bef
 | 6 | `grass.py` | where grass grows, tufts, dry leaves |
 | 7 | `walkmap.py` | where visitors can walk outside |
 | 8 | `people_light.py`, `people.py` | people and their movements |
-| 9 | `rooms.py`, `shell_rest.py`, then `shell_pack.py` again | the furnished floor; small faces of the building that step 1 missed (ends of sills and railings), added to `shell.*` |
+| 9 | `rooms.py`, `shell_rest.py`, then `shell_pack.py` again | the furnished floor; small faces of the building that step 1 missed (ends of sills and railings), and the pieces of roof that the approved building leaves open; both added to `shell.*` |
 | 10 | `rooms_pictures.py` | pictures on the furniture |
 | 11 | `rooms_light.py points`, `rooms_light.py closed 192`, `rooms_light.py opened 96`, `rooms_frames.py 768` | light in the rooms, with the floor closed and opened, and on the window frames (long) |
 | 12 | `rooms_pack.py`, `walkmap.py rooms` | `rooms*`, where visitors can walk inside |
