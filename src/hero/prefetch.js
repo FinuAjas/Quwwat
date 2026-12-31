@@ -67,7 +67,7 @@ const FILES = {
     'trees/128/rainB.webp': 339,
     'trees/128/shadow.webp': 61,
     'trees/128/teakA.webp': 289,
-    'trees/128/trees.json': 2,
+    'trees/128/trees.json': 12,
   },
   small: {
     'ground-light-small.webp': 216,
@@ -86,7 +86,7 @@ const FILES = {
     'trees/64/rainB.webp': 93,
     'trees/64/shadow.webp': 61,
     'trees/64/teakA.webp': 86,
-    'trees/64/trees.json': 2,
+    'trees/64/trees.json': 12,
   },
   // </files>
 };

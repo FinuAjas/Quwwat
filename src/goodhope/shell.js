@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CONFIG, QUALITY, floorHeight } from './config.js';
 import { DIR } from './files.js';
 import { GROUND_LIGHT_GLSL, IN_MAP_GLSL, LIGHT_MAX, MOVING_GLSL, UNIT_PI, sunChunk } from './light.js';
+import { ORDER } from '../hero/forest.js';
 import { NOISE_GLSL } from '../hero/ground.js';
 import { texture } from '../hero/assets.js';
 import { PLAN_GLSL, SIDES } from './plan.js';
@@ -174,7 +175,7 @@ export async function createShell({ file, balconies, light, lights }) {
     if (!made.has(info.kind)) made.set(info.kind, material(info.kind));
     const mesh = new THREE.Mesh(file.geometry(info.name), made.get(info.kind)), far = info.name.includes('.far');
     mesh.name = info.name; mesh.position.fromArray(info.middle); mesh.scale.fromArray(info.scale); mesh.updateMatrix(); mesh.matrixAutoUpdate = false;
-    mesh.receiveShadow = !far || info.kind === 'level'; mesh.castShadow = !far && info.kind !== 'level';
+    mesh.receiveShadow = !far || info.kind === 'level'; mesh.castShadow = !far && info.kind !== 'level'; if (info.kind === 'level') mesh.renderOrder = ORDER.ground;
     group.add(mesh); parts[info.name] = mesh;
   }
   // ---- chairs and tables on the sit-outs: one storey of them, put on every floor but the one whose real rooms are on view ----

@@ -13,7 +13,7 @@ import { createHotspots } from './hotspots.js';
 import { createPopups } from './popups.js';
 import { applyThumbnails } from './page.js';
 import { capturePresets, savePosters } from './capture.js';
-import { createForest } from './forest.js';
+import { ORDER, createForest } from './forest.js';
 import { createNearTrees } from './trees.js';
 import { createGarden } from './garden.js';
 import { createCars } from './cars.js';
@@ -70,6 +70,7 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   site.dispose();
   const cars = createCars({ model: carModel, places: carPlaces });
   scene.add(forest.group, trees.group, garden.group, people.group, cars.group);
+  if (site.terrain) site.terrain.renderOrder = ORDER.ground;
   site.root.getObjectByName('Parking')?.add(cars.pick);
   const motion = createMotion(); // the swings and the roundabout, and the children on them
   motion.add(site.root);
@@ -96,7 +97,7 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
 
   const clock = new THREE.Clock();
   /** Pick the level of detail of everything for a camera position. */
-  function detail(cam) { const t = clock.elapsedTime; cars.update(cam); trees.update(t, cam); garden.update(t, cam); people.update(t, cam); }
+  function detail(cam) { const t = clock.elapsedTime; cars.update(cam); trees.update(t, cam); forest.update(cam); garden.update(t, cam); people.update(t, cam); }
 
   // The full-detail people follow once the scene is on screen (desktops only): nobody waits for them.
   const partsReady = Promise.resolve().then(people.loadNear).catch((err) => console.warn('Close-up people could not be loaded', err));
