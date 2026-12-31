@@ -32,7 +32,8 @@ const LIGHT = {
   haze: { density: 0.00025, height: 60, tint: [0.86, 1.0, 1.22], sun: [0.796, 0.632, 0.438], sky: [0.0271, 0.0463, 0.0813] },
   // sun = share of the sunlight that reaches the trees, sky = sky light on them; deepSky / deepSun = how much of it is left deep inside the forest
   // corners = metres from the middle beyond which the list of trees ends: the corners of the land are planted at load
-  forest: { sun: 0.77, sky: [0.250, 0.227, 0.205], deepSky: 0.03, deepSun: 0.01, corners: 680 },
+  // leafGap = leaves nearer to the camera than this (metres: gone / fully there) dissolve
+  forest: { leafGap: [0.6, 1.3], sun: 0.77, sky: [0.250, 0.227, 0.205], deepSky: 0.03, deepSun: 0.01, corners: 680 },
   exposure: 13.06,
   // punch (contrast), saturation, slope (white level per channel), shadows / highlights (tints added to dark and light parts), greens (0-1, pulls bright greens towards olive)
   grade: { punch: 1.34, saturation: 1.40, slope: [1.0, 0.985, 0.985], shadows: [-0.07, 0.01, 0.07], highlights: [0.02, -0.005, -0.015], greens: 0.8 },
@@ -64,12 +65,14 @@ export const CONFIG = {
 
   controls: {
     damping: 0.06,
-    minPolar: 20, maxPolar: 80,         // degrees from straight down
-    minDistance: 35, maxDistance: 480,
-    groundClearance: 9,                 // metres the camera stays above the terrain
+    minPolar: 20, maxPolar: 80, maxPolarClose: 86, // degrees from straight down; the last one close up
+    minDistance: 6, maxDistance: 480,
+    closeUp: [12, 34],                  // metres: nearer than the first number the camera behaves as right in front of something, beyond the second as from afar
+    groundClearance: 9, closeClearance: 1.6, eyeLevel: 1.1, // metres the camera stays above the ground, from afar and close up; height above the floor one looks at close up
+    nearest: 0.2,                       // metres in front of the camera from which on things are drawn, close up
     panBounds: { minX: -110, maxX: 140, minZ: -100, maxZ: 110 },
-    rotateSpeed: 0.55, zoomSpeed: 0.9, panSpeed: 0.8,
-    autoRotateSpeed: 0.35, idleSeconds: 9,
+    rotateSpeed: 0.55, panSpeed: 0.8, wheelZoom: 0.0012, // the last one: 100 pixels of the wheel = 12% closer
+    autoRotateSpeed: 0.35, idleSeconds: 9, idleDistance: 32, // nearer than this many metres the view does not begin to turn by itself
     // Preset / hotspot moves: shortest duration (longer moves add time), how far ahead the look-at point runs,
     // and how much long moves pull back mid-flight (fraction of the distance the orbit centre travels).
     flySeconds: 1.3, targetLead: 1.15, arcLift: 0.3,

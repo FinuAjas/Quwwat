@@ -50,11 +50,12 @@ function leafMaterial(uniforms) {
       .replace('#include <map_fragment>', `
         int vKind = int(vPart + 0.5); vec3 N = normalize(vN); leafN = N; leafThrough = vec3(0.0); float front = dot(N, cameraPosition - vPos) < 0.0 ? -1.0 : 1.0, open = front > 0.0 ? vOpen.x : vOpen.y;
         if (vKind >= 7) {
-          vec4 t = texture2D(tLeaf, vLeaf); diffuseColor.a = leafCover(t.a, vLeaf * uSheet, vKind == 7); if (diffuseColor.a < 0.08) discard;
+          vec4 t = texture2D(tLeaf, vLeaf); diffuseColor.a = leafCover(t.a, vLeaf * uSheet, vKind == 7); diffuseColor.a *= smoothstep(0.5, 1.4, distance(cameraPosition, vPos)); if (diffuseColor.a < 0.08) discard; // right at the camera leaves dissolve
           vec2 q = texture2D(tFacing, vLeaf).rg * 2.0 - 1.0; leafN = normalize(vT * q.x + vB * q.y + N * sqrt(max(1.0 - dot(q, q), 0.05))) * front;
           if (vKind == 7) leafN = normalize(leafN + vec3(0.0, 1.2, 0.0)); // grass takes its light from above
           diffuseColor.rgb *= t.rgb * t.rgb * uColour; leafThrough = min(diffuseColor.rgb * vec3(2.1, 1.95, 1.3), 0.6) * 0.36; diffuseColor.rgb *= 0.66;
         } else { // the dark inside of the plant, seen between the bunches: painted with leaves as well
+          if (distance(cameraPosition, vPos) < 1.4) discard;
           vec3 w = N * N; float a = texture2D(tFlecks, vPos.zy * 1.9).r * w.x + texture2D(tFlecks, vPos.xz * 1.9).r * w.y + texture2D(tFlecks, vPos.xy * 1.9).r * w.z, b = texture2D(tFlecks, vPos.xy * 0.7 + vPos.z * 0.9).r;
           diffuseColor.rgb = mix(vec3(0.010, 0.017, 0.005), vec3(0.052, 0.088, 0.020), a * a); leafN = normalize(N + (vec3(a, b, 1.0 - a) - 0.5) * 1.6); open = 0.10 + 0.32 * a;
         }
@@ -74,7 +75,7 @@ function leafMaterial(uniforms) {
         irradiance += skyFront * shut * ${(Math.PI * K).toFixed(6)}; reflectedLight.indirectDiffuse += leafThrough * skyBack * shut * ${K.toFixed(6)};
         radiance += skyFront * shut * 0.5 * ${K.toFixed(6)};`);
   };
-  m.customProgramCacheKey = () => 'garden-leaves-2';
+  m.customProgramCacheKey = () => 'garden-leaves-3';
   return m;
 }
 
@@ -191,6 +192,12 @@ export async function createGarden({ renderer, forest, heightAt, sunDir }) {
   const wild = ['wildA', 'wildB', 'wildC', 'fernA', 'fernB'].map((n) => add(tuft(low, n), leaves, spots.length || 1, `Garden_${n}`)), spin = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
   for (const s of spots) s.matrix = new THREE.Matrix4().compose(v.set(s.x, s.y, s.z), q.setFromAxisAngle(up, s.yaw), sc.setScalar(s.s));
 
+  /** How much room every plant and boulder takes: middle, half its width and depth, height above the sea. For the camera (obstacles.js). */
+  const box = new THREE.Box3(), bulk = items.map((i) => {
+    const g = sets.get(i.type).at(-1).geometry; if (!g.boundingBox) g.computeBoundingBox(); box.copy(g.boundingBox).applyMatrix4(i.matrix);
+    return { x: (box.min.x + box.max.x) / 2, z: (box.min.z + box.max.z) / 2, a: (box.max.x - box.min.x) / 2, b: (box.max.z - box.min.z) / 2, top: box.max.y };
+  });
+
   const last = new THREE.Vector3(Infinity, 0, 0); let seen = 1;
   function put(m, matrix, row) { const i = m.count++; m.setMatrixAt(i, matrix); m.geometry.attributes.aRow.array[i] = row; }
   function flush(m) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = m.geometry.attributes.aRow.needsUpdate = true; }
@@ -205,5 +212,5 @@ export async function createGarden({ renderer, forest, heightAt, sunDir }) {
     for (const s of spots) if ((s.x - last.x) ** 2 + (s.y - last.y) ** 2 + (s.z - last.z) ** 2 < reach * reach) put(wild[s.fern ? 3 + (s.wild & 1) : s.wild], s.matrix, s.row);
     wild.forEach(flush);
   }
-  return { group, update, items, around };
+  return { group, update, items, around, bulk };
 }

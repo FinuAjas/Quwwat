@@ -19,7 +19,15 @@ const PATH = `${LIVE}trees/`, FIRST = 64; // pixels of the photographs the scene
 /** Drawing order (renderOrder) of the solid things: whatever hides others first, so that hidden parts need not be computed. */
 export const ORDER = { forest: 1, ground: 2 };
 /** A tree so close that it would fill the whole view dissolves: gone / fully there at these distances from the camera, in tree radii (or CONFIG.forest.tooClose). */
-export const TOO_CLOSE = CONFIG.forest?.tooClose ?? [1.8, 2.5];
+const TOO_CLOSE = CONFIG.forest?.tooClose ?? [1.8, 2.5];
+/** When the camera is close to something the trees around stay, and only those whose crown is in the line of sight make way: distances from that line, in crown radii. Photographs need more room than real leaves. */
+const IN_SIGHT = QUALITY.nearTrees ? [0.95, 1.12] : [1.2, 1.45], CROWN = 0.9; // the crown's middle is this many crown radii below the top
+export const CLEAR_GLSL = /* glsl */`
+  uniform vec3 uAway, uSight; // the two distances and how close the camera is to something (0-1); how far the line of sight reaches from the camera
+  float clearOfSight(vec3 mid, float R, float crown) {
+    vec3 a = mid - cameraPosition; a.y += uAway.z * max(R - ${CROWN} * crown, 0.0);
+    float k = clamp(dot(a, uSight) / max(dot(uSight, uSight), 1e-6), 0.0, 1.0); return smoothstep(uAway.x, uAway.y, length(a - uSight * k) / mix(R, crown, uAway.z));
+  }`;
 
 /** The photographs are lit from one direction; where the sun stands elsewhere, all trees are turned by CONFIG.forest.turn degrees. */
 const TURN = THREE.MathUtils.degToRad(-(CONFIG.forest.turn ?? 0)), [COS, SIN] = [Math.cos(TURN), Math.sin(TURN)].map((v) => v.toFixed(7));
@@ -173,7 +181,7 @@ const FRAG = /* glsl */`
   uniform vec3 uSunColor, uSkyColor; uniform vec2 uTune;
   varying vec4 vA, vB, vC; varying vec3 vWeight, vWorld; varying vec2 vTint; varying float vFade, vSize;
   varying vec4 vCell0, vCrown; varying vec3 vCell1, vToCam; varying vec2 vHill;
-  ${SITE_LIGHT_GLSL}${SOLID}
+  ${SITE_LIGHT_GLSL}${SOLID}${CLEAR_GLSL}
   void photo(vec4 v, vec4 d, vec2 cell, float w, inout vec4 sun, inout vec2 rest) {
     if (w < 0.002) return;
     vec2 dx = d.xy * (0.7 / FRAMES), dy = d.zw * (0.7 / FRAMES); // half a mip level sharper than the default
@@ -198,7 +206,7 @@ const FRAG = /* glsl */`
     // up close the outline is cut sharp; further away coverage is kept as it is, a little fuller to make up for the blending
     float alpha = clamp((sun.a - mix(0.36, 0.30, smoothstep(0.5, 1.6, texel))) * mix(3.4, 2.0, smoothstep(0.5, 1.6, texel)) + 0.5, 0.0, 1.0) * smoothstep(0.02, 0.12, sun.a) + (noise - 0.5) * 0.2;
     #ifndef HILLS
-    alpha *= smoothstep(${TOO_CLOSE.map((v) => v.toFixed(2))}, distance(cameraPosition, vCrown.xyz) / vSize); // too close: dissolves
+    alpha *= clearOfSight(vCrown.xyz, vSize, vCrown.w); // too close: dissolves
     #endif
     if (alpha < 0.1) discard;
     float n = 1.0 / max(sun.a, 1e-3); vec3 lit = sun.rgb * n; rest *= n; vec4 L = uLight[int(vCell1.z + 0.5)];
@@ -268,7 +276,15 @@ export async function createForest({ renderer, scene, lights, heightAt }) {
     tOutline: { value: outline }, uSide: { value: side }, uSunTree: { value: st }, uGrow: { value: 1 }, uFade: { value: new THREE.Vector2(-2, -1) },
     uNearer: { value: T.map((t) => (t.name.startsWith('coco') ? QUALITY.palms ?? 1 : 1)) }, // palms count as nearer than they are: their thin leaves suffer most from being a photograph
     uSunColor: { value: new THREE.Color(lights.sun.color).multiplyScalar(lights.sun.intensity * f.sun) }, uSkyColor: { value: new THREE.Color().fromArray(f.sky) }, uTune: { value: new THREE.Vector2(f.deepSky, f.deepSun) },
+    uAway: { value: new THREE.Vector3(...TOO_CLOSE, 0) }, uSight: { value: new THREE.Vector3() },
   };
+  /** Which trees make way for the view (see controls.js, `sight`); without `sight` all those right at the camera. */
+  function clear(camera, sight = null) {
+    const k = sight?.close ?? 0; uniforms.uAway.value.set(...TOO_CLOSE.map((v, i) => v + (IN_SIGHT[i] - v) * k), k);
+    if (k) uniforms.uSight.value.subVectors(sight.end, camera.position).multiplyScalar(k); else uniforms.uSight.value.setScalar(0);
+  }
+  /** clearOfSight() of CLEAR_GLSL: has a tree with its middle `rel` away from the camera made way entirely? */
+  const gone = (rel, R, crown) => { const { uAway: { value: { x, z } }, uSight: { value: s } } = uniforms; rel.y += z * Math.max(R - CROWN * crown, 0); return rel.addScaledVector(s, -THREE.MathUtils.clamp(rel.dot(s) / Math.max(s.lengthSq(), 1e-6), 0, 1)).length() < x * (R + (crown - R) * z); };
   const material = new THREE.ShaderMaterial({ name: 'Forest', defines, uniforms, vertexShader: VERT, fragmentShader: FRAG, fog: true, alphaToCoverage: true, side: THREE.DoubleSide }); // mirrored trees show their card's back
   const depth = new THREE.ShaderMaterial({ name: 'ForestShadow', defines: { ...defines, SUN_VIEW: '' }, uniforms, vertexShader: VERT, fragmentShader: SHADOW_FRAG, side: THREE.DoubleSide });
 
@@ -317,5 +333,5 @@ export async function createForest({ renderer, scene, lights, heightAt }) {
     const { trees: list } = await json(`${PATH}${large}/trees.json`), before = pictures; pictures = await photographs(large, breathe);
     uniforms.tLeaf.value = pictures.leaf.texture; uniforms.tShade.value = pictures.shade.texture; uniforms.uFramePx.value = large; uniforms.uLight.value = light(list); before.leaf.dispose(); before.shade.dispose();
   }
-  return { group, update, finer, cards, mix, trees, meta, material, uniforms, site, siteAt: (x, z) => ({ cover: site.coverAt(x, z), shade: site.shadeAt(x, z) }) };
+  return { group, update, clear, gone, finer, cards, mix, trees, meta, material, uniforms, site, siteAt: (x, z) => ({ cover: site.coverAt(x, z), shade: site.shadeAt(x, z) }) };
 }

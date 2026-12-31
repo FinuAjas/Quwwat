@@ -5,6 +5,7 @@ import { DESKTOP_ZOOM, isNarrowView } from './config.js';
 
 const FAR = { 1: 520, 2: 230 }; // label visible below this camera distance, by priority (authored camera distances)
 const FADE = 60;                // metres over which labels fade out
+const NEAR = [10, 16];          // and nearer than this they go away: one is already there
 const MENU = 84;                // pixels at the top that belong to the menu bar
 // Desktop presets sit DESKTOP_ZOOM times closer than authored (config.js): scale the distances the same way, so the
 // same labels show at each preset as on the authored framing.
@@ -51,6 +52,7 @@ export function createPopups({ scene, camera, stage, hero, hotspots, onResize })
   // element is a bottom sheet outside the CSS2D layer (CSS2DRenderer would otherwise restyle it).
   ['pointerdown', 'wheel'].forEach((t) => card.addEventListener(t, (e) => e.stopPropagation()));
 
+  const cardAt = new THREE.Vector3(); // the place it belongs to
   let openId = null, returnFocus = null, cardSize = null;
   function open({ id, anchor }) {
     const c = HOTSPOT_CONTENT[id] ?? { label: id, text: '' };
@@ -80,7 +82,7 @@ export function createPopups({ scene, camera, stage, hero, hotspots, onResize })
       hero.appendChild(card);
     } else {
       card.classList.remove('card--sheet');
-      cardObj.position.copy(anchor);
+      cardObj.position.copy(cardAt.copy(anchor));
       scene.add(cardObj);
     }
     hero.classList.add('has-selection');
@@ -134,12 +136,16 @@ export function createPopups({ scene, camera, stage, hero, hotspots, onResize })
     placed.length = 0;
     if (cardObj.parent) { // the open card takes its place first: labels it would cover are hidden
       cardSize ||= card.offsetHeight ? { w: card.offsetWidth, h: card.offsetHeight } : null;
-      tmp.copy(cardObj.position).project(camera);
+      tmp.copy(cardAt).project(camera);
       if (cardSize) {
+        // close to the place its anchor may be outside the picture: the card stays at the edge nearest to it
+        const behind = tmp.z > 1, most = (x) => (x / w) * 2 - 1, x = THREE.MathUtils.clamp(behind ? 1 : tmp.x, -1, most(w - EDGE - cardSize.w * 1.07));
+        if (behind || x !== tmp.x || Math.abs(tmp.y) > 1) cardObj.position.set(x, behind ? 0 : THREE.MathUtils.clamp(tmp.y, -1, 1), 0.5).unproject(camera); else cardObj.position.copy(cardAt);
+        tmp.copy(cardObj.position).project(camera);
         const y = (1 - tmp.y) / 2 * h, half = cardSize.h / 2; // height of the anchor on the screen
-        const shift = THREE.MathUtils.clamp(Math.max(MENU - (y - half), Math.min(0, h - 16 - (y + half))), -0.8 * half, 0.8 * half); // clear of the menu and the lower edge
+        const shift = THREE.MathUtils.clamp(y, MENU + half, Math.max(MENU + half, h - 16 - half)) - y; // clear of the menu and the lower edge
         cardObj.center.y = (half - shift) / cardSize.h;
-        card.style.setProperty('--tip', `${cardObj.center.y * 100}%`); // the tip still points at the place
+        card.style.setProperty('--tip', `${THREE.MathUtils.clamp(cardObj.center.y * 100, 10, 90)}%`); // the tip still points at the place
         placed.push({ x: (tmp.x + 1) / 2 * w + cardSize.w * 0.07, y: y - half + shift, ...cardSize });
       }
     }
@@ -147,7 +153,7 @@ export function createPopups({ scene, camera, stage, hero, hotspots, onResize })
       const d = tmp.copy(l.obj.position).distanceTo(camera.position);
       const k = isNarrowView() ? 1 : 1 / DESKTOP_ZOOM;
       const far = (FAR[l.priority] ?? FAR[2]) * k;
-      const o = THREE.MathUtils.clamp((far - d) / (FADE * k), 0, 1);
+      const o = THREE.MathUtils.clamp(Math.min((far - d) / (FADE * k), (d - NEAR[0]) / (NEAR[1] - NEAR[0])), 0, 1);
       // screen-space box of the pill; hide if it collides with a more important visible label
       tmp.project(camera);
       const lw = (l.w ||= l.el.offsetWidth || 120), lh = (l.h ||= l.el.offsetHeight || 50);

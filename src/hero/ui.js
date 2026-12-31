@@ -10,8 +10,8 @@ export function bindUI(rig, { hero }) {
     // A refused request (iframe without allowfullscreen, browser policy) must not surface as an uncaught error.
     fullscreen: () => (document.fullscreenElement ? document.exitFullscreen() : hero.requestFullscreen?.())?.catch?.((err) => console.info('Fullscreen not available here:', err.message)),
     reset: () => { setActiveShot('aerial'); return rig.goTo('aerial'); },
-    'zoom-in': () => rig.zoom(0.7),
-    'zoom-out': () => rig.zoom(1.4),
+    'zoom-in': () => rig.zoom(0.62),
+    'zoom-out': () => rig.zoom(1.6),
     layers: () => hero.dispatchEvent(new CustomEvent('labels:toggle')), // handled by pop-ups (Phase 6)
   };
   $$('.map-controls [data-action]').forEach((btn) => btn.addEventListener('click', () => actions[btn.dataset.action]?.()));

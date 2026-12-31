@@ -7,6 +7,7 @@ import { json, onDownload, LIVE } from './prefetch.js';
 import { createPerformance } from './performance.js';
 import { createBreath, createPreparation } from './prepare.js';
 import { createHeightSampler } from './terrainHeight.js';
+import { createObstacles } from './obstacles.js';
 import { createCameraRig } from './controls.js';
 import { bindUI } from './ui.js';
 import { createHotspots } from './hotspots.js';
@@ -81,7 +82,8 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   const traffic = createTraffic({ scene, cars, roads, heightAt, frames: ground.cars });
   const birds = await createBirds(scene, lights.sunDir);
   const fountain = createFountain(scene, site, lights.sunDir);
-  const rig = createCameraRig(camera, renderer.domElement, heightAt);
+  const obstacles = createObstacles({ root: site.root, heightAt, bulk: garden.bulk, breathe: createBreath(5, perf.ignoreFrame) });
+  const rig = createCameraRig(camera, renderer.domElement, heightAt, obstacles);
   bindUI(rig, { hero });
   const hotspots = createHotspots({ camera, dom: renderer.domElement, hero, site, rig, heightAt, treeTopAt: forest.site.topAt });
   hotspots.addParts(people.group); // clicking somebody opens the hotspot they belong to
@@ -97,8 +99,8 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   renderer.shadowMap.needsUpdate = true;
 
   const clock = new THREE.Clock();
-  /** Pick the level of detail of everything for a camera position. */
-  function detail(cam) { const t = clock.elapsedTime; cars.update(cam, share); trees.update(t, cam, share); forest.update(cam); garden.update(t, cam, share); people.update(t, cam, share); }
+  /** Pick the level of detail of everything for a camera position. `sight`: which trees make way when it is close to something (controls.js). */
+  function detail(cam, sight) { const t = clock.elapsedTime; forest.clear(cam, sight); cars.update(cam, share); trees.update(t, cam, share); forest.update(cam); garden.update(t, cam, share); people.update(t, cam, share); }
 
   // Large pictures of the trees and people in full detail follow once the scene is on screen (not on small phones): nobody waits for them.
   const partsReady = forest.finer(createBreath(5, perf.ignoreFrame)).then(people.loadNear).catch((err) => console.warn('A part for close views could not be loaded', err));
@@ -121,7 +123,7 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   const toDraw = [], drawn = [];
   if (gallery) partsReady.then(() => toDraw.push(...shots.map((s) => s.dataset.preset), ...closeups.map(([name]) => name)));
   function drawNext() { // borrows the camera and puts it back at once; the picture is encoded later
-    drawn.push(capturePresets(renderer, scene, camera, [toDraw.shift()], { large: [1280, 800], render: sharp, prepare: detail })
+    drawn.push(capturePresets(renderer, scene, camera, [toDraw.shift()], { large: [1280, 800], render: sharp, prepare: (cam) => detail(cam) })
       .catch((err) => { console.warn('Preset picture could not be rendered', err); return {}; }));
     if (!toDraw.length) Promise.all(drawn).then((all) => {
       const captures = Object.assign({}, ...all);
@@ -136,7 +138,7 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   function draw() {
     const t = clock.getElapsedTime();
     renderer.info.reset(); // count draw calls across all post-processing passes of this frame
-    detail(camera);
+    detail(camera, rig.sight);
     traffic.update(t);
     motion.update(t);
     birds.update(t, camera);
@@ -165,6 +167,6 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   onProgress(1);
   const begin = () => { rig.intro(); if (!still) renderer.setAnimationLoop(frame); };
   if (!slow) begin();
-  window.__hero = { cars, people, forest, hills, trees, garden, ground, renderer, scene, camera, rig, lights, site, perf, heightAt, hotspots, popups, page, post, traffic, birds, fountain, water, motion, detail, partsReady };
+  window.__hero = { obstacles, cars, people, forest, hills, trees, garden, ground, renderer, scene, camera, rig, lights, site, perf, heightAt, hotspots, popups, page, post, traffic, birds, fountain, water, motion, detail, partsReady };
   return { onViewChange, slow, begin };
 }

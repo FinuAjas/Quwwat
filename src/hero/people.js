@@ -36,19 +36,20 @@ async function container(name) {
 const VERT = /* glsl */`
   #include <common>
   #include <fog_pars_vertex>
-  attribute vec4 aLight, aMove; uniform vec2 uTime; varying vec3 vLight;
+  attribute vec4 aLight, aMove; uniform vec2 uTime; varying vec3 vLight; varying float vAway;
   void main() {
     // hands of the clapping guests (aMove.w > 0), or a slight shift of the weight from one foot to the other
     float turn = abs(aMove.w) * 6.2832, k = aMove.w > 0.0 ? 0.5 - 0.5 * cos(uTime.x * ${(CLAPS * 2 * Math.PI).toFixed(4)} + turn) : sin(uTime.x * 0.9 + turn) * 0.6 + sin(uTime.x * 0.53 + turn * 3.0) * 0.4;
     vec4 world = modelMatrix * vec4(position + aMove.xyz * (uTime.y * k), 1.0); vLight = aLight.rgb;
-    vec4 mvPosition = viewMatrix * world; gl_Position = projectionMatrix * mvPosition;
+    vec4 mvPosition = viewMatrix * world; gl_Position = projectionMatrix * mvPosition; vAway = -mvPosition.z;
     #include <fog_vertex>
   }`;
 const FRAG = /* glsl */`
   #include <common>
   #include <fog_pars_fragment>
-  uniform float uBright; varying vec3 vLight;
+  uniform float uBright; varying vec3 vLight; varying float vAway;
   void main() {
+    if (vAway < 1.3 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > smoothstep(0.5, 1.3, vAway)) discard; // whoever stands right at the camera dissolves
     gl_FragColor = vec4(vLight * vLight * vLight * uBright, 1.0); // stored as cube roots: finer steps in the dark
     #include <fog_fragment>
   }`;
