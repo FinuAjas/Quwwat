@@ -120,7 +120,7 @@ export function createSiteLight({ trees, info, heightAt, sunDir, size = 512 }) {
   tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
   const uniforms = { tSite: { value: tex }, uSiteRect: { value: new THREE.Vector4(x0 - cx / 2, z0 - cz / 2, 1 / (w + cx), 1 / (d + cz)) }, uSunDir: { value: sunDir.clone() } };
   const look = (a) => (x, z) => at(a, (x - x0) / cx, (z - z0) / cz);
-  return { uniforms, shadeAt: look(shade), coverAt: look(closed), topAt: look(top) }; // topAt: height of the canopy, or of the ground where there is none
+  return { uniforms, shadeAt: look(shade), coverAt: look(closed) };
 }
 
 const VERT = /* glsl */`

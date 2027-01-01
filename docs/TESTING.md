@@ -44,6 +44,7 @@ forward until they are fixed.
 | Forms accepted phone numbers of one digit and dates in the past. | 7 to 15 digits, today or later | `src/pages/site.js` |
 | The note "The rooms could not be loaded" stayed for ever. | It goes after seven seconds or with the next click. | `src/goodhope/tour.js`, `ui.js` |
 | With "reduce motion" switched on, the rings round the labels still pulsed. | Nothing moves. | `src/styles/hero.css` |
+| Mountain Courtyard, labels in the model: "Visitor Parking" did nothing from some places or showed the whole site from far away; "Swimming Pool" showed a pool half hidden by a roof; from some sides, trees stood in front of the play area and the prayer hall. | Every label leads to the same view as the small picture of that place, which is then marked. Whoever is already there, and closer, stays. A tap beside the thin stem of a label means what one sees there. | `src/hero/hotspots.js`, `labels.js`, `controls.js`, `ui.js`, `config.js` |
 
 ### Results
 
@@ -56,11 +57,12 @@ forward until they are fixed.
 | ✅ | Shadows and reflections lost on purpose, both models, computer and phone | noticed and drawn again, the same picture afterwards |
 | ✅ | All shader programs of both models at every level, through the compiler that browsers on Windows use | no errors. Getting ready takes longer than before: Good Hope 10 s of processor time instead of 8.5 s, Mountain Courtyard 9 s instead of 6 s; phone level 6.3 and 4.6 s. Browsers spread it over several cores and keep the result |
 | ✅ | All 52 pictures of the site taken again: still pictures, loading pictures, buttons, previews for shared links | show the models as they are now |
-| ✅ | Links | 545, none broken |
+| ✅ | Links | 547, none broken |
 | ✅ | Layout: five pages at 10 to 20 window sizes: nothing sticks out, is cut off or lies on something else | no faults |
 | ✅ | WhatsApp button covers nothing, at the top and at the end of the page | no faults |
 | ✅ | Both forms: empty, wrong, filled in, special characters | 86 of 86 |
 | ✅ | Menus, skip links, back and forward | 52 of 52 |
+| ✅ | Mountain Courtyard: all 8 labels from six starting points, by mouse, finger and keyboard | always the view of that place, and the right small picture marked |
 | ✅ | Keyboard only, also with the model running | every button can be reached, nothing is lost |
 | ✅ | Accessibility (axe-core), computer and phone | 0 problems (one false alarm: the menu of the About page lies on the green banner) |
 | ✅ | Clicks on logos, WhatsApp, email, "Contact Us", "Back to top" | right page, number, text and address |
@@ -68,7 +70,7 @@ forward until they are fixed.
 | ✅ | Turning the phone, changing the window size, pages without JavaScript, "reduce motion" | no faults |
 | ✅ | Speed control, simulated 792 times for devices of different speed | none goes back and forth, all end at the best level they can hold |
 | ✅ | Memory after going round several times | constant |
-| ✅ | What the simplest phones must support (WebGL 2): pictures per material, values passed on, settings, attributes | at most 13 of 16, 11 of 15, 84 of 224, 10 of 16 |
+| ✅ | What the simplest phones must support (WebGL 2): pictures per material, values passed on, settings, attributes | at most 12 of 16, 11 of 15, 84 of 224, 10 of 16 |
 | ✅ | `tools/validate-model.html`: 27 passed | 1 warning: 43 materials, budget 40 |
 | ✅ | `python tools/build_assets.py --report` | desktop 8.4 MB of 11, phone 6.8 MB of 7; later, for close views: desktop 8.8 MB, phone 0.8 MB |
 | ⚠️ | HTML validator | only one hint about style on two pages |

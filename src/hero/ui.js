@@ -34,5 +34,5 @@ export function bindUI(rig, { hero }) {
   const setActiveShot = bindShots(hero, (name) => rig.goTo(name));
   // free navigation clears the "current preset" highlight
   rig.on('userstart', () => setActiveShot(null));
-  hero.addEventListener('hotspot:select', () => setActiveShot(null));
+  hero.addEventListener('hotspot:select', (e) => { if (e.detail.view !== undefined) setActiveShot(e.detail.view); });
 }

@@ -42,7 +42,7 @@ Names are case-sensitive. Set custom properties in *Object Properties → Custom
 | `EntranceGate_South` | `gate-south` | Entrance Gate — Nellankandi |
 | `EntranceGate_West` | `gate-west` | Pergola Gate — West |
 
-New zones can be added freely: any object with a `hotspotId` becomes clickable (tell the developer the id so that its label gets its name).
+New zones can be added freely: any object with a `hotspotId` becomes clickable (tell the developer the id so that its label gets its name, and a click on it a view of its own: `presets` in `src/hero/config.js`).
 
 ### Label anchors — Empties under a parent Empty named `Hotspots`
 One Empty per zone named `Hotspot_<hotspotId>` (e.g. `Hotspot_main-building`), placed **above** the zone where its label should float (≈ 4–15 m above the roof/ground), with the same `hotspotId` property.
