@@ -38,7 +38,8 @@ export function createLabels({ scene, camera, stage, hero, hotspots, onResize })
     const [name, priority] = PLACES[spot.id] ?? [spot.title, 2];
     const el = document.createElement('button');
     el.type = 'button';
-    el.className = 'pin';
+    el.className = 'pin is-hidden';
+    el.style.opacity = '0'; // until the first picture is there, see update()
     el.innerHTML = `<span class="pin__label">${esc(name)}</span><span class="pin__stem"></span><span class="pin__dot"></span>`;
     el.setAttribute('aria-label', `Go to ${name}`);
     el.addEventListener('click', (e) => { e.stopPropagation(); hotspots.select(spot.id); });
