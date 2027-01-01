@@ -39,10 +39,12 @@ const FRAG = /* glsl */`
   #include <fog_pars_fragment>
   uniform float uBright; varying vec3 vLight; varying float vAway;
   void main() {
-    if (vAway < 1.3 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > smoothstep(0.5, 1.3, vAway)) discard; // whoever stands right at the camera dissolves
+    float near = smoothstep(0.8, 1.6, vAway); // whoever stands right at the camera dissolves, in quarters of a pixel
+    if (near < 1.0) { near += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) * 0.25; if (near < 0.125) discard; }
+    if (vAway < 1.9 && !gl_FrontFacing) discard; // or the face would show through the back of the head
     vec3 l = clamp(vLight, 0.0, 1.0); // triangles smaller than a pixel give values beyond those of their corners: black and blue dots
     if (!gl_FrontFacing) l *= 0.6; // the inside of a headscarf, a collar or a sleeve lies in shade
-    gl_FragColor = vec4(l * l * l * uBright, 1.0); // stored as cube roots: finer steps in the dark
+    gl_FragColor = vec4(l * l * l * uBright, near); // stored as cube roots: finer steps in the dark
     #include <fog_fragment>
   }`;
 
@@ -109,7 +111,7 @@ function lights({ glow, wires }) {
  */
 export async function createPeople({ site }) {
   const { info, data } = await container('people'), group = new THREE.Group(); group.name = 'People';
-  const uniforms = { uTime: { value: new THREE.Vector2(0, 0) }, uBright: { value: info.bright * K } }, material = shared(uniforms, 'People', VERT, FRAG, { side: THREE.DoubleSide });
+  const uniforms = { uTime: { value: new THREE.Vector2(0, 0) }, uBright: { value: info.bright * K } }, material = shared(uniforms, 'People', VERT, FRAG, { side: THREE.DoubleSide, alphaToCoverage: true });
   const bodies = new Map(Object.entries(info.bodies).map(([k, b]) => [k, { pos: new Int16Array(unpack(data, b.pos)), n: b.n, idx: b.idx.map((e) => unpack(data, e)), wide: b.idx.map((e) => e[3] === 4) }]));
 
   const sets = new Map(); // people that share a mesh
