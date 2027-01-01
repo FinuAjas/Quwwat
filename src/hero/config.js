@@ -148,8 +148,9 @@ export const CONFIG = {
   // Path-traced light, computed offline (tools/live3d). `unit` turns its brightness scale into this scene's.
   unit: 1 / 8.861,
   // Ground: [west, south, east, north] edges in metres of the two baked pictures and the brightest value each can hold.
+  // sun, spread = how the colours of the light are stored (tools/live3d/light_code.py): relative to the sun's, and this many times stronger.
   // tops = model parts whose level surfaces take their light from the ground picture too (names start with ...).
-  ground: { site: [-96, -112, 128, 84], valley: [-700, -700, 700, 700], fine: { play: [-83, 23.8, -67, 39.8], stage: [-42.9, -18.5, -24.2, 0.2] }, brightest: 6, brightestValley: 3, tops: ['Amphi_', 'MainBuilding_Plinth', 'PrayerHall_Plinth', 'SecurityCabin_Plinth', 'Pool_Coping', 'Garden_Edging', 'Garden_Coping', 'Garden_Walls'] },
+  ground: { site: [-96, -112, 128, 84], valley: [-700, -700, 700, 700], fine: { play: [-83, 23.8, -67, 39.8], stage: [-42.9, -18.5, -24.2, 0.2] }, brightest: 6, sun: [1.0417, 0.9729, 0.875], spread: 3, brightestValley: 3, tops: ['Amphi_', 'MainBuilding_Plinth', 'PrayerHall_Plinth', 'SecurityCabin_Plinth', 'Pool_Coping', 'Garden_Edging', 'Garden_Coping', 'Garden_Walls'] },
   // Pool: depth of the water in metres; wall = the building's front beside it, for the mirror image ([normal x, normal z,
   // distance from the origin, height of its roof]); eye = where the mirrored panorama was taken [x, z].
   water: { depth: 1.55, ripple: 0.85, glitter: 0.5, wall: [-0.469, -0.883, 44.8, 15], eye: [-39.75, -36.75] },

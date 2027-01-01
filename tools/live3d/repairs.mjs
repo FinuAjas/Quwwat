@@ -155,3 +155,45 @@ export function colourOf(pos, col, idx, size = 2) {
     return best;
   };
 }
+
+/** Points at the same place with the same colour become one. P = points, C = their colours, F = triangles: all three are replaced. */
+export function weld(P, C, F) {
+  const at = new Map(), to = [], p = [], c = [];
+  P.forEach((q, i) => { const k = [...q.map((v) => Math.round(v * 500)), ...C[i].map((v) => Math.round(v * 250))].join(); if (!at.has(k)) { at.set(k, p.length); p.push(q); c.push(C[i]); } to[i] = at.get(k); });
+  const f = F.map((t) => t.map((i) => to[i])).filter(([a, b, d]) => a !== b && b !== d && d !== a), had = P.length;
+  P.splice(0, had, ...p); C.splice(0, had, ...c); F.splice(0, F.length, ...f); return had - p.length;
+}
+
+/**
+ * Bare earth lies on the land. Where the land comes through a strip of it, a ragged edge of earth and grass would end at a straight cut: there the strip
+ * is lifted, with new points only where they are needed (triangles the land comes through are divided until their sides are shorter than `side`).
+ * `P` = points, `C` = their colours, the fourth one = how much earth there is, `most` at the road; `F` = triangles. All three grow. `land(x, z)` = height of the land,
+ * `seen(x, y, z)` = would one see it there?
+ */
+export function lieOn(P, C, F, { land, seen, most, side = 0.45, rounds = 6 }) {
+  const key = (i) => `${Math.round(P[i][0] * 200)},${Math.round(P[i][2] * 200)}`, edge = (i, j) => [key(i), key(j)].sort().join(';'), long = (i, j) => Math.hypot(...P[i].map((v, k) => v - P[j][k]));
+  const through = ([a, b, c]) => {
+    const n = Math.max(2, Math.ceil(Math.max(long(a, b), long(b, c), long(c, a)) / 0.1));
+    for (let i = 0; i < n; i++) for (let j = 0; j < n - i; j++) {
+      const u = (i + 1 / 3) / n, v = (j + 1 / 3) / n, w = 1 - u - v, [x, y, z] = [0, 1, 2].map((k) => P[a][k] * u + P[b][k] * v + P[c][k] * w), g = land(x, z);
+      if (g !== null && g > y + 0.002 && g < y + 1.5 && (C[a][3] * u + C[b][3] * v + C[c][3] * w) / most > 0.25 && seen(x, g, z)) return true;
+    }
+    return false;
+  };
+  const low = (i) => { const g = land(P[i][0], P[i][2]); return g === null || g > P[i][1] + 1.5 ? 0 : Math.max(0, g + 0.012 + (C[i][3] / most) * 0.03 - P[i][1]); };
+  let lifted = 0, added = 0; const places = [];
+  for (let r = 0; r < rounds; r++) {
+    const hit = F.filter(through); if (!hit.length) break; if (!r) for (const t of hit) places.push(t.map((i) => [P[i][0], P[i][2]]));
+    const up = new Map(); for (const t of hit) for (const i of t) { const h = low(i); if (h > 0) up.set(key(i), h); }
+    P.forEach((p, i) => { const h = up.get(key(i)); if (h) { p[1] += h; lifted++; } });
+    const cut = new Set(); for (const [a, b, c] of hit) for (const [i, j] of [[a, b], [b, c], [c, a]]) if (long(i, j) > side) cut.add(edge(i, j));
+    const middle = (i, j) => { P.push(P[i].map((v, k) => (v + P[j][k]) / 2)); C.push(C[i].map((v, k) => (v + C[j][k]) / 2)); const m = P.length - 1; P[m][1] += low(m); added++; return m; };
+    F.splice(0, F.length, ...F.flatMap(([a, b, c]) => { // one, two or three sides are divided, in the same way on both sides of each
+      const [ab, bc, ca] = [[a, b], [b, c], [c, a]].map(([i, j]) => (cut.has(edge(i, j)) ? middle(i, j) : -1)), n = [ab, bc, ca].filter((m) => m >= 0).length;
+      if (!n) return [[a, b, c]]; if (n === 3) return [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]];
+      const [p, q, s, m0, m1] = n === 1 ? (ab >= 0 ? [a, b, c, ab] : bc >= 0 ? [b, c, a, bc] : [c, a, b, ca]) : ca < 0 ? [a, b, c, ab, bc] : ab < 0 ? [b, c, a, bc, ca] : [c, a, b, ca, ab];
+      return n === 1 ? [[p, m0, s], [m0, q, s]] : [[m0, q, m1], [p, m0, m1], [p, m1, s]];
+    }));
+  }
+  return { lifted, added, left: F.filter(through).length, places };
+}

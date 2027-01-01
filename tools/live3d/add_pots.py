@@ -6,7 +6,7 @@ rec=np.zeros(len(z['M']),dtype=[('M','<f4',12),('l','u1',18),('t','u1'),('z','u1
 for d in(S+'out/',P): open(d+'places.bin','wb').write(b+rec.tobytes()); json.dump(J,open(d+'places.json','w'))
 print('light',z['light'].reshape(-1,6,3).mean(-1).round(2),'at',rec['M'][:,[3,7,11]],'size',np.linalg.norm(rec['M'][:,[0,4,8]],axis=1))
 T=[t['name'] for t in json.load(open(P+'trees/128/trees.json'))['trees']]; q=open(S+'raw/orig_trees.bin','rb').read(); n=int(np.frombuffer(q,'<u4',1)[0]); pos=np.frombuffer(q,'<i2',n*3,4).reshape(-1,3); by=np.frombuffer(q,'u1',n*4,4+n*6).reshape(4,n)
-new=[(-27.15,38.7,1.),(-31.9,34.55,1.05),(-26.2,40.6,.9),(-24.2,45.0,1.),(-55.2,28.5,1.1)]; pn=np.array([[round(x*40),round((7.65+.42*k)*100),round(-y*40)] for x,y,k in new],'<i2'); bn=np.array([[round(.42*k*80),T.index('arecaA')|((i&1)<<7),128,128+8*(i-2)] for i,(x,y,k) in enumerate(new)],'u1').T
+new=[(-27.15,38.7,1.),(-32.3,35.3,1.05),(-26.2,40.6,.9),(-24.2,45.0,1.),(-55.2,28.5,1.1)]; pn=np.array([[round(x*40),round((7.65+.42*k)*100),round(-y*40)] for x,y,k in new],'<i2'); bn=np.array([[round(.42*k*80),T.index('arecaA')|((i&1)<<7),128,128+8*(i-2)] for i,(x,y,k) in enumerate(new)],'u1').T
 # room for the road outside the south gate (gate_trees.py)
 E=json.load(open(S+'raw/tree_edits.json')); by=by.copy(); pos=pos.copy()
 for i,k in E['small'].items(): by[0,int(i)]=round(by[0,int(i)]*k)

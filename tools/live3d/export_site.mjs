@@ -6,7 +6,7 @@ import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extension
 import { prune, dedup, quantize, reorder, mergeDocuments, unpartition } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
 import { heights, overLand, roadRamps } from './road_ramps.mjs';
-import { barrier, closeGaps, colourOf, cornersOf, crossing, footDown, stitch, sunkenSills } from './repairs.mjs';
+import { barrier, closeGaps, colourOf, cornersOf, crossing, footDown, lieOn, stitch, sunkenSills, weld } from './repairs.mjs';
 import fs from 'node:fs';
 const D = LIVE, LMAX = 3;
 await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready]);
@@ -119,7 +119,7 @@ console.log('structures: triangles', before, '->', after);
   const walls = JSON.parse(fs.readFileSync(D + 'raw/road_banks.json')).flat(); let gone = 0;
   for (let i = 0; i < n; i++) { const [x, y, z] = at3[i]; if (walls.some((w) => Math.hypot(w[0] - x, w[2] - z) < 2.2 && Math.abs(w[1] - y) < 0.6)) { C[i][3] = 0; gone++; } }
   // in the model they hang up to 20 cm above the land, and their ragged edge showed in front of walls: away from the kerb they lie on it
-  const { r, t } = inv(M), V = new Float32Array(n * 3), full = at3.filter((_, i) => col.getElement(i, [])[3] > most * 0.9); let down = 0, behind = 0;
+  const full = at3.filter((_, i) => col.getElement(i, [])[3] > most * 0.9); let down = 0, behind = 0;
   for (let i = 0; i < n; i++) {
     let [x, y, z] = at3[i]; const share = col.getElement(i, [])[3] / most;
     if (share < 0.9) { // no earth comes out at the far side of a wall: the strip ends at its foot
@@ -127,16 +127,26 @@ console.log('structures: triangles', before, '->', after);
       const hit = near && stop([near[0], near[2]], [x, z]); if (hit) { [x, z] = hit; C[i][3] = 0; behind++; }
     }
     const g = land(x, z); let h = y; if (share < 0.9 && g !== null && y > g + 0.012 + share * 0.05) { h = g + 0.012 + share * 0.05; down++; }
-    V.set([r[0] * x + r[3] * h + r[6] * z + t[0], r[1] * x + r[4] * h + r[7] * z + t[1], r[2] * x + r[5] * h + r[8] * z + t[2]], i * 3);
+    at3[i] = [x, h, z];
   }
-  { // it knows the colour of the land below and shows it at its edge (Ground_Shoulder in src/hero/ground.js)
+  const under = (() => { // it knows the colour of the land below and shows it at its edge (Ground_Shoulder in src/hero/ground.js)
     const T = nodes.get('Terrain'), W = T.getWorldMatrix(), tp = T.getMesh().listPrimitives()[0], tv = tp.getAttribute('POSITION'), tc = tp.getAttribute('COLOR_0'), N = tv.getCount(), tP = new Float32Array(N * 3), tC = new Float32Array(N * 3), e = [], f = [];
     for (let i = 0; i < N; i++) { tv.getElement(i, e); tc.getElement(i, f); tP.set([0, 1, 2].map((k) => W[k] * e[0] + W[4 + k] * e[1] + W[8 + k] * e[2] + W[12 + k]), i * 3); tC.set(f.slice(0, 3), i * 3); }
-    const under = colourOf(tP, tC, tp.getIndices().getArray());
-    for (let i = 0; i < n; i++) { const c = under(...at3[i]); if (c) for (let k = 0; k < 3; k++) C[i][k] = c[k]; }
-  }
+    return colourOf(tP, tC, tp.getIndices().getArray());
+  })();
+  const F = Array.from({ length: count / 3 }, (_, q) => [0, 1, 2].map((k) => (idx ? idx.getScalar(q * 3 + k) : q * 3 + k)));
+  const green = (x, y, z) => { const c = under(x, y, z); return !!c && c[1] > 0.5 * (c[0] + c[1] + c[2]); }; // bare earth ends at lawn
+  const lying = lieOn(at3, C, F, { land, seen: green, most }); console.log('strips of earth lifted onto the lawn that came through: points', lying.lifted, 'new', lying.added, 'triangles', F.length, 'left', lying.left);
+  for (let i = 0; i < at3.length; i++) { const c = under(...at3[i]); if (c) for (let k = 0; k < 3; k++) C[i][k] = c[k]; }
+  console.log('strips of earth: points that became one', weld(at3, C, F), 'left', at3.length);
+  fs.writeFileSync(D + 'raw/strips.json', JSON.stringify({ at: at3.map((p) => p.map((v) => +v.toFixed(3))), earth: C.map((c) => +(c[3] / most).toFixed(3)), tri: F })); // for pack_kind.py: no grass grows where there is earth
+  const { r, t } = inv(M), m = at3.length, V = new Float32Array(m * 3), N = new Float32Array(m * 3); // as steep as the land they lie on
+  at3.forEach(([x, y, z], i) => V.set([r[0] * x + r[3] * y + r[6] * z + t[0], r[1] * x + r[4] * y + r[7] * z + t[1], r[2] * x + r[5] * y + r[8] * z + t[2]], i * 3));
+  for (const [a, b, c] of F) { const [u, v] = [b, c].map((q) => [0, 1, 2].map((k) => V[q * 3 + k] - V[a * 3 + k])), w = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; for (const q of [a, b, c]) for (let k = 0; k < 3; k++) N[q * 3 + k] += w[k]; }
+  for (let i = 0; i < m; i++) { const l = Math.hypot(...N.subarray(i * 3, i * 3 + 3)) || 1; for (let k = 0; k < 3; k++) N[i * 3 + k] = l > 1e-12 && l !== 1 ? N[i * 3 + k] / l : k === 1 ? 1 : 0; }
+  part.setIndices(doc.createAccessor().setBuffer(buffer).setArray(m > 65535 ? new Uint32Array(F.flat()) : new Uint16Array(F.flat())).setType('SCALAR')); if (part.getAttribute('NORMAL')) part.setAttribute('NORMAL', doc.createAccessor().setBuffer(buffer).setArray(N).setType('VEC3'));
   part.setAttribute('POSITION', doc.createAccessor().setBuffer(buffer).setArray(V).setType('VEC3')); console.log('strips of earth laid on the land, points', down, 'pulled back to a wall', behind);
-  const out = new Uint16Array(n * 4); C.forEach((c, i) => out.set(c.map((v) => Math.round(v * 65535)), i * 4));
+  const out = new Uint16Array(m * 4); C.forEach((c, i) => out.set(c.map((v) => Math.round(v * 65535)), i * 4));
   part.setAttribute('COLOR_0', doc.createAccessor().setBuffer(buffer).setArray(out).setType('VEC4').setNormalized(true)); console.log('strips of earth: ends', ends, 'of them through a wall', through, 'points at walls', gone, 'of', n);
 }
 { // kerbs that stop short at junctions go on until they meet (kerb_ends.py); slopes where one road ends above another (road_ramps.mjs)

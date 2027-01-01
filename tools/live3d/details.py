@@ -153,12 +153,12 @@ def ground(spp, W=1024):
 
 def pictures():
     """What export_details.mjs does not write: the light pictures, the sheet of prints"""
-    from PIL import Image; from scipy.ndimage import median_filter; M = 6.; O = LIVE + 'out/'
+    from PIL import Image; from scipy.ndimage import median_filter; from light_code import to_picture; O = LIVE + 'out/'
     for p in FINE:
         L = np.load(LIVE + f'raw/fine_{p}.npy').astype('f4'); m = median_filter(L, size=(3, 3, 1)); L = np.where(L > m * 2.5 + .05, m, L)
-        for n, k, q in ((f'details-{p}-light', 1, 86), (f'details-{p}-light-small', 2, 80)):
-            l = L.reshape(L.shape[0] // k, k, L.shape[1] // k, k, 3).mean((1, 3)); x = np.cbrt(np.clip(l / np.maximum(l.max(-1, keepdims=True), M), 0, 1)) * 255; r = np.random.default_rng(1).random(x.shape[:2])[..., None] - .5   # the same code as pack_light.py
-            Image.fromarray(np.clip(np.round(x + r), 0, 255).astype('u1')).save(f'{O}{n}.webp', quality=q, method=6, use_sharp_yuv=True); print(n, l.shape[:2], os.path.getsize(f'{O}{n}.webp') // 1024, 'KB')
+        for n, k, q in ((f'details-{p}-light', 1, 84), (f'details-{p}-light-small', 2, 78)):
+            l = L.reshape(L.shape[0] // k, k, L.shape[1] // k, k, 3).mean((1, 3))
+            Image.fromarray(to_picture(l)).save(f'{O}{n}.webp', quality=q, method=6, use_sharp_yuv=True); print(n, l.shape[:2], os.path.getsize(f'{O}{n}.webp') // 1024, 'KB')
     im = Image.open(O + 'details-print.png').convert('RGB')
     for n, w, q in (('prints', 2048, 82), ('prints-small', 1024, 74), ('prints-far', 512, 70)): im.resize((w, w // 2), Image.LANCZOS).save(f'{O}tex/{n}.webp', quality=q, method=6, use_sharp_yuv=True); print(n, os.path.getsize(f'{O}tex/{n}.webp') // 1024, 'KB')
 

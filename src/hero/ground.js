@@ -25,10 +25,13 @@ export const NOISE_GLSL = /* glsl */`
 /** Never quite black: right under a boulder the picture holds no light at all, and a little of that darkness peeps out along its edge. */
 const DIM = 'sqrt(l * l + 0.0042)';
 
+/** From the picture to light: weak colours again, times the colour of the sun, then the third power (tools/live3d/light_code.py). */
+const LIGHT_OF = `l = mix(vec3((l.r + l.g + l.b) / 3.0), l, ${(1 / G.spread).toFixed(5)}) * vec3(${G.sun.map((v) => v.toFixed(4)).join(', ')}); l *= l * l * ${G.brightest.toFixed(1)}; return ${DIM};`;
+
 /** Light falling on level ground at a point (x east, z south), as irradiance / pi in the offline renderer's units. */
 export const LIGHT_GLSL = /* glsl */`
   uniform sampler2D tLight; uniform vec4 uRect;
-  vec3 groundLight(vec2 p) { vec3 l = texture2D(tLight, (p - uRect.xy) * uRect.zw).rgb; l *= l * l * ${G.brightest.toFixed(1)}; return ${DIM}; }
+  vec3 groundLight(vec2 p) { vec3 l = texture2D(tLight, (p - uRect.xy) * uRect.zw).rgb; ${LIGHT_OF} }
   float sunShare(vec3 l) { return clamp((l.r - 1.0) / 2.4, 0.0, 1.0); } // 1 in full sun, 0 in the shade`;
 
 /** The same for the play area and the amphitheatre, where a finer picture takes over as soon as it has arrived (details.js). */
@@ -37,7 +40,7 @@ export const FINE_LIGHT_GLSL = /* glsl */`
   vec3 groundLight(vec2 p) {
     vec3 l = texture2D(tLight, (p - uRect.xy) * uRect.zw).rgb;
     if (uFineOn > 0.0) { vec2 a = (p - uFine.xy) * uFine.zw, e = min(a, 1.0 - a); l = mix(l, texture2D(tFine, a).rgb, uFineOn * smoothstep(0.0, 0.05, min(e.x, e.y))); }
-    l *= l * l * ${G.brightest.toFixed(1)}; return ${DIM};
+    ${LIGHT_OF}
   }
   float sunShare(vec3 l) { return clamp((l.r - 1.0) / 2.4, 0.0, 1.0); }`;
 

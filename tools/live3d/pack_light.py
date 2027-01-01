@@ -1,6 +1,6 @@
-"""Ground light -> web pictures. usage: pack_light.py [absolute path of light_W.npy] [quality] : ground-light.webp (full) and ground-light-small.webp (2048 wide), cube root of light / 6 (brighter spots, such as a steep ramp facing the sun, keep their colour)"""
+"""Ground light -> web pictures. usage: pack_light.py [absolute path of light_W.npy] [quality] : ground-light.webp (full) and ground-light-small.webp (2048 wide), stored as light_code.py describes"""
 from live_paths import *
-import sys,os,json,numpy as np; from PIL import Image; from scipy.ndimage import median_filter,zoom
+import sys,os,json,numpy as np; from light_code import to_picture; from PIL import Image; from scipy.ndimage import median_filter,zoom
 def beside(L,hole):
     """the picture with the light of `hole` taken from what lies around it"""
     from scipy.ndimage import gaussian_filter; free=(~hole).astype('f4'); near=gaussian_filter(free,2.2); far=gaussian_filter(free,5.)
@@ -37,6 +37,6 @@ if L.shape[1]==4096 and os.path.exists(LIVE+'raw/road_seams.json'):   # no light
     from PIL import ImageDraw; im=Image.new('1',(L.shape[1],L.shape[0])); dr=ImageDraw.Draw(im); k=4096/224
     for a,b in json.load(open(LIVE+'raw/road_seams.json')): dr.line([((p[0]+96)*k,(p[2]+84)*k) for p in(a,b)],fill=1,width=4)
     hole=np.asarray(im); F=beside(L,hole); dark=hole&(L.mean(-1)<F.mean(-1)*.94); print('dark threads in the joints taken out: points',int(dark.sum()),'light there before',L[dark].mean().round(3),'after',F[dark].mean().round(3)); L=np.where(dark[...,None],F,L).astype('f4')
-def write(L,name,q): x=np.cbrt(np.clip(L/np.maximum(L.max(-1,keepdims=True),M),0,1))*255; r=np.random.default_rng(1).random(x.shape[:2])[...,None]-.5; Image.fromarray(np.clip(np.round(x+r),0,255).astype('u1')).save(OUT+name,quality=q,method=6,use_sharp_yuv=True); print(name,L.shape,os.path.getsize(OUT+name)//1024,'KB')
+def write(L,name,q): Image.fromarray(to_picture(L)).save(OUT+name,quality=q,method=6,use_sharp_yuv=True); print(name,L.shape,os.path.getsize(OUT+name)//1024,'KB')
 def shrink(L,w): f=L.shape[1]//w; h=L.shape[0]//f; return L[:h*f,:w*f].reshape(h,f,w,f,3).mean((1,3)) if f>1 else L
-write(L,'ground-light.webp',int(sys.argv[2]) if len(sys.argv)>2 else 84); write(shrink(L,2048) if L.shape[1]>2048 else L,'ground-light-small.webp',78)
+write(L,'ground-light.webp',int(sys.argv[2]) if len(sys.argv)>2 else 82); write(shrink(L,2048) if L.shape[1]>2048 else L,'ground-light-small.webp',76)

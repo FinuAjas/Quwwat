@@ -26,7 +26,13 @@ def lamp():
     P=[(0,0),(.17,0),(.175,.012),(.10,.035),(.05,.06),(.032,.10),(.05,.13),(.03,.16),(.024,.30),(.045,.33),(.022,.36),(.020,.62),(.042,.65),(.022,.68),(.022,.84),(.05,.86),(.135,.885),(.140,.90),(.10,.895),(.03,.89),(.018,.95),(.030,.98),(.010,1.05),(0,1.06)]; V,F=lathe(P,48); b=plain('brass',(.78,.50,.16),.18,metal=1); fl=glow('flame',(1,.50,.13),70); v2=[];f2=[]; n=0; v0,f0=lathe([(0,0),(.007,.008),(.009,.018),(.005,.034),(0,.050)],10)
     for i in range(5): a=i*2*np.pi/5; v2.append(v0+[.135*np.cos(a),.135*np.sin(a),.90]); f2.append(f0+n+len(V)); n+=len(v0)
     return mesh_data('lamp',np.r_[V,np.concatenate(v2)],np.r_[F,np.concatenate(f2)],mats=[b,fl],midx=np.r_[np.zeros(len(F),int),np.ones(sum(map(len,f2)),int)])
-def pot(c=(.62,.58,.52),r=.27,h=.48): V,F=lathe([(0,0),(r*.68,0),(r*.72,.01),(r*.98,h*.92),(r*1.08,h*.94),(r*1.08,h),(r*.95,h),(r*.92,h*.90),(0,h*.90)],56); g=G('pot'); p=g.tc('Object'); return mesh_data('pot',V,F,mats=[g.done(g.pb(g.mix(g.smooth(g.noise(p,5,6,.7),.45,.7),c,tuple(x*.6 for x in c)),.75,g.bump(g.noise(p,60,4),.3,.003)))])
+def pot(c=(.62,.58,.52),r=.27,h=.48):
+    """a planter, filled with earth: a low mound of crumbs with points of its own, so that it meets the wall in a sharp edge"""
+    from scipy.spatial import Delaunay
+    V,F=lathe([(0,0),(r*.68,0),(r*.72,.01),(r*.98,h*.92),(r*1.08,h*.94),(r*1.08,h),(r*.95,h),(r*.92,h*.84)],56); R=np.random.default_rng(3); n,m=620,48; d=np.r_[np.sqrt((np.arange(n)+.5)/n)*r*.90,np.full(m,r*.93)]; a=np.r_[np.arange(n)*2.39996,np.arange(m)*2*np.pi/m]
+    E=np.c_[d*np.cos(a),d*np.sin(a)]; E[:n]+=R.normal(0,.004,(n,2)); E=np.c_[E,h*.885+.030*(1-(d/(r*.93))**2)+R.normal(0,.005,n+m)*(d<r*.9)]; K=Delaunay(E[:,:2]).simplices; u,w=E[K[:,1]]-E[K[:,0]],E[K[:,2]]-E[K[:,0]]; K=np.where((u[:,0]*w[:,1]-u[:,1]*w[:,0]>0)[:,None],K,K[:,::-1])
+    g=G('pot'); p=g.tc('Object'); wall=g.done(g.pb(g.mix(g.smooth(g.noise(p,5,6,.7),.45,.7),c,tuple(x*.6 for x in c)),.75,g.bump(g.noise(p,60,4),.3,.003))); g=G('soil'); p=g.tc('Object'); q=g.mix(g.smooth(g.noise(p,26,4,.7),.35,.65),(.022,.013,.008),(.060,.038,.022)); soil=g.done(g.pb(g.mix(g.smooth(g.noise(p,90,2),.60,.68),q,(.15,.10,.060)),.95))  # dark earth with lighter crumbs and bits of bark
+    return mesh_data('pot',np.r_[V,E],[F,K+len(V)],mats=[wall,soil],midx=np.r_[np.zeros(len(F),int),np.ones(len(K),int)])
 def dress(me,rng,shirts=((1,1,1),(.55,.72,1.),(1,.86,.62),(.62,.85,.70),(1.,.66,.62),(.50,.52,.60),(.78,.66,1.)),scarves=((.60,.52,.42),(.27,.38,.26),(.30,.40,.42),(.62,.60,.56),(.42,.24,.34),(.62,.50,.22),(.10,.20,.24)),robes=((.010,.011,.016),(.030,.045,.085),(.085,.022,.034),(.028,.065,.050),(.12,.085,.065),(.055,.050,.055))):
     """same person, another outfit"""
     n=me.copy()

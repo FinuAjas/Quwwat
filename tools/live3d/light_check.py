@@ -3,12 +3,12 @@ light_check.py bake   bakes the ground once more, small (5 minutes), and compare
 (blue: a shadow is missing on the page, red: an old one is still there). To mend them: ground_spots.py with rectangles around the places, pack_light.py, publish.py.
 Not a fault: the water of the pool (its picture holds the light on the surface), painted lines, the feet of trees, and slopes in full sun (the picture ends at 6)."""
 from live_paths import *
-import subprocess; import numpy as np; from PIL import Image; from scipy.ndimage import label, find_objects, gaussian_filter
+import subprocess; import numpy as np; from light_code import from_picture; from PIL import Image; from scipy.ndimage import label, find_objects, gaussian_filter
 SRC = LIVE + 'raw/light_896.npy'; WIDE = 224; WEST, NORTH = -96, -84   # metres; x and z of the corner at the top left
 if __name__ == '__main__':
     if 'bake' in sys.argv: subprocess.run([sys.executable, '-B', HERE + '/ground_light.py', '4', '96'], check=True)
     new = np.load(SRC).astype('f4').mean(-1); H, W = new.shape; k = W / WIDE
-    p = np.asarray(Image.open(WEB + 'ground-light.webp').convert('RGB')).astype('f4') / 255; p = (p ** 3 * 6).mean(-1)[:round(H * 4096 / W)]
+    p = from_picture(Image.open(WEB + 'ground-light.webp').convert('RGB')).mean(-1)[:round(H * 4096 / W)]
     a, b = np.cbrt(np.asarray(Image.fromarray(p).resize((W, H), Image.BOX))), np.cbrt(np.minimum(new, 6)); edge = gaussian_filter(np.hypot(*np.gradient(gaussian_filter(a, .8))), 1.2)
     d = gaussian_filter(b - a, 1.3); d = np.sign(d) * np.maximum(0, np.abs(d) - edge * .35)   # the edge of a shadow may sit half a point aside
     lab, n = label(np.abs(d) > .045, np.ones((3, 3))); found = []
