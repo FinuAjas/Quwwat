@@ -147,7 +147,7 @@ function boulder(meta, buffer, level) {
 /** Picks spots for wild grass and ferns from the map of ground kinds: under the trees and along the edge of the lawn. */
 async function scatter({ heightAt, siteAt, count }) {
   const image = await bitmap(`${DIR}ground-kind.png`), [x0, y0, x1, y1] = CONFIG.ground.site, W = image.width, H = image.height, canvas = new OffscreenCanvas(W, H), ctx = canvas.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(image, 0, 0); const px = ctx.getImageData(0, 0, W, H).data, kind = (x, z) => { const i = Math.floor((x - x0) / (x1 - x0) * W), j = Math.floor((z + y1) / (y1 - y0) * H); return i < 0 || j < 0 || i >= W || j >= H ? 0 : px[(j * W + i) * 4]; };
+  ctx.drawImage(image, 0, 0); const px = ctx.getImageData(0, 0, W, H).data, kind = (x, z) => { const i = Math.floor((x - x0) / (x1 - x0) * W), j = Math.floor((z + y1) / (y1 - y0) * H); return i < 0 || j < 0 || i >= W || j >= H ? 0 : Math.round(px[(j * W + i) * 4] / 40) * 40; }; // rounded: to protect visitors, some browsers mix a little noise into pictures that are read back
   // every try has random numbers of its own: where the ground is changed in one place, the grass everywhere else stays as it is
   let seed = 0; const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }, spots = [];
   for (let tries = 0; tries < count * 14 && spots.length < count; tries++) {

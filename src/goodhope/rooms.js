@@ -195,15 +195,15 @@ export async function createRooms({ renderer, scene, camera, post, lights, light
     else { const [thin, thick] = split(g, (id) => id === ID('sheer')), a = g.clone(); if (thick.length) { g.setIndex(thick); put(g, cloth, FIRST + 1); } if (thin.length) { a.setIndex(thin); put(a, sheer, 4).customDepthMaterial = sheerDepth; } }
   }
 
-  // Up and down the stairs one sees the lobbies of the neighbouring storeys: the same one again, a storey lower and a storey higher. The flight between two of them belongs to both, so the copies leave out theirs.
+  // Up and down the stairs one sees the lobbies of the neighbouring storeys: the same one again, a storey lower and a storey higher, and through their stairwells the next ones. The flight between two of them belongs to both, so the copies leave out theirs.
   const flight = (mesh, by) => { // the triangles without the flight that comes up from below (seen from the storey under it), or without the one that goes up to the next floor
     const g = mesh.geometry, { position: { array: p, itemSize: n, normalized }, info: { array: id } } = g.attributes, k = mesh.scale.x * (normalized ? 1 / 32767 : 1), at = (i, c) => p[i * n + c] * k + mesh.position.getComponent(c), stairs = [ID('step'), ID('wall')], a = g.index.array, rest = [];
     for (let i = 0; i < a.length; i += 3) { const t = [a[i], a[i + 1], a[i + 2]], is = (test) => t.every(test); if (!(stairs.includes(id[t[0] * 4 + 2]) && is((v) => at(v, 0) > 12.45 && at(v, 0) < 13.7 && at(v, 2) > -6.1 && (by > 0 ? at(v, 1) < -0.145 : at(v, 1) > 1.42)))) rest.push(...t); }
     const out = new THREE.BufferGeometry(); for (const [name, attribute] of Object.entries(g.attributes)) out.setAttribute(name, attribute); return out.setIndex(rest);
   };
-  const beyond = parts.filter((m) => m.userData.zone === LOBBY && !m.userData.opened).flatMap((mesh) => [-1, 1].map((by) => {
-    const copy = new THREE.Mesh(flight(mesh, by), mesh.material); copy.name = `${mesh.name}.${by < 0 ? 'below' : 'above'}`; copy.position.copy(mesh.position); copy.position.y += by * (floorHeight(1) - floorHeight(0)); copy.scale.copy(mesh.scale);
-    for (const key of ['renderOrder', 'receiveShadow', 'castShadow']) copy[key] = mesh[key]; copy.userData = { by, ground: mesh.userData.ground }; group.add(copy); return copy;
+  const beyond = parts.filter((m) => m.userData.zone === LOBBY && !m.userData.opened).flatMap((mesh) => (/^(flat|corner)/.test(mesh.name) ? [-2, -1, 1, 2] : [-1, 1]).map((by) => {
+    const copy = new THREE.Mesh(flight(mesh, by), mesh.material); copy.name = `${mesh.name}.${by < 0 ? 'below' : 'above'}${Math.abs(by) > 1 ? 2 : ''}`; copy.position.copy(mesh.position); copy.position.y += by * (floorHeight(1) - floorHeight(0)); copy.scale.copy(mesh.scale);
+    for (const key of ['renderOrder', 'receiveShadow', 'castShadow']) copy[key] = mesh[key]; if (Math.abs(by) > 1) copy.castShadow = false; copy.userData = { by, ground: mesh.userData.ground }; group.add(copy); return copy;
   }));
   // Behind the doors of the flats and of the lift: without the stop a real door frame has one could look out through the gaps round their leaves. These surfaces count as faces that look down: no sun on them.
   const stop = (zone, quads) => {
@@ -257,8 +257,8 @@ export async function createRooms({ renderer, scene, camera, post, lights, light
   function choose(zone, opened, level) {
     cover.visible = opened && level in covers; if (cover.visible) cover.geometry = covers[level];
     let lit_ = 0; if (!opened) for (const i of hang) if (zone === null || i.zone === zone) glow.setMatrixAt(lit_++, new THREE.Matrix4().set(...i.m, 0, 0, 0, 1)); glow.count = lit_; glow.visible = lit_ > 0; glow.instanceMatrix.needsUpdate = true;
-    beside.visible = zone === LOBBY; beside.position.y = level > 0 ? -3.25 : -0.2; beside.scale.y = 5.8 - beside.position.y;
-    for (const mesh of beyond) { const n = level + mesh.userData.by; mesh.visible = zone === LOBBY && n >= 0 && (mesh.userData.ground ?? n === 0) === (n === 0); } // above the top floor: the tower on the roof
+    beside.visible = zone === LOBBY; beside.position.y = -0.2 - 3.05 * Math.min(level, 2); beside.scale.y = 8.85 - beside.position.y;
+    for (const mesh of beyond) { const n = level + mesh.userData.by; mesh.visible = zone === LOBBY && n >= 0 && n < 6 && (mesh.userData.ground ?? n === 0) === (n === 0); } // above the top floor: the tower on the roof
     for (const mesh of parts) mesh.visible = (mesh.userData.ground ?? level === 0) === (level === 0) && (zone === null ? !mesh.userData.frame && !mesh.userData.high && (opened || !mesh.userData.opened) : mesh.userData.zone === zone && !mesh.userData.opened); // behind the lift the ground floor is different: it has a door there
     for (const { mesh, first, items } of pieces) { let k = 0; for (const i of items) if (zone === null ? !opened || i.low : i.zone === zone) { mesh.setMatrixAt(k, i.matrix); first[k++] = i.first; } mesh.count = k; mesh.visible = k > 0; mesh.instanceMatrix.needsUpdate = true; mesh.geometry.attributes.aFirst.needsUpdate = true; }
   }
