@@ -53,7 +53,7 @@ if grp=='g1':
     p=Per('m_shirt','male',pose('swing','walk',neck=(2,0,8)),11,'brown',beard=.85,muscle=.55,weight=.55).head('short01',shoe='shoes06').wear('male_casualsuit01'); p.save()
     p=Per('m_mundu','male',pose('down','stand',neck=(0,0,-14),spine=(0,3,0)),12,'brown',beard=.8,muscle=.55,weight=.62,height=.6).head('short02',shoe='shoes03',low=True); p.wear('male_casualsuit01',(1.5,1.55,1.62),True,above=p.waist()-.09); p.mundu(F('mundu',(.80,.79,.74),(.62,.42,.12),rough=.85)); p.save()
     p=Per('m_old','male',pose('clasp','stand',neck=(4,0,10)),13,'wheat','old',beard=.0,weight=.6,height=.45).head('short04',tint=(.30,.29,.28),grey=.6,shoe='shoes03',low=True); p.salwar(F('slold',(.78,.77,.72)),hem=.06); p.robe(.40,F('kuold',(.80,.79,.75),rough=.85),flare=.05,sleeve=1.0); p.save(cov(p))
-    abaya('f_abaya_walk',pose('swing','short',1.55,neck=(0,0,12)),14,(.010,.011,.016),(.40,.21,.18),height=.55,weight=.55)
+    abaya('f_abaya_walk',pose('swing','short',1.55,neck=(0,0,12)),14,(.010,.011,.016),(.070,.165,.185),height=.55,weight=.55)
 if grp=='g2':
     kurta('f_kurta',pose('talk','stand',1.5,neck=(0,6,-16)),21,(.050,.19,.18),(.62,.40,.10),(.70,.62,.45),height=.55)
     kurta('f_kurta_h',pose('phone','stand',1.6,neck=(18,0,-6)),22,(.36,.045,.10),None,(.62,.55,.45),(.60,.52,.42),tone='fair',height=.5)

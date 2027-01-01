@@ -19,7 +19,7 @@ const FILES = {
     'details-far.bin': 104,
     'details-far.json': 2,
     'ground-kind.png': 18,
-    'people.bin': 1129,
+    'people.bin': 1124,
     'people.json': 36,
     'places.bin': 85,
     'places.json': 1,

@@ -72,10 +72,10 @@ export async function saveThumbs(names, capture) {
 }
 
 // Poster stills shown before the 3D loads (and instead of it without WebGL / with data saver on).
-// Desktop frame = the aerial preset as the page opens; mobile = the portrait aerial preset.
+// Desktop frame = the aerial preset as the page opens; mobile = the portrait aerial preset, with as many pixels as phones have.
 const POSTERS = [
-  { file: 'hero-poster.webp', size: [1920, 1200], preset: (p) => p },
-  { file: 'hero-poster-mobile.webp', size: [900, 1600], preset: (p) => p.mobile ?? p },
+  { file: 'hero-poster.webp', size: [1920, 1200], quality: 0.45, preset: (p) => p },
+  { file: 'hero-poster-mobile.webp', size: [1170, 2080], quality: 0.36, preset: (p) => p.mobile ?? p },
 ];
 
 /**
@@ -83,14 +83,14 @@ const POSTERS = [
  * post-processing chain and posts it to serve.py, which writes it into public/assets/images/.
  * Run it before the animation loop starts. Returns [{ file, kb, ok }].
  */
-export async function savePosters(renderer, camera, post, prepare = () => {}, quality = 0.45) {
+export async function savePosters(renderer, camera, post, prepare = () => {}) {
   const canvas = renderer.domElement;
   const saved = { size: renderer.getSize(new THREE.Vector2()), ratio: renderer.getPixelRatio(), pos: camera.position.clone(), quat: camera.quaternion.clone() };
   const setFrame = (w, h) => { renderer.setSize(w, h, false); post.setSize(); frameCamera(camera, w, h); };
   const target = new THREE.Vector3(), out = [];
   renderer.setPixelRatio(1);
   try {
-    for (const { file, size: [w, h], preset } of POSTERS) {
+    for (const { file, size: [w, h], quality, preset } of POSTERS) {
       const p = preset(CONFIG.presets.aerial);
       setFrame(w, h);
       camera.position.fromArray(p.position);

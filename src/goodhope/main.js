@@ -42,9 +42,9 @@ function lost() {
 }
 
 async function start() {
-  hero.classList.remove('is-static'); hero.classList.add('is-loading'); text.textContent = 'Loading 3D model…'; Object.assign(book, { mode: 'outside', view: 'front', room: null }); hero.dataset.mode = 'outside'; turnTo('front'); let shown = 0; const running = markStart();
+  hero.classList.remove('is-static'); hero.classList.add('is-loading'); text.textContent = 'Loading 3D model…'; Object.assign(book, { mode: 'outside', view: 'front', room: null }); hero.dataset.mode = 'outside'; turnTo('front'); let shown = 0, running = () => {};
   try {
-    pickTier(); const { prefetchModel } = await import('./downloads.js'); prefetchModel(); // the model's files download alongside its code
+    pickTier(); running = markStart(); const { prefetchModel } = await import('./downloads.js'); prefetchModel(); // the model's files download alongside its code
     const { startGoodHope } = await import('./app.js');
     app = await startGoodHope({ hero, dock, onProgress: (p) => { if (p > shown) fill.style.width = `${Math.round((shown = p) * 100)}%`; }, onStatus: (msg) => { text.textContent = msg; }, onLost: () => { running(); lost(); } });
     app.complete.then(() => setTimeout(running, 8000));

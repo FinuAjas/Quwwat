@@ -5,6 +5,7 @@ from scipy.ndimage import gaussian_filter, map_coordinates
 from scipy.spatial import cKDTree
 from skimage.measure import marching_cubes
 import shapely.geometry as sg, shapely
+from tidy import split
 def smin(a,b,k): h=np.maximum(k-np.abs(a-b),0)/k; return np.minimum(a,b)-h*h*k*.25
 DOM=np.asarray(H.WB.argmax(1)).ravel(); NAME=np.array([n.split('.')[0] for n in H.BN]); BONE=NAME[DOM]; ARM2=['upperarm01','upperarm02','lowerarm01','lowerarm02']; HAND=['wrist']+[f'metacarpal{i}' for i in range(1,5)]+[f'finger{i}-{j}' for i in range(1,6) for j in range(1,4)]
 class Shell:
@@ -194,12 +195,6 @@ def headscarf(p,over,front=.25,side=.17,back=.20,seed=0,folds=1.,h=.0085):
     for _ in range(8):
         for k in(.5,-.52): v=v+(W@v-v)*(free*k)[:,None]
     L=side+(front-side)*np.clip(np.cos(a),0,1)**1.3+(back-side)*np.clip(-np.cos(a),0,1)**1.3+.010*np.sin(2*a+w[5])+.005*np.sin(5*a+w[0]); uv=np.stack([a*.3,np.clip((L-far)*1.1,0,.5)],-1); k=len(v); v,f=cut(np.c_[v,uv],f,far-L); return v[:,:3],f,v[:,3:]
-def split(V,F,g):
-    """adds a line of points where g=0 and keeps everything: what changes there (the colour of a border) gets a clean edge"""
-    g=np.where(np.abs(g)<1e-5,-1e-5,g); s=g[F]<0; c=s.sum(1); m=(c>0)&(c<3); fm,sm,cm=F[m],s[m],c[m]
-    if len(fm)==0: return V,F
-    odd=np.where(cm==1,np.argmax(sm,1),np.argmin(sm,1)); r=np.arange(len(fm)); a=fm[r,odd]; b=fm[r,(odd+1)%3]; d=fm[r,(odd+2)%3]; U,inv=np.unique(np.sort(np.r_[np.c_[a,b],np.c_[a,d]],1),axis=0,return_inverse=True); inv=inv.ravel(); t=(g[U[:,0]]/(g[U[:,0]]-g[U[:,1]]))[:,None]; k=len(V); ab=inv[:len(a)]+k; ad=inv[len(a):]+k
-    return np.r_[V,V[U[:,0]]*(1-t)+V[U[:,1]]*t],np.r_[F[~m],np.c_[a,ab,ad],np.c_[ab,b,d],np.c_[ab,d,ad]]
 def shawl(p,s,side=1,ease=.034,width=.30,drop=.55,border=(.046,.052)):
     """dupatta / saree end: diagonal band over one shoulder, hanging at the back. s = shell of the body with the blouse; the arms are left out, so that hands
     in front of the body do not pull at the cloth. border: where across the band its gold border ends (see m_fabric)"""

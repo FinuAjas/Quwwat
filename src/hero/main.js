@@ -49,9 +49,10 @@ async function start() {
   hero.classList.remove('is-static');
   hero.classList.add('is-loading');
   text.textContent = 'Loading 3D model…';
-  let shown = 0; const running = markStart(); // shown: the bar never goes back
+  let shown = 0, running = () => {}; // shown: the bar never goes back
   try {
     pickTier(); // already decided unless the visitor came through the poster-only page
+    running = markStart(); // only now: pickTier looks for the mark of the last try
     prefetchHero(); // model files + three.js download alongside app.js instead of after it
     const { startHero } = await import('./app.js');
     app = await startHero({

@@ -40,6 +40,26 @@ to bolts, chains and cushions:
 - `people_lod.mjs` gives the faces more triangles than the clothes, because faces are what one looks at from close by.
 - The arch, the coloured posts, the toadstools and the things for the wedding are ideas of ours. They are not on the plan.
 
+## People
+
+Everybody is dressed once by a cloth simulation (`tools/mockups/lib/drape.py`), in the pose of the scene. What a simulation leaves
+behind would show from close by, so `people_prep.py` tidies up before anything is simplified: small dents and crumples are smoothed
+away, doubled cloth becomes one layer, borders of sarees and dresses get points of their own (so they stay sharp lines), wide trousers
+end in a straight hem above the shoe, hair ends in a clean line, and shoes have a sole. What it shares with the people of Good Hope
+Flats is in `tools/mockups/lib/tidy.py`. Whoever stands is lifted by the thickness of the soles; `people_bake.py` lifts them in its
+scene, too, or chins and sleeves would turn black.
+
+## Roads, kerbs and banks
+
+The roads of the model are separate sheets, and its land runs on below and beside them. Three steps make them meet:
+
+- `road_joints.py`, `road_ramps.mjs`: roads that meet lie at the same height, and where one ends a little above another, a smooth
+  slope leads down.
+- `kerb_ends.py`: kerbs go on at junctions until they close.
+- `road_banks.py` (with `land.py`): where earth lay on a kerb or a lane, it is cut back, and a low stone wall holds the bank.
+
+The roadsides themselves (`src/hero/ground.js`) and the blades of grass on the lawns (`src/hero/lawn.js`) are made in the browser.
+
 ## Run it
 
 Needs Python 3.13, Node.js 20 or newer, 16 GB of memory and about 10 GB of disk space. Tested on Linux only.
@@ -85,7 +105,8 @@ are the scripts that made those files, but they were not repeated from here from
 | Colours of roofs, walls or stone | nothing: change `surfaces` in `src/hero/config.js` (the light they throw on their surroundings stays as it was) |
 | Clothes or people | parts `scene`, `people`, `ground` |
 | Something in the play area or on the wedding stage | `details_print`, `details_model`, `world2`, part `details`, then `decor_src`, `people_prep`, `people_lod`, `people_bake`, `people_pack`, both `encode_…` steps, `ground_spots`, `pack_light`, `publish` |
-| The road outside the south gate | parts `gate`, `buildings`, `rocks`, `ground` |
+| Only the clean-up or the colours of people (`people_prep.py`) | `people_prep`, `people_lod`, `people_bake`, `people_pack`, both `encode_…` steps, `publish` |
+| The road outside the south gate, kerbs, banks | parts `gate`, `buildings`, `rocks`, `ground` |
 | Height of a road where two roads meet (`road_joints.py`) | `gate_road`, `ground_kind`, `pack_structures`, `export_site`, `add_pots`, `pack_kind`, `ground_spots`, `pack_light`, `publish` |
 | The way the cars drive | nothing: change `traffic` in `src/hero/config.js` |
 | A file in `public/live3d/` replaced by hand | `python tools/live3d/manifest.py` |

@@ -4,8 +4,8 @@ const VIEWS = ['front', 'gate', 'right', 'back', 'left', 'above', 'opened', 'liv
 (async () => {
   const [folder, ...only] = process.argv.slice(2);
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  for (const [shape, width, height] of [['wide', 1920, 1080], ['upright', 585, 1266]]) {
-    const ctx = await b.newContext({ viewport: { width, height }, deviceScaleFactor: 2 });
+  for (const [shape, width, height, deviceScaleFactor] of [['wide', 1920, 1080, 2], ['upright', 585, 1266, 3]]) {
+    const ctx = await b.newContext({ viewport: { width, height }, deviceScaleFactor });
     if (process.env.THREE_DIR) await ctx.route('https://cdn.jsdelivr.net/npm/three@0.170.0/**', (r) => { const f = path.join(process.env.THREE_DIR, new URL(r.request().url()).pathname.replace('/npm/three@0.170.0/', '')); r.fulfill({ body: fs.readFileSync(f), contentType: f.endsWith('.wasm') ? 'application/wasm' : 'text/javascript', headers: { 'access-control-allow-origin': '*' } }); }); // three.js from a local copy
     const p = await ctx.newPage(); p.on('pageerror', (e) => console.log('page error', String(e.stack || e).slice(0, 600)));
     await p.goto(`${site}/good-hope-flats.html?still&3d&tier=ultra`); await p.waitForFunction('window.__gh', null, { timeout: 300000 }); p.setDefaultTimeout(600000);

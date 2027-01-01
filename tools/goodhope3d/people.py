@@ -309,30 +309,6 @@ def baked(o, name):
     return c.reshape(-1, 4)[:, :3]
 
 
-def bordered(V, F_, lower, width):
-    """cloth with a border along its open edges: points (new ones along the inner edge of the border), triangles, and which points belong to the border"""
-    from scipy.spatial import cKDTree
-    e, c = D.edges(F_)
-    a, b = V[e[c == 1][:, 0]], V[e[c == 1][:, 1]]
-    rim = np.concatenate([a + (b - a) * t for t in np.arange(0, 1, .2)])
-    d, i = cKDTree(rim).query(V)
-    q = np.c_[V, d - np.where(rim[i, 2] < V[:, 2].min() + .2, lower, width)]
-    q, F_ = D.split(q, F_, q[:, 3])
-    return q[:, :3], F_, q[:, 3] < 1e-4
-
-
-def seam(q, t, edge, colour):
-    """the border becomes a piece of its own, with its own points along the seam: its colour does not run into the cloth, and the simpler levels keep it"""
-    gold = edge[t].all(1)
-    own = np.unique(t[gold])
-    to = np.zeros(len(edge), 'i8')
-    to[own] = np.arange(len(own)) + len(edge)
-    q = {a: np.concatenate([v, v[own]]) for a, v in q.items()}
-    q['col'][len(edge):] = colour
-    q['group'][len(edge):] += 1
-    return q, np.where(gold[:, None], to[t], t)
-
-
 def weights(p, name, V, kind, W):
     """bone shares per point: from the body for close-fitting parts, spread out for loose cloth"""
     from scipy.sparse import coo_matrix
@@ -409,7 +385,7 @@ def person(name):
         V, label = np.asarray(V), m.name.split('.')[0]
         proxied = k < len(W_) and W_[k].shape[0] == len(V)
         if label in BORDER:
-            V, t, edge = bordered(V, np.concatenate(Fs), *BORDER[label][1:])
+            V, t, edge = tidy.bordered(V, np.concatenate(Fs), *BORDER[label][1:])
             Fs, U = [t], D.cyl_uv(V)
         if proxied:
             w = weights(p, name, V, 'body', W_[k])
@@ -442,7 +418,9 @@ def person(name):
         q['alpha'] = baked(o, 'holes')[:, :1] if plain(m, 'holes') else np.ones((n, 1), 'f4')
         bpy.data.objects.remove(o)
         if label in BORDER:
-            q, t = seam(q, t, edge[used], BORDER[label][0])
+            q, t, own = tidy.seam(q, t, edge[used])
+            q['col'][own:] = BORDER[label][0]
+            q['group'][own:] += 1
             n = len(q['pos'])
         if label == 'cloth' and name in TROUSER_HEM:
             size, below = np.cumsum([v.shape[1] for v in q.values()]), TROUSER_HEM[name] - q['pos'][:, 2]

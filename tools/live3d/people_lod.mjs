@@ -28,6 +28,6 @@ for(const [k,m] of Object.entries(J)){ const F=(q,T=Float32Array)=>new T(AB,q[0]
  // order the vertices so each level's are at the front
  const map=new Int32Array(n).fill(-1), order=[]; const cnt=[]; for(const l of [2,1,0]){ for(const i of L[l]) if(map[i]<0){ map[i]=order.length; order.push(i); } cnt[l]=order.length; }
  const pick=(a,s)=>{ const r=new Float32Array(order.length*s); order.forEach((i,j)=>{ for(let q=0;q<s;q++) r[j*s+q]=a[i*s+q]; }); return r; };
- out[k]={verts:cnt,pos:put(pick(pos,3)),nor:put(pick(nor,3)),kind:put(Uint32Array.from(order,i=>kind[i])),from:put(Uint32Array.from(order)),idx:L.map(l=>put(Uint32Array.from(l,i=>map[i]))),outfits:m.outfits.map(o=>({name:o.name,col:put(pick(F(o.col),3))}))};
+ out[k]={lift:m.lift??0,verts:cnt,pos:put(pick(pos,3)),nor:put(pick(nor,3)),kind:put(Uint32Array.from(order,i=>kind[i])),from:put(Uint32Array.from(order)),idx:L.map(l=>put(Uint32Array.from(l,i=>map[i]))),outfits:m.outfits.map(o=>({name:o.name,col:put(pick(F(o.col),3))}))};
  console.log(k,'tris',idx.length/3,'->',L.map(l=>l.length/3).join(' '),'verts',cnt.join(' ')); }
 fs.writeFileSync(TARGET+'.bin',Buffer.concat(parts)); fs.writeFileSync(TARGET+'.json',JSON.stringify(out));

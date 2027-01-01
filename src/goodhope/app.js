@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG, QUALITY } from './config.js';
 import { createScene } from '../hero/scene.js';
+import { markStart } from '../hero/tier.js';
 import { setSoftness, setupLighting } from '../hero/lighting.js';
 import { createPost } from '../hero/post.js';
 import { createPerformance } from '../hero/performance.js';
@@ -106,7 +107,10 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
     const cutting = [shell.group, glass.group, windows.mesh, r.group]; r.reflections.order(prepare); for (const part of cutting) { prepare.order([part], { cut: true }).orderShadows([part], { cut: true }); await breathe(); }
     await prepare.ready(); await prepare.warm([r.group], { cut: true, pictures: r.pictures, breathe }); await prepare.warm(cutting.slice(0, 3), { cut: true, breathe }); return (rooms = r);
   }
-  function loadRooms(now = true) { if (now) breathe.hurry(); loading ??= makeRooms().catch((err) => { loading = null; throw err; }); return loading; }
+  function loadRooms(now = true) {
+    if (now) breathe.hurry(); if (loading) return loading; const running = still || QUALITY.ahead ? () => {} : markStart(); // on phones the rooms may be too much for the memory
+    return (loading = makeRooms().catch((err) => { loading = null; throw err; }).finally(() => setTimeout(running, 6000)));
+  }
   const tour = createTour({ renderer, scene, camera, lights, post, light, shell, glass, windows, plants, people, traffic: vehicles.traffic, rig, map, loadRooms, fitSun, soften, drawShadows, onMap: (m) => outlook.learn(m.sight), onStatus: (text) => ui?.status(text) });
 
   vehicles.traffic.guest = people.guest = () => (tour.state.mode === 'walk' ? rig.eye.at : null); // cars and people heed a visitor on foot

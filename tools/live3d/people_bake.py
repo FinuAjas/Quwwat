@@ -10,4 +10,8 @@ for q in L:
 z=np.load(R+'flowers.npz'); X6=np.array([(1,0,0),(-1,0,0),(0,1,0),(0,-1,0),(0,0,1),(0,0,-1)],float); F=len(z['at']); P.append(np.repeat(z['at'],6,0)); N.append(np.tile(X6,(F,1))); O.append(np.repeat(z['size']*1.2,6))
 bq=[np.array(M) for M in json.load(open(R+'bq.json'))]; S6=np.array([(0,-1,0),(0,1,0),(-1,0,0),(1,0,0),(0,0,1),(0,0,-1)],float); P.append(np.repeat([M[:3,3]+[0,0,.35] for M in bq],6,0)); N.append(np.tile(S6,(len(bq),1))); O.append(np.tile([.34,.34,.34,.34,.32,.1],len(bq)))
 P,N,O=map(np.concatenate,(P,N,O)); print('points',len(P),'people',len(L),'flowers',F,'pots',len(bq),flush=True); t=time.time(); bpy.ops.wm.open_mainfile(filepath=D+'world2.blend'); print('opened',round(time.time()-t,1),flush=True)
+# whoever was lifted by the thickness of the soles (people_prep.py) stands higher in this scene too: else the points under a chin or an arm would lie inside the body, and black
+obj=[o for o in bpy.data.objects if o.type=='MESH']; at=np.array([o.matrix_world.translation[:] for o in obj],float); up=[(obj[np.abs(at-np.array(q['M'])[:3,3]).max(1).argmin()],J[q['body']]['lift']*q['M'][2][2]) for q in L if J[q['body']]['lift']>0]
+for o,h in up: o.location.z+=h
+print('lifted',len(up),'up to',round(max(h for _,h in up),3),flush=True)
 l=probes.light(P,N,('sun','bounce','sky'),spp,off=O,size=.003); soft=(l['sky']+l['bounce']).astype('f4'); sun=l['sun'].astype('f4'); np.savez(R+'people_light.npz',soft=soft[:n],sun=sun[:n],start=np.array(start)); np.save(R+'flower_light.npy',(soft+sun)[n:n+F*6].reshape(F,6,3)); np.savez(R+'bq_light.npz',light=soft[n+F*6:].reshape(-1,6,3),M=np.array(bq)); print('saved light',soft.mean(0).round(3),sun.mean(0).round(3),flush=True)

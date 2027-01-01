@@ -44,16 +44,17 @@
   <script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
-  <section class="hero is-loading" id="hero">
+  <a class="skip" href="#venue">Skip to content</a>
+  <section class="hero is-loading" id="hero" aria-label="3D model of Mountain Courtyard">
     <!-- WebGL canvas + CSS2D label layer are injected here -->
     <div class="hero__stage" id="stage" role="region" aria-label="Interactive 3D model of Mountain Courtyard"></div>
     <div class="hero__vignette" aria-hidden="true"></div>
 
-    <header class="nav">
+    <header class="nav nav--page">
       <a class="nav__brand" href="index.html" aria-label="Quwwat Group — Mountain Courtyard, home">
         <img src="./public/assets/logos/quwwat_group_logo_white.webp" width="136" height="32" alt="Quwwat Group" class="nav__logo nav__logo--group" />
         <span class="nav__divider" aria-hidden="true"></span>
-        <img src="./public/assets/logos/mountain_courtyard_logo_white.webp" width="135" height="64" alt="Mountain Courtyard" class="nav__logo nav__logo--project" />
+        <img src="./public/assets/logos/mountain_courtyard_logo_white.svg" width="135" height="64" alt="Mountain Courtyard" class="nav__logo nav__logo--project" />
       </a>
       <nav class="nav__links" id="nav-links" aria-label="Primary">
         <div class="nav__dropdown">
@@ -72,7 +73,7 @@
     </header>
 
     <div class="hero__copy">
-      <h1 class="hero__title"><img src="./public/assets/logos/mountain_courtyard_logo_white.webp" width="135" height="64" alt="Mountain Courtyard" class="hero__logo" /></h1>
+      <h1 class="hero__title"><img src="./public/assets/logos/mountain_courtyard_logo_white.svg" width="135" height="64" alt="Mountain Courtyard" class="hero__logo" /></h1>
     </div>
 
     <section class="panel" id="panel-images" role="region" aria-label="Photos" hidden>
@@ -184,7 +185,7 @@
   <footer class="footer">
     <div class="footer__top">
       <div class="footer__brand">
-        <img src="./public/assets/logos/mountain_courtyard_logo_white.webp" width="135" height="64" alt="Mountain Courtyard" />
+        <img src="./public/assets/logos/mountain_courtyard_logo_white.svg" width="135" height="64" alt="Mountain Courtyard" />
         <p>A destination wedding centre in the hills of Nellamkandi.</p>
       </div>
       <div>

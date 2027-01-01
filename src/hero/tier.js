@@ -122,14 +122,13 @@ export function stepDown(crashed = false) {
   try { sessionStorage.setItem(STORE_KEY, JSON.stringify(next ? { tier: next } : crashed && !lean ? { tier: 'low', lean: true } : { tier: 'low', lean: true, tooSlow: true, weak: true })); } catch { /* private mode */ }
 }
 
-const BUSY_KEY = 'mc-hero-busy';
+const BUSY_KEY = 'mc-hero-busy'; let busy = 0;
+const mark = (on) => { try { if (on) sessionStorage.setItem(BUSY_KEY, '1'); else sessionStorage.removeItem(BUSY_KEY); } catch { /* private mode */ } }, look = () => mark(busy > 0 && !document.hidden); // pages in the background are closed for other reasons
 /**
- * A phone that runs out of memory closes the page and loads it again. So a mark is left while the model starts: if the next page
- * still finds it, the last try ended that way, and `pickTier` takes something simpler. Call what this returns once the model has been running for a while.
+ * A phone that runs out of memory closes the page and loads it again. So a mark is left while the model starts, and while other large parts of it are loaded: if the next page
+ * still finds it, the last try ended that way, and `pickTier` takes something simpler. Call what this returns once all of it has been running for a while.
  */
 export function markStart() {
-  let busy = true; const mark = (on) => { try { if (on) sessionStorage.setItem(BUSY_KEY, '1'); else sessionStorage.removeItem(BUSY_KEY); } catch { /* private mode */ } };
-  const look = () => mark(busy && !document.hidden); look(); // pages in the background are closed for other reasons
-  document.addEventListener('visibilitychange', look); addEventListener('pagehide', () => mark(false));
-  return () => { busy = false; look(); };
+  if (!busy) { document.addEventListener('visibilitychange', look); addEventListener('pagehide', () => mark(false)); }
+  busy++; look(); let done = false; return () => { if (!done) { done = true; busy--; look(); } };
 }

@@ -115,6 +115,7 @@ STEPS = [
     ('plants', 'match', 'match.py', 'brightness of close-up trees = brightness of the far ones'),
     ('rocks', 'rocks_src_0', 'rocks_src.py 0,1,2', 'boulders'),
     ('rocks', 'rocks_src_3', 'rocks_src.py 3,4,5', 'boulders'),
+    ('rocks', 'rocks_smooth', 'rocks_smooth.py', 'without the tiny pits that break up into odd facets'),
     ('rocks', 'rocks_lod', 'rocks_lod.mjs', 'three levels of detail'),
     ('rocks', 'rock_texture', 'rock_texture.py', 'stone texture'),
     ('rocks', 'place_light', 'place_light.py', 'where low plants and rocks stand, and the light there'),

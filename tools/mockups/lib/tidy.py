@@ -68,6 +68,64 @@ def edges(t):
     return np.r_[t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]
 
 
+def split(V, F, g):
+    """adds a line of points where g = 0 and keeps everything: what changes there (the colour of a border) gets a clean edge. V may have any number of columns"""
+    g = np.where(np.abs(g) < 1e-5, -1e-5, g)
+    s = g[F] < 0
+    c = s.sum(1)
+    m = (c > 0) & (c < 3)
+    if not m.any():
+        return V, F
+    f, s, r = F[m], s[m], np.arange(m.sum())
+    odd = np.where(c[m] == 1, np.argmax(s, 1), np.argmin(s, 1))  # the corner that is alone on its side
+    a, b, d = f[r, odd], f[r, (odd + 1) % 3], f[r, (odd + 2) % 3]
+    U, inv = np.unique(np.sort(np.r_[np.c_[a, b], np.c_[a, d]], 1), axis=0, return_inverse=True)
+    inv = inv.ravel() + len(V)
+    t = (g[U[:, 0]] / (g[U[:, 0]] - g[U[:, 1]]))[:, None]
+    ab, ad = inv[:len(a)], inv[len(a):]
+    return np.r_[V, V[U[:, 0]] * (1 - t) + V[U[:, 1]] * t], np.r_[F[~m], np.c_[a, ab, ad], np.c_[ab, b, d], np.c_[ab, d, ad]]
+
+
+def bordered(V, F, lower, width):
+    """cloth (triangles F) with a border along its open edges, `lower` metres wide at the bottom and `width` elsewhere: points (new ones along
+    the inner edge of the border; V starts with x, y, z and may have more columns), triangles, and which points belong to the border"""
+    e, c = np.unique(np.sort(edges(F), 1), axis=0, return_counts=True)
+    a, b = V[e[c == 1][:, 0], :3], V[e[c == 1][:, 1], :3]
+    rim = np.concatenate([a + (b - a) * t for t in np.arange(0, 1, .2)])
+    d, i = cKDTree(rim).query(V[:, :3])
+    q = np.c_[V, d - np.where(rim[i, 2] < V[np.unique(F), 2].min() + .2, lower, width)]
+    q, F = split(q, F, q[:, -1])
+    return q[:, :-1], F, q[:, -1] < 1e-4
+
+
+def seam(q, t, edge):
+    """The border (the points `edge` of the triangles t) becomes a piece of its own, with its own points along the seam: its colour does not run
+    into the cloth, and the simpler levels keep it. q: a dict of arrays, one row per point. Returns q, t, and where the border's own points begin."""
+    gold, n = edge[t].all(1), len(edge)
+    own = np.unique(t[gold])
+    to = np.zeros(n, 'i8')
+    to[own] = np.arange(len(own)) + n
+    return {a: np.concatenate([v, v[own]]) for a, v in q.items()}, np.where(gold[:, None], to[t], t), n
+
+
+def soles(p, thick):
+    """which points of a pair of shoes belong to the soles, `thick` metres from the ground. Somebody who walks lifts a heel: the ground is tilted for that shoe."""
+    m = p[[p[:, 0].argmin(), p[:, 0].argmax()]]
+    for _ in range(12):
+        side = np.linalg.norm(p[:, None] - m, axis=-1).argmin(1)
+        m = np.stack([p[side == k].mean(0) if (side == k).any() else m[k] for k in (0, 1)])
+    low = np.zeros(len(p), bool)
+    for k in (0, 1):
+        q = p[side == k]
+        if len(q) < 9:
+            continue
+        along = np.linalg.eigh(np.cov((q - q.mean(0)).T))[1][:, 2]
+        up = np.array([0, 0, 1.]) - along * along[2]
+        h = q @ (up / np.linalg.norm(up))
+        low[side == k] = (h < h.min() + thick) & (abs(along[2]) < .85)
+    return low
+
+
 def scalp(pos, nor, hair, alpha, skin, C):
     """The skin under the hair takes the hair's colour and fades out over 5 mm at its edge: no bald spots between the strands, which are cut
     out of the cards triangle by triangle, and no jagged hairline. hair: triangles, skin: points; the colours C are changed in place."""
@@ -94,6 +152,7 @@ def scalp(pos, nor, hair, alpha, skin, C):
 def tuck(pos, nor, tri, kind, seen, depth=.006, reach=.02):
     """Skin under clothes moves `depth` metres inwards, so that it does not come through the cloth when the body bends. Where the
     skin comes out of a sleeve or a collar nothing changes."""
+    import bpy  # without it there is no mathutils
     from mathutils.bvhtree import BVHTree
     sk = tri[kind == 0]
     sk = sk[seen[sk].any(1)]
@@ -119,7 +178,7 @@ def prepare(b, pos, nor, tri, mat, lab, ao, alpha, C, cuff=None, layers=2):
     """b: name of the body; mat: number of the part per triangle, lab: names of the parts; ao: how open every point is (0 to 1);
     alpha: how solid (hair); C: list of colours, one per outfit (changed in place). cuff: which points of a trouser leg lie on the shoe;
     layers: 2 = draped cloth has an inner copy behind it, and prints; 1 = it has neither. Returns a dict: pos, nor, kind per point, tri,
-    eyes0 and eyes1 = triangles of the fine and of the simple eyes, colours, source = the old point (for new ones the nearest) of each point"""
+    eyes0 and eyes1 = triangles of the fine and of the simple eyes, colours, source = the old point (for new ones the nearest) and part of each point"""
     lab = [str(l) for l in lab]
     kind = np.array([SKIN_KINDS.get(l, 6) for l in lab])[mat]
     part = lambda q: np.unique(tri[mat == q])
@@ -235,7 +294,7 @@ def prepare(b, pos, nor, tri, mat, lab, ao, alpha, C, cuff=None, layers=2):
     for k in range(9):
         seen[tri[seen[tri].any(1) & (under | (k < 2))]] = True  # what lies just behind an edge can be seen through the gap
     keep = np.isin(kind, [0, 1, 5, 6]) & seen[tri].any(1) & ~inner[tri].any(1) & ~((kind == 1) & (alpha[tri].mean(1) < .45))
-    T, K = tri[keep], kind[keep]
+    T, K, M = tri[keep], kind[keep], mat[keep]
     # close the eye sockets behind the eyeballs, so simpler levels can drop the eyes
     E = [np.zeros((0, 3), int)] * 2
     if len(ey):
@@ -259,7 +318,7 @@ def prepare(b, pos, nor, tri, mat, lab, ao, alpha, C, cuff=None, layers=2):
             nor = np.r_[nor, np.tile(front / np.linalg.norm(front), (m, 1)).astype('f4')]
             C = [np.r_[c, np.full((m, 3), .045, 'f4') * [1.3, 1, .8]] for c in C]
             A = np.concatenate(add)
-            T, K = np.r_[T, A], np.r_[K, np.zeros(len(A), int)]
+            T, K, M = np.r_[T, A], np.r_[K, np.zeros(len(A), int)], np.r_[M, np.full(len(A), lab.index('skin'))]
         V, N, c_, *E = eyeballs(pos[ey], len(pos))
         pos, nor, C = np.r_[pos, V.astype('f4')], np.r_[nor, N.astype('f4')], [np.r_[c, c_.astype('f4')] for c in C]
     # only the points that are still in use, numbered again
@@ -272,10 +331,12 @@ def prepare(b, pos, nor, tri, mat, lab, ao, alpha, C, cuff=None, layers=2):
     vk = np.zeros(len(u), 'u4')
     vk[T.ravel()] = np.repeat(K, 3)
     vk[E[0].ravel()] = 2
+    vm = np.zeros(len(u), int)
+    vm[T.ravel()] = np.repeat(M, 3)
     source = np.where(u < count, u, 0)
     if (u >= count).any():
         source[u >= count] = cKDTree(pos[:count]).query(pos[u[u >= count]])[1]
-    return dict(pos=pos[u], nor=nor[u], kind=vk, tri=T, eyes0=E[0], eyes1=E[1], colours=[c[u] for c in C], source=source, kinds=K)
+    return dict(pos=pos[u], nor=nor[u], kind=vk, tri=T, eyes0=E[0], eyes1=E[1], colours=[c[u] for c in C], source=source, kinds=K, part=vm)
 
 
 class Store:

@@ -20,7 +20,7 @@ def smooth(x,t,nr,it):
     return x
 def folds(E,v,k):
     """the inside of narrow folds: cloth lets some of the light around it through, so it is never quite black"""
-    i=np.nonzero(k==6)[0]
+    i=np.nonzero(k>=6)[0]
     if len(i)<32: return E
     d,n=cKDTree(v[i]).query(v[i],k=32,distance_upper_bound=.09); ok=np.isfinite(d); g=np.where(ok[...,None],E[i][np.where(ok,n,0)],0).sum(1)/ok.sum(1)[:,None]; E=E.copy(); E[i]=np.maximum(E[i],.22*g); return E
 def group(q):
