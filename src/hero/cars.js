@@ -129,6 +129,15 @@ function carMaterial(uniforms, paint, roll) {
           material.clearcoat *= carCoat;
           if (vPart < 0.5) { material.specularColor = mix(vec3(0.008), diffuseColor.rgb, carMetal); material.specularF90 = 0.35; } // under a clear coat only the flakes shine
         #endif`)
+      .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
+        #ifdef ROLL
+          { // a car that moves throws no shadow on itself: where hardly any light gets to, as in the wheel arches, the sun does not shine either
+            float open = smoothstep(0.10, 0.35, vState.w); reflectedLight.directDiffuse *= open; reflectedLight.directSpecular *= open;
+            #ifdef USE_CLEARCOAT
+              clearcoatSpecularDirect *= open;
+            #endif
+          }
+        #endif`)
       .replace('#include <lights_fragment_maps>', `
         irradiance += vAmbient * vState.w * ${(Math.PI * CONFIG.unit).toFixed(6)};
         float mirror = mix(0.35, 1.0, vState.w) * mix(0.25, 1.0, vOpen); // a car under the trees mirrors leaves, not sky

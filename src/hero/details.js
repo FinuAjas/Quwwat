@@ -11,7 +11,7 @@ import { createBlossoms } from './blossoms.js';
  *
  * Both exist in a plain version for views from afar, which comes with the first picture, and in one with every bolt, chain
  * and cushion. Desktops fetch that one once the scene is on screen, phones a lighter one when the camera gets near.
- * With it come a finer picture of the light on the ground there (ground.js) and the blossoms of the garlands (blossoms.js).
+ * With it come a finer picture of the light on the ground there (ground.js) and more garlands (blossoms.js).
  *
  * Every point knows its colour, what it is made of (KINDS in tools/live3d/shapes.py), the light it gets from the sky and
  * from its surroundings, and its share of the sun, all path-traced offline (tools/live3d/details.py). What one stands or
@@ -19,7 +19,7 @@ import { createBlossoms } from './blossoms.js';
  */
 const PLACES = { play: { zone: 'RecreationZone', hotspot: 'recreation-zone' }, stage: { zone: 'Amphitheater', hotspot: 'amphitheater' } };
 const MOVES = { swing0: 'Play_Swing_0', swing1: 'Play_Swing_1', round: 'Play_Roundabout' }; // what hangs on a part of the model that moves (motion.js)
-const NEAR = QUALITY.fine ? 75 : 40, FETCH = 95, PETALS = QUALITY.fine ? 45 : 30; // metres: every detail nearer than this; phones ask for the file from here; blossoms with petals
+const NEAR = 75, FETCH = 95; // metres: every detail nearer than this; phones ask for the file from here
 
 const VERT = /* glsl */`
   attribute vec4 aColor, aSoft; attribute float aKind; varying vec4 vTone; varying vec3 vSoft, vPos, vNor, vOwn; flat varying float vKind; varying vec2 vPrint;`;
@@ -120,15 +120,17 @@ export async function createDetails({ site, ground }) {
   }
   for (const [p, mesh] of build(first, false)) { p.far.push(mesh); mesh.geometry.computeBoundingBox(); p.box.union(mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld)); }
 
+  /** Puts petals on the garlands of people.js, or on a `set` that comes with the details. */
+  async function bloom(set = api.garlands.blossoms) {
+    if (set.mesh) return; const mesh = set.mesh = createBlossoms(set, 10); await mesh.ready; places.get('stage').root.parent.add(mesh); if (set === api.garlands.blossoms) api.garlands.hide(true);
+  }
   /** Everything for close views of a place. */
   function fetchNear(p) {
     const small = QUALITY.fine ? '' : '-small';
     p.coming ??= (async () => {
       const [file, light] = await Promise.all([container(`details-${p.name}${small}`), lightPicture(p, small), p.name === 'stage' ? sharpPrints(small) : null]);
       const parts = build(file, true).map(([, mesh]) => mesh); ground.sharpen(p.name, light);
-      if (p.name === 'stage') for (const set of [api.garlands?.blossoms, file.info.blossoms && { ...file.info.blossoms, at: unpack(file.data, file.info.blossoms.at), light: unpack(file.data, file.info.blossoms.light) }]) {
-        if (!set) continue; const mesh = createBlossoms(set, 10); await mesh.ready; places.get('stage').root.parent.add(mesh); p.petals = [...(p.petals ?? []), mesh];
-      }
+      if (file.info.blossoms) { const { at, light: l } = file.info.blossoms; await bloom(); await bloom({ ...file.info.blossoms, at: unpack(file.data, at), light: unpack(file.data, l) }); }
       p.near = parts;
     })();
     return p.coming;
@@ -144,11 +146,10 @@ export async function createDetails({ site, ground }) {
         const d = p.box.distanceToPoint(camera.position);
         if (visiting && !p.coming && !QUALITY.fine && d < FETCH) fetchNear(p).catch((err) => console.warn('A part for close views could not be loaded', err));
         const close = !!p.near && d / share < NEAR * (p.close ? 1.06 : 1); if (close !== p.close) { p.close = close; for (const m of p.far) m.visible = !close; for (const m of p.near ?? []) m.visible = close; }
-        if (p.petals) { const petals = close && d / share < PETALS; for (const m of p.petals) m.visible = petals; api.garlands?.hide(petals); }
       }
     },
-    /** Desktops: both places in full detail, once the scene is on screen. */
-    async loadNear() { if (QUALITY.fine) for (const p of places.values()) await fetchNear(p); },
+    /** Once the scene is on screen: petals for the garlands, and on desktops both places in full detail. */
+    async loadNear() { await bloom(); if (QUALITY.fine) for (const p of places.values()) await fetchNear(p); },
   };
   return api;
 }

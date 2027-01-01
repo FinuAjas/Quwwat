@@ -52,25 +52,37 @@ export const LAWN_GLSL = /* glsl */`
   }`;
 
 /**
- * The picture cannot hold the shadows of cars on the move. Each pixel looks towards the sun itself: is one of the two boxes
- * (body and cabin) of a car in the way? Then only the light of the sky is left, as in the open shade of the picture. Right under
- * a car there is hardly any light at all.
+ * The picture cannot hold the shadows of cars on the move. Each pixel looks towards the sun itself: how close does that ray come to one of the two
+ * boxes with rounded edges that stand for a car (body and cabin)? Inside them only the light of the sky is left, as in the open shade of the picture;
+ * the farther the edge of the shadow lies from the car, the softer it is. Right under a car there is hardly any light at all.
+ * BODIES: for a sedan, an SUV and a hatchback (KINDS in cars.js) two times middle, half the size without the rounding, and the rounding (left, up, ahead;
+ * metres), found by tools/live3d/car_shade.py: together they throw the shadow of the real model.
  */
 const CARS = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : CONFIG.traffic?.count ?? 0;
+const BODIES = [
+  [[0, 0.523, -0.097], [0.415, 0.072, 1.463], [0.506, 0.281, 0.750], [0, 0.770, -0.542], [0.577, 0.010, 0.010], [0.299, 0.579, 1.700]],
+  [[0, 0.618, -0.067], [0.435, 0.180, 1.370], [0.524, 0.218, 0.762], [0, 1.031, -0.642], [0.398, 0.010, 0.611], [0.487, 0.596, 0.874]],
+  [[0, 0.551, 0.017], [0.348, 0.109, 1.224], [0.566, 0.282, 0.682], [0, 0.838, -0.493], [0.398, 0.010, 0.495], [0.455, 0.637, 0.855]],
+].map((body) => body.map((v) => `vec3(${v.map((n) => n.toFixed(3)).join(', ')})`));
 const CAR_SHADE = CARS ? /* glsl */`
   uniform mat4 uCars[${CARS}]; // from the world into each car's own frame: x its left, y up, z ahead
-  float hides(vec3 p, vec3 d, vec3 c, vec3 h, float soft) { // length of the ray p + d inside the box c +- h, softened
-    vec3 k = 1.0 / d, a = (c - h - p) * k, b = (c + h - p) * k, lo = min(a, b), hi = max(a, b);
-    return smoothstep(-soft, soft, min(hi.x, min(hi.y, hi.z)) - max(max(lo.x, max(lo.y, lo.z)), 0.0));
+  float hides(vec3 p, vec3 d, vec3 c, vec3 h, vec3 r) { // 1 = the sun (direction d) cannot be seen from p
+    vec3 v, on, e = d / r; p = (p - c) / r; h /= r; vec3 a = (-h - p) / e, b = (h - p) / e, lo = min(a, b), hi = max(a, b);
+    float t = clamp((max(lo.x, max(lo.y, lo.z)) + min(hi.x, min(hi.y, hi.z))) * 0.5, 0.0, 9.0);
+    for (int i = 0; i < 3; i++) { // the place on the ray that is closest to the box: from this start three steps always get there
+      v = p + e * t; on = step(h - 1e-3, abs(v)) * e; t = max(t - dot(v - clamp(v, -h, h), on) / max(dot(on, on), 1e-3), 0.0);
+    }
+    v = p + e * t; v -= clamp(v, -h, h); float k = length(v), soft = 0.02 + 0.014 * t;
+    return 1.0 - smoothstep(-soft, soft, (k - 1.0) * max(k, 0.5) / max(length(v / r), 1e-3)); // metres from the rounded surface
+  }
+  void shadeOf(mat4 car, vec3 at, vec3 c1, vec3 h1, vec3 r1, vec3 c2, vec3 h2, vec3 r2, inout float shadow, inout float under) {
+    vec3 p = (car * vec4(at, 1.0)).xyz; if (dot(p, p) > 60.0) return;
+    vec3 d = normalize(mat3(car) * uSun) + 1e-4, e = max(abs(p) - vec3(0.70, 0.0, 1.95), 0.0);
+    shadow = max(shadow, max(hides(p, d, c1, h1, r1), hides(p, d, c2, h2, r2))); under = max(under, exp(-dot(e, e) * 9.0) * 0.8);
   }
   vec3 carShade(vec3 l, vec3 at) {
     float shadow = 0.0, under = 0.0;
-    for (int i = 0; i < ${CARS}; i++) {
-      vec3 p = (uCars[i] * vec4(at, 1.0)).xyz; if (dot(p, p) > 60.0) continue;
-      vec3 d = normalize(mat3(uCars[i]) * uSun + 1e-4), e = max(abs(p) - vec3(0.70, 0.0, 1.95), 0.0);
-      shadow = max(shadow, max(hides(p, d, vec3(0.0, 0.58, 0.0), vec3(0.88, 0.30, 2.15), 0.10), hides(p, d, vec3(0.0, 1.12, -0.25), vec3(0.66, 0.30, 1.15), 0.14)));
-      under = max(under, exp(-dot(e, e) * 9.0) * 0.8);
-    }
+    ${Array.from({ length: CARS }, (_, i) => `shadeOf(uCars[${i}], at, ${BODIES[CONFIG.traffic.cars[i % CONFIG.traffic.cars.length][0]].join(', ')}, shadow, under);`).join('\n    ')}
     return mix(l, min(l, vec3(0.80, 0.76, 0.72)), shadow) * (1.0 - under);
   }` : /* glsl */`
   vec3 carShade(vec3 l, vec3 at) { return l; }`;

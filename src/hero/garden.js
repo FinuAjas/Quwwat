@@ -14,7 +14,7 @@ import { COVER_GLSL, PLANT_PATH, createBuilder, createFlecks, createSheet } from
  * (tools/live3d), and takes the sun and the shadows of buildings and trees from the scene's shadow map.
  */
 const K = CONFIG.unit, SIDES = 6;
-const FAR = QUALITY.fine ? [38, 85] : [22, 55]; // metres: full detail, reduced; beyond that only a few large cards
+const FAR = QUALITY.fine ? [38, 85] : [22, 55]; // metres: full detail, reduced; beyond that fewer, larger bunches
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Light from six sides per item (south, north, west, east, up, down) in a small float texture, one row each. */
@@ -261,7 +261,7 @@ export async function createGarden({ renderer, forest, heightAt, sunDir }) {
   for (const name of places.types) {
     const n = items.filter((q) => q.type === name).length; if (!n) continue;
     if (name.startsWith('rock')) { const r = rocks.rocks[+name.slice(4)]; sets.set(name, r.levels.map((l, k) => { const m = add(boulder(rocks, rockData, l), stone, n, `Rock_${name}_${k}`); m.castShadow = false; return m; })); continue; }
-    sets.set(name, [[1, true], [0.42, false], [0.13, false]].map(([share, both], k) => { const b = createBuilder(low, lowData); b.cards(low.types[name], share, { both }); b.solid(low.types[name], false); return add(stand(b.build()), leaves, n, `Garden_${name}_${k}`); }));
+    sets.set(name, [[1, true], [0.8, false], [0.4, false]].map(([share, both], k) => { const b = createBuilder(low, lowData); b.cards(low.types[name], share, { both }); b.solid(low.types[name], false); return add(stand(b.build()), leaves, n, `Garden_${name}_${k}`); }));
   }
   const wild = WILD.map((forms, i) => forms.map((g, k) => add(g.clone(), leaves, spots.length || 1, `Garden_wild_${i}_${k}`))), spin = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
   for (const s of spots) s.matrix = new THREE.Matrix4().compose(v.set(s.x, s.y, s.z), q.setFromAxisAngle(up, s.yaw), sc.setScalar(s.s));

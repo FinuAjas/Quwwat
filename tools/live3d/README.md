@@ -61,6 +61,8 @@ browser, `cars_split.py` takes out what nobody can see, `cars_lod.mjs` thins the
   before it thins out half a car, then mirrors it. Thinned out like the finest one, white cars got black triangles. `cars-near.glb` (the same steps with `near`) is the one for close
   views: open lamps, seats and dashboard, brake discs, finer wheels. The browser loads it when somebody comes within 34 m of a car;
   `CLOSE`, `MANY` and `FETCH` in `src/hero/cars.js` say from where on it is used and for how many cars at once.
+- The shadow of a car that drives is worked out on the road, pixel by pixel (`CAR_SHADE` in `src/hero/ground.js`): two boxes with
+  rounded edges stand for its body and cabin. `car_shade.py` finds the boxes whose shadow has the outline of the real model's.
 - `cars_row.py` keeps parked neighbours apart. The bays of the curved rows are narrow, and with real mirrors some cars stood in each
   other. So one car stands in another bay than in the model, a few are turned round, and some give way by up to a hand's breadth.
 
@@ -130,7 +132,7 @@ are the scripts that made those files, but they were not repeated from here from
 | Only the clean-up or the colours of people (`people_prep.py`) | `people_prep`, `people_lod`, `people_bake`, `people_pack`, both `encode_…` steps, `publish` |
 | The road outside the south gate, kerbs, banks | parts `gate`, `buildings`, `rocks`, `ground` |
 | Height of a road where two roads meet (`road_joints.py`) | `gate_road`, `ground_kind`, `pack_structures`, `export_site`, `add_pots`, `pack_kind`, `ground_spots`, `pack_light`, `publish` |
-| Shape of the cars | `cars_live`, `cars_split`, `cars_lod`, `cars_ao`, the four `cars_near…` steps, `export_cars`, `export_cars_near`, `publish` |
+| Shape of the cars | `cars_live`, `cars_split`, `cars_lod`, `cars_ao`, the four `cars_near…` steps, `export_cars`, `export_cars_near`, `publish`; for another outline also `car_shade.py`, whose numbers go to `BODIES` in `src/hero/ground.js` |
 | Where the cars park (`cars_row.py`) | `cars_place`, `ground_spots` with rectangles around them (the shade under a car is in the picture of the ground's light), `pack_light`, `publish` |
 | The way the cars drive | nothing: change `traffic` in `src/hero/config.js` |
 | A file in `public/live3d/` replaced by hand | `python tools/live3d/manifest.py` |

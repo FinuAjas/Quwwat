@@ -69,6 +69,9 @@ def farwheel(R,kind,n,hw=.112):
     q,f=np.array(q),np.array(f); g=fnorm(q,f); out.append((q,np.where((g[:,1]<0)[:,None],f[:,::-1],f),ALLOY,True)); return out
 def surf(b,x,z): q=b.V[:,1]>.35; V=b.V[q]; i=np.argmin((V[:,0]-x)**2+(V[:,2]-z)**2); return V[i,1]
 def surf_x(b,y,z,s): q=b.V[:,0]*s>.8; V=b.V[q]; i=np.argmin((V[:,1]-y)**2+(V[:,2]-z)**2); return V[i,0]
+def foot(b,x0,y0,top,n=(7,12)):
+    """what carries the side mirror: from inside the door, which leans far inwards at this height, to the housing"""
+    y=surf(b,x0+.015,top)-.04; h=(y0-.01-y)/2; V,F=superell((x0+.015,y+h,top+.018),(.036,h,.017),(.5,.45),n); V[:,2]+=(V[:,1]-y-h)/h*.014; return V,F
 def lean(G,at,deg):
     """tips a part backwards around a point"""
     V,F=G; a=np.radians(deg); q=V-at; return np.stack([q[:,0]*np.cos(a)-q[:,2]*np.sin(a),q[:,1],q[:,0]*np.sin(a)+q[:,2]*np.cos(a)],-1)+at,F
@@ -106,7 +109,7 @@ def make(kind,h,near=False):
         for V,F,l,flat in lowwheel(p['R']): A.add(V+[ax,p['W']-.125,p['R']],F,l+100,None,True,flat)
     top=p['belt']; dl=p['dlo'][0][0]
     if near: inside(b,p,DD,kind,A)
-    z=top+.075; x0=dl-.24; y0=p['W']+.035; V,F=superell((0,0,0),(.075,.115,.078),(.55,.62),(14,20)); V[:,0]=np.where(V[:,0]<-.025,-.025-(-.025-V[:,0])*.12,V[:,0]); V[:,1]*=1-.25*(V[:,0]>0)*V[:,0]/.075; up=V[F].mean(1)[:,2]>-.028; back=V[F].mean(1)[:,0]<-.024; A.add(V+[x0,y0+.055,z],F,np.where(back,K.MIRR,np.where(up,K.PAINT,K.TRIM)),None,True); A.add(*tube([(x0+.02,p['beltw']+.0,top+.02),(x0+.01,y0-.02,z-.045)],.020,6),K.TRIM,None,True)
+    z=top+.075; x0=dl-.24; y0=p['W']+.035; V,F=superell((0,0,0),(.075,.115,.078),(.55,.62),(14,20)); V[:,0]=np.where(V[:,0]<-.025,-.025-(-.025-V[:,0])*.12,V[:,0]); V[:,1]*=1-.25*(V[:,0]>0)*V[:,0]/.075; up=V[F].mean(1)[:,2]>-.028; back=V[F].mean(1)[:,0]<-.024; A.add(V+[x0,y0+.055,z],F,np.where(back,K.MIRR,np.where(up,K.PAINT,K.TRIM)),None,True); A.add(*foot(b,x0,y0,top),K.TRIM,None,True)
     for q,xh in zip(p['doors'],(.07,-.93 if kind!='sedan' else -.98)): zh=top-.135; A.add(*superell((xh,surf(b,xh,zh)+.022,zh),(.105,.011,.013),(.6,.6),(8,12)),K.PAINT if kind!='suv' else K.CHROME,None,True)
     for s,zp in((1,DD['plate'][0]),(-1,DD['plate'][1])): xs=surf_x(b,0,zp,s); A.add(*superell((xs+s*.012,0,zp),(.008,.25,.056),(.15,.15),(6,16)),K.PLATE)
     if kind=='suv':
@@ -119,7 +122,7 @@ def far(kind,h):
         A=Acc(); V,F=superell((0,0,0),(.050,.105,.075),(.55,.62),n); A.add(V+[x0+.015,y0+.055,top+.075],F,np.where(V[F].mean(1)[:,2]>-.028,K.PAINT,K.TRIM))
         for ax in p['ax']:
             for V,F,lab,flat in farwheel(p['R'],kind,m): A.add(V+[ax,p['W']-.125,p['R']],F,lab,None,False,flat)
-        if l==1: A.add(*tube([(x0+.02,p['beltw']-.01,top+.02),(x0+.01,y0-.01,top+.03)],.022,4),K.TRIM)
+        if l==1: A.add(*foot(b,x0,y0,top,(4,6)),K.TRIM)
         if l==1 and kind=='suv': A.add(*tube([(x,.605-.02*abs(x+.5),zt(x,.58)+(.030 if -1.55<x<.12 else -.01)) for x in(.20,.10,-.35,-.9,-1.5,-1.64)],.014,3),K.CHROME)
         out[f'l{l}']=tuple(np.concatenate(q) for q in(A.V,A.F,A.N,A.L))
     return out
