@@ -17,7 +17,8 @@ pictures (`tools/mockups/good-hope/`).
 | People: who, where, what they do | `src/goodhope/people.js` |
 | Names, room sizes and texts in the panels | `src/goodhope/plan.js`, `ui.js`, `dock.js` |
 | Lawn, tufts of grass and dry leaves | `src/goodhope/grass.js` |
-| Cut edges when a floor is opened | `RIM` and `uCutAt` in `src/goodhope/shell.js` |
+| Cut edges when a floor is opened | `RIM`, `CUT` and the cover over the walls in `src/goodhope/rooms.js`; the same colour and edge in `src/goodhope/shell.js` |
+| Daylight on the balconies and back stairs, and in the shafts, of an opened floor | `OPENED` and the lines that use it in `src/goodhope/shell.js`; the numbers come from `opened_light.py` |
 | How far away cars, people and plants become simpler | `vehicles.js`, `people.js`, `plants.js` in `src/goodhope/` |
 | Look of buttons and panels | `src/styles/flats.css` |
 
@@ -53,7 +54,8 @@ Run in this folder, in this order. A step can be repeated alone when nothing bef
 | 9 | `rooms.py`, `shell_rest.py`, `backstairs.py stairs`, then `shell_pack.py` again | the furnished floor; for the building: faces that step 1 missed (ends of sills and railings) or that are inside out in the approved model (edges of its openings), pieces of roof that it leaves open, and a real staircase at the back instead of its loose steps; all added to `shell.*` |
 | 10 | `rooms_pictures.py` | pictures on the furniture |
 | 11 | `rooms_light.py points`, `rooms_light.py closed 192`, `rooms_light.py opened 96`, `rooms_frames.py 768`, `backstairs.py bay` | light in the rooms, with the floor closed and opened, and on the window frames (long); the lobby behind the lift and the floor under the stairs, with their light |
-| 12 | `rooms_pack.py`, `walkmap.py rooms` | `rooms*` (wall pieces are put into one plane and reach a millimetre over each other, so no daylight shows at the joints), where visitors can walk inside, and which windows they see from there |
+| 12 | `rooms_pack.py`, `walkmap.py rooms` | `rooms*` (wall pieces are put into one plane and reach a millimetre over each other, so no daylight shows at the joints), where visitors can walk inside, and which windows they see from there. `rooms_pack.py` also gives the rugs new fringes (`fringe.py`) and makes the cover over the cut walls of an opened floor (`cover.py`, which has to run again alone after `shell_pack.py`) |
+| 12a | `opened_light.py` | prints the numbers for `OPENED` in `src/goodhope/shell.js`, which are then copied there by hand. Only needed when the building or its light has changed |
 | 13* | `windows.py` | the rooms as seen through the windows from outside (`windows.py 29 3` only takes these two again; the numbers are those of `OPENINGS` in `src/goodhope/windows.js`) |
 | 14 | `balconies.py` | balcony furniture, and the lobby round the lift, for every floor |
 | 15* | `stills.py` | still pictures and the small pictures on the buttons (`public/assets/images/good-hope/3d/`) |
@@ -74,6 +76,11 @@ the light where each plant stands). Only one side of the surroundings changed:
   cuts away the hidden strip behind the joint (`buried`). Without this, thin dotted lines ran over the walls.
 - For the sun's shadows, the walls stand 6 cm further back than they are drawn (`sunk` in `src/goodhope/shell.js`). Without
   this, every small step in a wall left dark specks on the sunny side.
+- An opened floor is the same model, cut off 1.85 m above its floor. The stored light of the building is that of the closed
+  house; what comes in from above when it is opened is added in the browser (`OPENED`). The rooms have a second set of light.
+- The test browser without a graphics card draws dotted lines along the edges of white walls that real graphics cards do not
+  draw: it gets the depth of smoothed edges wrong. To judge edges, take pictures without smoothing (`msaa: 0` and
+  `msaaMoving: 0` in `src/goodhope/config.js`) at two or three times the size, and make them smaller.
 - The furnished floor exists once. The browser puts it on the floor that is visited; the other floors only have balcony
   furniture, and pictures of rooms behind their windows.
 - Inside, the browser only draws what the windows in view can show of the outside (`src/goodhope/outlook.js`). It takes the

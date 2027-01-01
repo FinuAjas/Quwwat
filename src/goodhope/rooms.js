@@ -43,6 +43,8 @@ const f = (n) => Number(n).toFixed(5), vec = (a) => `vec${a.length}(${a.map(f).j
 const FIRST = -11;
 /** the dark faces where walls are cut open: matt, in the light from above (no shading, so a cut wall looks solid) */
 const CUT = [0.045, 0.060, 0.052];
+/** A storey is opened this high above its floor (m); see also tour.js. */
+const CUT_AT = 1.85;
 /** So much of a wall's upper end is dark too (m): behind the outer walls stands a second, hidden one a finger's breadth further in, and its light edge would show as a dotted line. */
 const RIM = 0.025;
 
@@ -92,8 +94,8 @@ function dress(m, uniforms, { key, vertexPars, vertexMain, normal, pars = '', ma
           w_ = instanceMatrix * w_; n_ = mat3(instanceMatrix) * n_;
         #endif
         vPos = (modelMatrix * w_).xyz; vNor = n_;
-        // Cut open, things in one and the same plane would flicker through each other: cupboards and the wall behind them, a wall as seen from the flat and from the lobby. So the insides of cut walls come a hair nearer, furniture stays a hair behind.
-        if (uOpen > 0.5) { float hair = ${solid} ? (dot(n_, cameraPosition - vPos) < 0.0 ? -0.0025 : 0.0) : 0.0025; gl_Position = projectionMatrix * vec4(mvPosition.xyz * (1.0 + hair / length(mvPosition.xyz)), 1.0); }
+        // Cut open, things in one and the same plane would flicker through each other: cupboards and the wall behind them, a wall as seen from the flat and from the lobby. So furniture and the backs of walls stay a hair behind.
+        if (uOpen > 0.5) { float hair = ${solid} && dot(n_, cameraPosition - vPos) > 0.0 ? 0.0 : 0.0025; gl_Position = projectionMatrix * vec4(mvPosition.xyz * (1.0 + hair / length(mvPosition.xyz)), 1.0); }
         ${vertexMain}`)
       .replace('#include <shadowmap_vertex>', `${cloth || double ? 'if (dot(transformedNormal, (viewMatrix * vec4(uSun, 0.0)).xyz) < 0.0) transformedNormal = -transformedNormal; // cloth: both sides ask on the sunny side whether the sun gets there' : ''}\n#include <shadowmap_vertex>`);
     shader.fragmentShader = shader.fragmentShader
@@ -103,7 +105,8 @@ function dress(m, uniforms, { key, vertexPars, vertexMain, normal, pars = '', ma
         ${NOISE_GLSL}${MOVING_GLSL}${REFLECTION_GLSL}${polished ? MIRROR_GLSL : ''}${COMMON}${pars}`)
       .replace('#include <map_fragment>', '')
       .replace('#include <color_fragment>', `
-        if (uOpen > 0.5 && ${double || cloth ? 'false' : walls} && (!gl_FrontFacing || vPos.y > uCutAt - ${f(RIM)})) { gl_FragColor = vec4(${vec(CUT)} * uCutLight, diffuseColor.a); return; } // the inside of a cut wall
+        float end = max(fwidth(vPos.y), 1e-5); if (vPos.y > uCutAt + 2.0 * end) { gl_FragColor = vec4(0.0); return; } // above the cut there is nothing to see; the dots right at it are still worked out, because their neighbours need them
+        ${double || cloth ? '' : `float cutOpen = uOpen > 0.5 && ${walls} ? clamp((vPos.y - uCutAt + ${f(RIM)}) / end + 0.5, 0.0, 1.0) : 0.0; // the upper end of a cut wall, with a smooth edge`}
         { vec3 p = vPos, gn = normalize(vNor), c = vec3(0.5); ${main} diffuseColor.rgb = c; diffuseColor.a *= alpha; sunlit = 1.0 - smoothstep(uHeads - 0.05, uHeads, p.y); }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rough, 0.02, 1.0);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
@@ -121,6 +124,7 @@ function dress(m, uniforms, { key, vertexPars, vertexMain, normal, pars = '', ma
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         ${cloth || double ? 'reflectedLight.directDiffuse *= 1.0 - through; reflectedLight.directDiffuse += gone * material.diffuseColor * RECIPROCAL_PI * through;' : ''}`);
     shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform float uCutLight, uCutAt;\nvoid main() {');
+    if (!double && !cloth) shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, ${vec(CUT)} * uCutLight, cutOpen);`);
   };
   m.customProgramCacheKey = () => `gh-room-${key}`;
   return m;
@@ -242,8 +246,16 @@ export async function createRooms({ renderer, scene, camera, post, lights, light
     name: 'Rooms_glow', side: THREE.DoubleSide, vertexShader: 'varying vec2 vAt; void main() { vAt = position.xz / 0.139; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
     fragmentShader: `varying vec2 vAt; void main() { float r = length(vAt); gl_FragColor = vec4(mix(vec3(1.0, 0.74, 0.44) * 2.4, vec3(1.0, 0.80, 0.52) * 16.0, exp(-r * r * 6.0)) * ${f(CONFIG.unit)}, 1.0); }`,
   }), hang.length); glow.name = 'Pendant_glow'; glow.frustumCulled = false; group.add(glow);
+  // ---- the cover over the walls of an opened storey (tools/goodhope3d/cover.py) ----
+  const covers = (meta.cover ?? []).map((c, _, all) => { // for some minutes after an update, a visitor's browser may still keep an older list without it
+    const r = Array.isArray(c) ? c : all[c], at = [], index = []; for (let i = 0; i < r.length; i += 4) { const [x0, z0, x1, z1] = r.slice(i, i + 4).map((v) => v / 1000), k = at.length / 3; at.push(x0, CUT_AT, z0, x0, CUT_AT, z1, x1, CUT_AT, z1, x1, CUT_AT, z0); index.push(k, k + 1, k + 2, k, k + 2, k + 3); }
+    return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at, 3)).setIndex(index);
+  });
+  const cover = new THREE.Mesh(covers[0], new THREE.ShaderMaterial({ name: 'Rooms_cover', uniforms: { uCutLight: uniforms.uCutLight }, vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: `uniform float uCutLight; void main() { gl_FragColor = vec4(${vec(CUT)} * uCutLight, 1.0); }` }));
+  cover.name = 'Cover'; cover.visible = cover.frustumCulled = false; cover.renderOrder = FIRST; cover.position.y = -0.003; group.add(cover); // a hair below the cut: whatever stands out above it is dark too (RIM), and there is no slit to look into
   /** Draw only what the visitor can see: one flat, or everything that stands below the cut. */
   function choose(zone, opened, level) {
+    cover.visible = opened && level in covers; if (cover.visible) cover.geometry = covers[level];
     let lit_ = 0; if (!opened) for (const i of hang) if (zone === null || i.zone === zone) glow.setMatrixAt(lit_++, new THREE.Matrix4().set(...i.m, 0, 0, 0, 1)); glow.count = lit_; glow.visible = lit_ > 0; glow.instanceMatrix.needsUpdate = true;
     beside.visible = zone === LOBBY; beside.position.y = level > 0 ? -3.25 : -0.2; beside.scale.y = 5.8 - beside.position.y;
     for (const mesh of beyond) { const n = level + mesh.userData.by; mesh.visible = zone === LOBBY && n >= 0 && (mesh.userData.ground ?? n === 0) === (n === 0); } // above the top floor: the tower on the roof
@@ -257,7 +269,7 @@ export async function createRooms({ renderer, scene, camera, post, lights, light
     /** level = storey, zone = 0-3 for a flat, LOBBY, or null for the whole floor; opened = the building is cut open above it; `shade` draws the shadows, which the photographs of the rooms need */
     show(level, zone = null, { opened = false, first = null, shade = () => {} } = {}) {
       onEnter(opened || zone === null ? null : { flat: zone, level });
-      group.visible = true; group.position.y = floorHeight(level); group.updateMatrixWorld(true); uniforms.uOpen.value = opened ? 1 : 0; cut.constant = uniforms.uCutAt.value = opened ? floorHeight(level) + 1.85 : 1000; uniforms.uHeads.value = !opened && zone !== null && zone !== LOBBY ? floorHeight(level) + 2.31 : 1e4; choose(zone, opened, level); here = opened ? null : zone; mirrors.enter(here);
+      group.visible = true; group.position.y = floorHeight(level); group.updateMatrixWorld(true); uniforms.uOpen.value = opened ? 1 : 0; cut.constant = uniforms.uCutAt.value = opened ? floorHeight(level) + CUT_AT : 1000; uniforms.uHeads.value = !opened && zone !== null && zone !== LOBBY ? floorHeight(level) + 2.31 : 1e4; choose(zone, opened, level); here = opened ? null : zone; mirrors.enter(here);
       const photograph = () => { if (opened || zone === null) reflections.leave(); else reflections.enter(zone, level, first); }; shade(photograph); photograph();
     },
     hide() { group.visible = false; reflections.leave(); onEnter(null); },

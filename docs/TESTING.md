@@ -22,7 +22,10 @@ forward until they are fixed.
 | Close trees were blurry photographs; they changed with a jump, and one could look through a palm trunk. | Leaves drawn by the browser, soft change, closed trunks | `src/hero/leaves.js` (new), `src/hero/forest.js`, `src/hero/trees.js`, `public/live3d/trees/` |
 | Lawn, wild grass and forest floor: flat cards, repeated patterns, dots in the sun | Blades that stand on the lawn round the visitor, leaves and twigs on the forest floor, calm in the sun | `src/goodhope/grass.js`, `src/goodhope/shell.js`, `src/hero/ground.js`, `tools/goodhope3d/grass.py` |
 | Good Hope: thin dotted lines where two pieces of wall meet, daylight on the inner window frames | Gone | `tools/goodhope3d/charts.py`, `shell_pack.py`, `public/goodhope3d/shell.*` |
-| Good Hope, opened floor: stepped edges, black dots, dashed lines, surfaces that flickered through each other | Smooth, closed edges | `src/goodhope/rooms.js`, `src/goodhope/shell.js`, `src/hero/prepare.js` |
+| Good Hope, opened floor: stepped edges, small white triangles and gaps in the cut walls, dashed lines on louvres and pillars seen from behind, surfaces that flickered through each other | One closed cover over all cut walls, smooth edges | `tools/goodhope3d/cover.py` (new), `src/goodhope/rooms.js`, `src/goodhope/shell.js`, `src/hero/prepare.js` |
+| Good Hope, opened floor seen from behind: balconies, back stairs and the shafts between the bathrooms nearly black, although the storeys above them are gone | Daylight falls in from above. On the balconies, its brightness is now 10 to 15 % off an exact calculation instead of 40 to 65 % | `src/goodhope/shell.js`, `tools/goodhope3d/opened_light.py` (new) |
+| Good Hope, living rooms: the fringes of the rugs were hard, dark spikes | Threads | `tools/goodhope3d/fringe.py` (new), `public/goodhope3d/rooms.*` |
+| Once in more than 100 starts of the test browser, a room came up with the sun shining through its walls and with black lamps: the browser had lost what it had just drawn aside. The cause was not found; it may lie in the test browser. | Noticed and drawn again | `src/hero/prepare.js`, `src/hero/lighting.js`, `src/goodhope/reflections.js` |
 | Wood grain ran across some boards, dotted gaps along roof ridges and wall edges, blotchy plaster, roof and brick, shiny patches on railings | Repaired | `tools/live3d/grain.mjs`, `tools/live3d/seams.mjs` (both new), `src/hero/surfaces.js`, `public/live3d/site.glb` |
 | Cars seen from above lost parts of their windows on phones; dark joints between the panels broke up into dots; the lower edge of the bodies was ragged | Repaired | `src/hero/cars.js`, `src/goodhope/vehicles.js` |
 | Mirrors and glass did not show the trees; foam and mirrored clouds in the pool had hard outlines; cloud edges were square; on fast screens cars and people moved at half speed | Repaired | `src/goodhope/mirrors.js`, `reflections.js`, `src/hero/water.js`, `lighting.js`, both `app.js` |
@@ -46,9 +49,13 @@ forward until they are fixed.
 
 | | Check | Result |
 |---|---|---|
-| ✅ | Good Hope: 6 views, 20 places on foot, 20 rooms, 3 opened floors, each at ultra or high, mid and low, near and far | looked at one by one, no faults left |
+| ✅ | Good Hope: 6 views, 20 places on foot, 20 rooms, 3 opened floors, near and far, at ultra or high, mid and low | looked at one by one, no faults left |
 | ✅ | Mountain Courtyard: 9 views, 12 close-ups at 6 m, each at high, mid and low | the same |
+| ✅ | Good Hope: all five storeys opened, from the front and from behind, and every balcony, the back stairs and both shafts close up | the same |
 | ✅ | Rooms before and after the last changes, picture against picture | 0 to 0.02 % of the pixels differ |
+| ✅ | Shadows and reflections lost on purpose, both models, computer and phone | noticed and drawn again, the same picture afterwards |
+| ✅ | All shader programs of both models at every level, through the compiler that browsers on Windows use | no errors. Getting ready takes longer than before: Good Hope 10 s of processor time instead of 8.5 s, Mountain Courtyard 9 s instead of 6 s; phone level 6.3 and 4.6 s. Browsers spread it over several cores and keep the result |
+| ✅ | All 52 pictures of the site taken again: still pictures, loading pictures, buttons, previews for shared links | show the models as they are now |
 | ✅ | Links | 545, none broken |
 | ✅ | Layout: five pages at 10 to 20 window sizes: nothing sticks out, is cut off or lies on something else | no faults |
 | ✅ | WhatsApp button covers nothing, at the top and at the end of the page | no faults |
@@ -59,7 +66,7 @@ forward until they are fixed.
 | ✅ | Clicks on logos, WhatsApp, email, "Contact Us", "Back to top" | right page, number, text and address |
 | ✅ | Graphics card taken away once, twice, for good; files missing or line gone | still picture with a message and a button, or the model comes back |
 | ✅ | Turning the phone, changing the window size, pages without JavaScript, "reduce motion" | no faults |
-| ✅ | Speed control, simulated with 792 devices | none goes back and forth, all end at the best level they can hold |
+| ✅ | Speed control, simulated 792 times for devices of different speed | none goes back and forth, all end at the best level they can hold |
 | ✅ | Memory after going round several times | constant |
 | ✅ | What the simplest phones must support (WebGL 2): pictures per material, values passed on, settings, attributes | at most 13 of 16, 11 of 15, 84 of 224, 10 of 16 |
 | ✅ | `tools/validate-model.html`: 27 passed | 1 warning: 43 materials, budget 40 |
@@ -70,13 +77,13 @@ forward until they are fixed.
 
 | Good Hope Flats | front | from above | on foot | living room | opened floor |
 |---|---|---|---|---|---|
-| mid (960×540) | 1198 → 1359 | 1113 → 1251 | 1108 → 1117 | 860 → 895 | 2117 → 1534 |
-| low (390×700) | 470 → 504 | 593 → 622 | 500 → 491 | 355 → 352 | 877 → 693 |
+| mid (960×540) | 1034 → 1152 | 1018 → 1068 | 1018 → 987 | 744 → 803 | 1806 → 1432 |
+| low (390×700) | 436 → 425 | 555 → 527 | 474 → 416 | 316 → 304 | 753 → 625 |
 
 | Mountain Courtyard | aerial | main building | pool | prayer hall | south gate |
 |---|---|---|---|---|---|
-| mid (960×540) | 1380 → 1273 | 1300 → 1305 | 1215 → 1197 | 1036 → 1143 | 1064 → 1064 |
-| low (390×700) | 832 → 733 | 610 → 613 | 645 → 623 | 464 → 478 | 557 → 564 |
+| mid (960×540) | 1155 → 1059 | 1085 → 1083 | 1005 → 1001 | 870 → 963 | 860 → 853 |
+| low (390×700) | 712 → 619 | 517 → 516 | 550 → 524 | 402 → 406 | 481 → 482 |
 
 ### Open items (carry forward)
 

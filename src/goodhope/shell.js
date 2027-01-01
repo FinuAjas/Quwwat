@@ -99,6 +99,11 @@ const LEVEL = /* glsl */`
     c = mix(lawn, vec3(0.120, 0.086, 0.050) * (0.5 + lum), soil) * (1.0 - 0.25 * (1.0 - wild) * standing(p)); rough = 0.95; spec = 0.3; // no relief of its own: in the low sun it turned into dots
   }`;
 
+/** The stored light is that of the closed building. When a storey is opened, its balconies have no roof any more: so much light comes in from there on a white
+ * wall, for faces that look left, down and back (`below`), and right, up and to the road (`above`). The numbers, here and where they are used, come from tools/goodhope3d/opened_light.py.
+ * WELL: the opening in the floor for the back stairs (left, back, right, front), as in tools/goodhope3d/backstairs.py. */
+const OPENED = { below: [1.05, 0.45, 0.62], above: [0.89, 0.97, 1.16], colour: [1.05, 1.0, 0.93] }, WELL = [17.35, -15.02, 20.55, -13.25];
+
 export async function createShell({ file, balconies, light, lights }) {
   const mats = [...new Set([...file.meta.materials, ...balconies.meta.materials])], ids = mats.map((m, i) => `#define ID_${m.toUpperCase()} ${i}`).join('\n'), n = mats.length, of = (m) => LOOK[m] ?? LOOK.white;
   const tables = `${ids}
@@ -143,12 +148,20 @@ export async function createShell({ file, balconies, light, lights }) {
         .replace('#include <color_fragment>', `${level ? '' : inside(`if (vPos.y > uStorey.x && vPos.y < uStorey.y) { vec4 f_ = inFlat(vPos); vec2 e_ = vec2(${LIVING('b', 1.622)}, ${LIVING('c', -2.972)}); if (f_.z < 3.5 && f_.x < e_.y && (f_.x > e_.x ? f_.y > 2.872 && f_.y < 7.878 : f_.x > e_.x - 1.47 && f_.y > 3.42 && f_.y < 5.56)) discard; } // the outer wall of the red tower would show in two living rooms and, on the top floor, in the passage beside them
             if (vPos.y > uStorey.y - 0.2 && vPos.y < uStorey.y + 0.15) { vec4 f_ = inFlat(vPos); bool lies = abs(vNor.y) > 0.9; if (roomAt(f_) < 8 && (f_.z < 3.5 ? lies || vPos.y > uStorey.y - 0.16 : lies && f_.y > 1.62 && f_.y < 14.69)) discard; } // the roof lies on the ceilings of the top floor, with its edges, and across the stairs
             if (uStorey.y > ${f(floorHeight(5) - 0.2)} && vPos.y > ${f(floorHeight(5) + 0.02)} && vPos.x > 12.1 && vPos.x < 16.31 && vPos.z < -1.205 && vPos.z > -14.6) discard; // above these stairs, in the tower on the roof: the dark inner sides of its walls
-            if (uCutLight > 0.0 && (!gl_FrontFacing || vPos.y > uCutAt - 0.025)) { gl_FragColor = vec4(vec3(0.045, 0.060, 0.052) * uCutLight, diffuseColor.a); return; } // the inside of a cut wall, and its upper end (see RIM in rooms.js)`)}
+            float end = max(fwidth(vPos.y), 1e-5); if (vPos.y > uCutAt + 2.0 * end) { gl_FragColor = vec4(0.0); return; } // above the cut there is nothing to see (see rooms.js)
+            float cutOpen = uCutLight > 0.0 ? clamp((vPos.y - uCutAt + (gl_FrontFacing || int(vId + 0.5) != ID_FRAME ? 0.025 : 0.3)) / end + 0.5, 0.0, 1.0) : 0.0; // the upper end of a cut wall (see RIM in rooms.js), and the inside of window frames`)}
           {
             vec3 p = vPos, gn = normalize(vNor), c = vec3(0.5); int id = int(vId + 0.5); float rnd = vRnd;
             ${level ? LEVEL : WALLS}
             ${kind === 'flat' ? `float all_ = (exp2(textureLod(tLight, vLightUv.xy, 0.0).r * ${f(Math.log2(1 + LIGHT_MAX / file.meta.shade))}) - 1.0) * ${f(3 * file.meta.shade)}, red_ = textureLod(tTone, vLightUv.zw, 0.0).r * ${f(1 / file.meta.tones)}, blue_ = textureLod(tTone, vLightUv.zw + vec2(0.5, 0.0), 0.0).r * ${f(1 / file.meta.tones)};
               still = max(all_ * vec3(red_, 1.0 - red_ - blue_, blue_), 0.0);` : kind === 'corner' ? 'still = vCorner;' : 'vec4 g = groundLight(p.xz); still = g.rgb; beyond = vec2(g.a, inShadowMap());'}
+            ${level ? '' : inside(`if (uCutLight > 0.0) { // light from above: into the shafts between the bathrooms, on the balconies of the opened storey, and down the stairs behind the lobby
+              vec3 by = p + gn * 0.06, more = vec3(0.0); float deep = uStorey.x - p.y, under = (uCutAt - p.y) / 1.9; vec4 f_ = inFlat(by);
+              if (f_.z < 3.5 && f_.x > 0.02 && f_.x < 3.3 && f_.y > 7.15) more = vec3(1.0, gn.y > 0.0 ? 1.0 : 0.35, 1.0) * 1.75 / (1.0 + under * under);
+              else if (deep < 0.0) { if (roomAt(f_) == 8 && min(f_.x, f_.y) > 0.02) more = mix(${vec(OPENED.below)}, ${vec(OPENED.above)}, step(0.0, gn)); }
+              else if (by.x > ${f(WELL[0])} && by.x < ${f(WELL[2])} && by.z > ${f(WELL[1])} && by.z < ${f(WELL[3])}) more = vec3(0.65, gn.y > 0.0 ? 1.25 : 0.1, 0.65) * exp(-0.75 * deep);
+              still += ${vec(OPENED.colour)} * dot(gn * gn, more);
+            }`)}
             diffuseColor.rgb = c;
           }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rough, 0.03, 1.0);')
@@ -161,6 +174,7 @@ export async function createShell({ file, balconies, light, lights }) {
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = glow;')
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= mix(spec, 1.0, metal); material.specularF90 *= mix(min(spec, 1.0), 1.0, metal);')
         .replace('#include <fog_fragment>', level ? '#include <fog_fragment>' : `{ bool room = false; ${inside('room = vPos.y > uStorey.x && vPos.y < uStorey.y && roomAt(inFlat(vPos)) < 8;')} gl_FragColor.rgb = haze(gl_FragColor.rgb, vFogWorld) * (room ? vec3(1.0) : fogColor); } // the room's side of windows and doors is not dimmed with the outside`)
+        .replace('#include <dithering_fragment>', `#include <dithering_fragment>${level ? '' : inside('gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.045, 0.060, 0.052) * uCutLight, cutOpen);')}`)
         .replace('#include <lights_fragment_begin>', sunChunk({ stored: level }))
         .replace('#include <lights_fragment_maps>', `
           irradiance += still * ${UNIT_PI};

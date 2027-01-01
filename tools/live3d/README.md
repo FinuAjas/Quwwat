@@ -117,12 +117,13 @@ None of this needs the scripts here. The modules are in `src/hero/`; both 3D mod
 |---|---|
 | How sharp and how detailed the picture is | `performance.js`. It times a few pictures before the model is shown, and some more later. A picture may take 14 ms while the view moves and 30 ms while it rests. If it takes longer there are fewer pixels (only while the view moves, if possible), and only then a simpler model. Both come back as soon as the device can do it: it may only have been busy while the page loaded |
 | The levels ultra, high, mid and low | `QUALITY` in `config.js`; `tier.js` chooses one. `msaa` is for a view at rest, `msaaMoving` for one that moves |
-| Shadows of the sun | `shade.js`: no grain, no steps, softer the further away the thing is that throws them. Phones get the simple version |
+| Shadows of the sun | `shade.js`: no grain, no steps, softer the further away the thing is that throws them. Phones get the simple version. Every material carries this code, and Windows prepares it slowly: look-ups belong into a loop, and that loop needs the factor `LOOP` |
 | Leaves of trees that are drawn larger than their photographs | `leaves.js`, used by `forest.js` (trees) and `ground.js` (forest floor) |
 | When a photograph of a tree turns into a real model | `trees.js`: `QUALITY.nearTrees` metres, in `CHANGE` seconds |
 | Edges of the clouds | `sky.wisps` in `config.js`, drawn by `lighting.js` |
 | When cars become simpler, and the dark trim round their windows | `NEAR` and `TRIM` in `cars.js` |
 | Clean edges where a building is cut open | `smoothCuts` in `prepare.js` |
+| A shadow or a reflection is missing because the browser lost what it had just drawn | `isEmpty` in `prepare.js`: one row of the picture is fetched back, and if there is nothing in it the picture is drawn again |
 | The device takes the graphics card away (phones do that for another app) | `watchLoss` in `tier.js`: the still picture appears at once and the page loads again by itself, or offers a button |
 
 `export_site.mjs` also repairs two things in the file it writes: `grain.mjs` lets the grain of the wood run along every board, and

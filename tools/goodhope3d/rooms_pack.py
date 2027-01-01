@@ -12,6 +12,8 @@ import numpy as np
 from PIL import Image
 import charts
 from common import *
+import cover
+import fringe
 from backstairs import MATS as BACK, OLD_BAY, OLD_STAIRS, after, carve
 from webfile import WebFile, oct8, to_three
 
@@ -502,6 +504,11 @@ def main():
     geo, uv, look = load('pieces'), load('pieces_uv'), load('pieces_look')
     pics = undump('pictures')
     names = sorted({k.split('.')[0] for k in geo})
+    relight = {}  # rugs with new fringes: how the light on their old corners becomes the light on the new ones
+    for name in fringe.RUGS:
+        rug, relight[name] = fringe.fringe(name, geo[name + '.P'], geo[name + '.N'], geo[name + '.I'], uv[name + '.uv'] if name + '.uv' in uv else geo[name + '.uv'], look[name])
+        look[name], uv[name + '.uv'] = rug.pop('look'), rug.pop('uv')
+        geo.update({f'{name}.{k}': v for k, v in rug.items()})
     jobs = []
     for name in names:
         f = os.path.join(WORK, 'order_' + name)
@@ -552,17 +559,18 @@ def main():
         a, b = start[i], start[i + 1]
         o = order[name]
         for l, bad, to in ((lA, badA, fA), (lB, badB, fB)):
-            v = l[a:b].copy()
-            to.append(rgbe(spread(v, bad[a:b], pP[a:b])[o]))
+            v = spread(l[a:b].copy(), bad[a:b], pP[a:b])
+            to.append(rgbe((relight[name](v) if name in relight else v)[o]))
         M3 = T @ np.array(M) @ T.T
         items.append(dict(name=name, zone=int(zone(np.array(M)[:3, 3])), low=bool(info['low'][i]), first=int(at), m=np.round(M3[:3].ravel(), 5).tolist()))
-        at += b - a
+        at += len(o)
     out.raw('lightA', dict(l=(np.concatenate(fA), 'u1')))
     out.raw('lightB', dict(l=(np.concatenate(fB), 'u1')))
     out.meta = dict(materials=mats, picture=[WIDTH, int(H)], white=8, share=SHARE, kinds=kinds, items=items, pictures=pics['files'])
     out.write()
     size = os.path.getsize(os.path.join(PUBLIC, 'rooms.bin'))
     log('rooms.bin', size // 1024, 'KB', {k: sum(m['indices'] for m in out.meshes if m['name'].startswith(k)) // 3 for k in ('flat', 'corner', 'cloth', 'glass', 'piece')})
+    cover.main(PUBLIC)
 
 
 if __name__ == '__main__':
