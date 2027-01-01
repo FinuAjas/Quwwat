@@ -86,6 +86,22 @@ console.log('structures: triangles', before, '->', after);
     part.setAttribute('POSITION', acc(V, 'VEC3'));
   }
 }
+{ // the strips of bare earth along the roads stop at gates, walks and junctions: there they fade out as well (the fourth colour says how much earth there is, see Ground_Shoulder in ground.js)
+  const part = nodes.get('Road_Shoulders').getMesh().listPrimitives()[0], pos = part.getAttribute('POSITION'), col = part.getAttribute('COLOR_0'), idx = part.getIndices(), n = pos.getCount(), P = [], C = [];
+  for (let i = 0; i < n; i++) { P.push(pos.getElement(i, [])); C.push(col.getElement(i, [])); }
+  const most = Math.max(...C.map((c) => c[3])), key = (p) => `${Math.round(p[0] * 50)},${Math.round(p[2] * 50)}`, along = new Map(), count = idx ? idx.getCount() : n;
+  for (let t = 0; t < count; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { // the edges along the road: both ends with the most earth
+    const i = idx ? idx.getScalar(t + a) : t + a, j = idx ? idx.getScalar(t + b) : t + b; if (Math.min(C[i][3], C[j][3]) < most * 0.75) continue;
+    for (const [p, q] of [[i, j], [j, i]]) (along.get(key(P[p])) ?? along.set(key(P[p]), { at: P[p], to: new Map() }).get(key(P[p]))).to.set(key(P[q]), P[q]);
+  }
+  let ends = 0;
+  for (const { at, to } of along.values()) {
+    if (to.size !== 1) continue; ends++; const [q] = to.values(), l = Math.hypot(q[0] - at[0], q[2] - at[2]), u = [(q[0] - at[0]) / l, (q[2] - at[2]) / l];
+    for (let i = 0; i < n; i++) { const d = [P[i][0] - at[0], P[i][2] - at[2]]; if (Math.abs(d[0] * u[0] + d[1] * u[1]) < 0.28 && Math.hypot(...d) < 2.3 && Math.abs(P[i][1] - at[1]) < 2) C[i][3] = 0; }
+  }
+  const out = new Uint16Array(n * 4); C.forEach((c, i) => out.set(c.map((v) => Math.round(v * 65535)), i * 4));
+  part.setAttribute('COLOR_0', doc.createAccessor().setBuffer(buffer).setArray(out).setType('VEC4').setNormalized(true)); console.log('strips of earth: ends', ends);
+}
 for (const n of root.listNodes()) if (/^(Rocks_|People_|Cars_)/.test(n.getName()) && n.getMesh()) n.dispose(); // delivered separately
 for (const n of root.listNodes()) { // the play equipment too (export_details.mjs); what moves stays as an empty node that turns, for the detailed parts to hang on
   if (/^Play_(Red|Blue|Green|Yellow|Steel)$/.test(n.getName())) n.dispose();

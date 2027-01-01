@@ -135,16 +135,20 @@ const SURFACE = {
     c = mix(mix(lawn, earth, soil), litter, wood * 0.85); d = texture2D(tDetail, g * 0.625, 1.6).rgb - 0.5; // softer: slopes from pixel to pixel would sparkle
     h = mix(mix(d.r * 0.030, d.g * 0.014, soil), d.g * 0.030, wood);`,
 };
-SURFACE.Ground_Shoulder = SURFACE.Terrain;
+/** Bare earth along the roads: a strip over the lawn that frays towards its edges. */
+SURFACE.Ground_Shoulder = /* glsl */`
+    cover = (vCover + (nB(g, 1.3) - 0.5) * 0.55 + (d.g + e.g) * 0.45 - 0.42) / max(fwidth(vCover) + px * 0.5, 0.02) + 0.5; if (cover <= 0.0) discard;
+    ${SURFACE.Terrain}`;
 
 const VERT = /* glsl */`
   #include <common>
   #include <fog_pars_vertex>
-  varying vec3 vN; varying vec3 vCol;
+  varying vec3 vN; varying vec3 vCol; varying float vCover;
   void main() {
+    vCover = 1.0;
     vec4 world = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal);
     #ifdef USE_COLOR_ALPHA
-      vCol = color.rgb;
+      vCol = color.rgb; vCover = color.a / 0.7;
     #elif defined( USE_COLOR )
       vCol = color;
     #else
@@ -157,12 +161,12 @@ const FRAG = (surface, fine, wild) => /* glsl */`
   #include <common>
   #include <fog_pars_fragment>
   uniform sampler2D tValley, tDetail; uniform vec4 uValley; uniform float uHighlight; uniform vec3 uGlow, uSun;
-  varying vec3 vN; varying vec3 vCol;
+  varying vec3 vN; varying vec3 vCol; varying float vCover;
   vec3 wideDetail(vec2 g) { return texture2D(tDetail, vec2(g.x * 0.28 + g.y * 0.96, g.y * 0.28 - g.x * 0.96) * 0.046).rgb - 0.5; } // the fine structure 22 m wide
   ${NOISE_GLSL}${fine ? FINE_LIGHT_GLSL : LIGHT_GLSL}${CAR_SHADE}${PAVING}
   void main() {
     vec2 g = vFogWorld.xz, b = (g - uValley.xy) * uValley.zw, a = (g - uRect.xy) * uRect.zw, edge = min(a, 1.0 - a);
-    vec3 radiance = vec3(0.0); float inside = min(edge.x, edge.y);
+    vec3 radiance = vec3(0.0); float inside = min(edge.x, edge.y), cover = 1.0;
     ${wild ? 'inside = inside < 0.06 ? smoothstep(0.003, 0.030, inside + (nB(g, 0.35) - 0.5) * 0.04) : 1.0; // the forest floor of one picture turns into that of the other over some six metres, along a ragged line' : 'inside = smoothstep(0.0, 0.02, inside);'}
     if (inside < 1.0) { // the picture of the valley is coarse: leaves and twigs on top make up for it
       vec3 far = texture2D(tValley, b).rgb, d = texture2D(tDetail, g * 0.625).rgb - 0.5, e = texture2D(tDetail, vec2(g.x * 0.8 - g.y * 0.6, g.x * 0.6 + g.y * 0.8) * 0.17).rgb - 0.5;
@@ -186,7 +190,7 @@ const FRAG = (surface, fine, wild) => /* glsl */`
       radiance = mix(radiance, c * l + shine, inside);
     }
     radiance *= ${CONFIG.unit.toFixed(6)};
-    gl_FragColor = vec4(radiance * (1.0 + uGlow * uHighlight * 0.35) + uGlow * uHighlight * 0.010, 1.0);
+    gl_FragColor = vec4(radiance * (1.0 + uGlow * uHighlight * 0.35) + uGlow * uHighlight * 0.010, min(cover, 1.0));
     #include <fog_fragment>
   }`;
 
@@ -206,7 +210,7 @@ export function createGround(sunDir) {
   const sharpen = (place, picture) => { fine[place].tFine.value = picture; fine[place].uFineOn.value = 1; };
   const made = new Map();
   function material(name, colours) {
-    const m = new THREE.ShaderMaterial({ name, fog: true, vertexColors: colours, vertexShader: VERT, fragmentShader: FRAG(SURFACE[name], name === 'Play_Surface', SURFACE[name] === SURFACE.Terrain), uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...uniforms, ...(name === 'Play_Surface' && fine.play), uHighlight: { value: 0 } } });
+    const m = new THREE.ShaderMaterial({ name, fog: true, vertexColors: colours, vertexShader: VERT, fragmentShader: FRAG(SURFACE[name], name === 'Play_Surface', /^(Terrain|Ground_Shoulder)$/.test(name)), alphaToCoverage: name === 'Ground_Shoulder', uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...uniforms, ...(name === 'Play_Surface' && fine.play), uHighlight: { value: 0 } } });
     m.zone = name === 'Pool_Deck' || name === 'Play_Surface'; // found in one hotspot only: lights up with it
     m.setHighlight = (v) => { m.uniforms.uHighlight.value = v; };
     return m;
