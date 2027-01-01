@@ -12,6 +12,7 @@
   --gutter: clamp(16px, 3vw, 48px);
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; } /* also for what has a display of its own, like the map buttons */
 html, body { margin: 0; height: 100%; background: #1c2a1c; color: var(--ink); font-family: var(--font-ui); }
 button { font: inherit; color: inherit; }
 
@@ -102,6 +103,10 @@ button { font: inherit; color: inherit; }
 /* 3D controls only make sense once the scene is running */
 .hero.is-loading .shots, .hero.is-loading .map-controls, .hero.is-static .shots, .hero.is-static .map-controls { visibility: hidden; }
 .hero.is-static .loader__bar { display: none; }
+html:not(.js) .loader__status, html:not(.js) .nav__toggle { display: none; } /* without JavaScript the picture stays, and nothing would open the menu: its links are in the footer too */
+/* the device may take the graphics card away from a running model: the picture takes its place at once (watchLoss in src/hero/tier.js) */
+.hero.is-static .loader { transition: none; }
+.hero.is-static .hero__stage { visibility: hidden; opacity: 0; }
 .hero.view-2d .loader { display: none; }
 
 /* ---------- responsive ---------- */
@@ -127,7 +132,7 @@ button { font: inherit; color: inherit; }
 @media (max-width: 760px), (max-height: 800px) { /* low windows too: the buttons stay between the header and the small pictures */
   .map-controls { top: 96px; transform: none; gap: 8px; }
   .compass { width: 46px; height: 46px; margin-bottom: 6px; }
-  .compass span { top: 4px; font-size: 9px; }
+  .compass span { top: 3px; font-size: 10px; }
   .compass i { border-width: 0 4.5px 14px; }
   .ctl { width: 40px; height: 40px; font-size: 17px; }
 }
@@ -322,6 +327,6 @@ html:not(.js) .nav__dropdown:hover .nav__menu, html:not(.js) .nav__dropdown:focu
 .pin__label { will-change: transform; }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero__copy > *, .nav, .shots { animation: none !important; }
+  .hero__copy > *, .nav, .shots, .pin__dot, .panel { animation: none !important; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }

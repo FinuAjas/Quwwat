@@ -4,7 +4,7 @@ import { createScene } from '../hero/scene.js';
 import { setSoftness, setupLighting } from '../hero/lighting.js';
 import { createPost } from '../hero/post.js';
 import { createPerformance } from '../hero/performance.js';
-import { createBreath, createPreparation } from '../hero/prepare.js';
+import { createBreath, createPreparation, smoothCuts } from '../hero/prepare.js';
 import { createForest } from '../hero/forest.js';
 import { createNearTrees } from '../hero/trees.js';
 import { createBirds } from '../hero/life.js';
@@ -42,7 +42,7 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
   const post = createPost(renderer, scene, camera);
   onResize(() => post.setSize());
   let share = 1; // of the distances at which things get simpler; less on devices that are too slow (see performance.js)
-  const perf = createPerformance({ renderer, container: stage, camera, post, setShare, details: 2, setDetail(n) { share = [1, 0.62, 0.36][n]; post.setGlow(!n); } }), prepare = createPreparation({ renderer, scene, camera, post }), still = new URLSearchParams(location.search).has('still');
+  const perf = createPerformance({ renderer, container: stage, camera, post, setShare, details: 2, setDetail(n, atOnce) { share = [1, 0.62, 0.36][n]; post.setGlow(!n); if (atOnce) trees.rest(); } }), prepare = createPreparation({ renderer, scene, camera, post }), still = new URLSearchParams(location.search).has('still');
   renderer.shadowMap.autoUpdate = false; // nothing in the big shadow map moves: it is drawn once
   renderer.info.autoReset = false;
 
@@ -55,7 +55,7 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
   scene.add(shell.group, glass.group, windows.mesh); prepare.order([shell.group, glass.group, windows.mesh]).orderShadows([shell.group]).orderPasses(); // the largest programs first: they get ready while the rest is on its way
   const heightAt = siteHeight();
   const forest = await createForest({ renderer, scene, lights, heightAt });
-  const trees = await createNearTrees({ renderer, forest, sun: lights.sun });
+  const trees = await createNearTrees({ renderer, forest, lights });
   scene.add(forest.group, trees.group); prepare.order([forest.group, trees.group]).orderShadows([forest.group]);
   const [plants, grass, vehicles, birds] = await Promise.all([createPlants({ lights, trees }), createGrass({ light, lights }), createVehicles({ renderer }), createBirds(scene, lights.sunDir)]);
   const map = await loadMap('walk'), people = await createPeople({ light, lights, map, traffic: vehicles.traffic });
@@ -74,7 +74,7 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
     Object.assign(cam, { left: box.min.x, right: box.max.x, bottom: box.min.y - 1, top: box.max.y + 1, near: Math.max(1, -box.max.z - 55), far: -box.min.z + 6 });
     cam.updateProjectionMatrix();
     const texel = Math.max(cam.right - cam.left, cam.top - cam.bottom) / sun.shadow.mapSize.x;
-    sun.shadow.normalBias = texel * 1.6; sun.shadow.bias = -0.00012; soften(blur); renderer.shadowMap.needsUpdate = true;
+    sun.shadow.normalBias = texel * 1.6; sun.shadow.bias = -0.00012; soften(blur);
     return { width: cam.right - cam.left, height: cam.top - cam.bottom, depth: cam.far - cam.near, texel };
   }
 
@@ -83,11 +83,7 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
   const fit = fitSun();
   prepare.order([scene]).orderShadows([scene]); light.orderMoving(prepare, [...vehicles.moving, ...people.moving]); await prepare.ready();
 
-  /** Everything that stands still goes into the sun's shadow map once. Leaves have a simpler copy for that on a layer of their own, which only this camera sees; it looks away from the site. */
-  function drawShadows() {
-    const away = new THREE.PerspectiveCamera(1, 1, 0.01, 0.02), tiny = new THREE.WebGLRenderTarget(1, 1), before = renderer.getRenderTarget(); away.position.set(0, 4000, 0); away.lookAt(0, 8000, 0.1); away.layers.enableAll(); away.updateMatrixWorld();
-    renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(tiny); renderer.render(scene, away); renderer.setRenderTarget(before); tiny.dispose();
-  }
+  const { drawShadows } = lights;
   vehicles.cars.update(camera); trees.update(0, camera); drawShadows();
 
   /** The furnished floor: fetched, built and got ready a little at a time while the visitor looks at the outside, or at once when somebody wants to look inside. */
@@ -100,23 +96,24 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
   async function makeRooms() {
     const { createRooms } = await import('./rooms.js'), r = await createRooms({ renderer, scene, camera, post, lights, light, garden: [plants.group, grass.group, vehicles.group, people.group], outside, onEnter: outlook.at, breathe });
     scene.add(r.group); r.group.updateMatrixWorld(true); await breathe(); await outlook.survey(breathe);
-    const cutting = [shell.group, glass.group, windows.mesh, r.group]; r.reflections.order(prepare); for (const part of cutting) { prepare.order([part], { cut: true }).orderShadows([part], { cut: true }); await breathe(); }
+    const cutting = [shell.group, glass.group, windows.mesh, r.group]; smoothCuts(renderer, [shell.group, r.group]); r.reflections.order(prepare); for (const part of cutting) { prepare.order([part], { cut: true }).orderShadows([part], { cut: true }); await breathe(); }
     await prepare.ready(); await prepare.warm([r.group], { cut: true, pictures: r.pictures, breathe }); await prepare.warm(cutting.slice(0, 3), { cut: true, breathe }); return (rooms = r);
   }
   function loadRooms(now = true) { if (now) breathe.hurry(); loading ??= makeRooms().catch((err) => { loading = null; throw err; }); return loading; }
-  const tour = createTour({ renderer, scene, camera, lights, post, light, shell, glass, windows, plants, people, traffic: vehicles.traffic, rig, map, loadRooms, fitSun, soften, drawShadows, onMap: (m) => outlook.learn(m.sight), onStatus: (text) => ui?.status(text) });
+  const tour = createTour({ renderer, scene, camera, lights, post, light, shell, glass, windows, plants, people, traffic: vehicles.traffic, rig, map, loadRooms, fitSun, soften, drawShadows, onMap: (m) => outlook.learn(m.sight), onStatus: (...note) => ui?.status(...note) });
 
   vehicles.traffic.guest = people.guest = () => (tour.state.mode === 'walk' ? rig.eye.at : null); // cars and people heed a visitor on foot
   const clock = new THREE.Clock(); let now = 0;
   function draw(t = now, dt = 0) {
     renderer.info.reset(); rig.update(dt); tour.update(dt);
     const seen = outlook.aim(camera), low = tour.state.mode === 'room' && tour.state.level === 0; // from a room: does a window show anything of what follows? On the ground floor people and cars may also throw shadows into it.
-    if (seen) { trees.update(t, camera, share); forest.update(camera); plants.update(t, camera, post.picture.height * share); grass.update(t, camera, post.picture.height * share); }
+    if (seen) { trees.update(t, camera, share); forest.update(camera); plants.update(t, camera, post.picture.height * share); grass.update(t, camera); }
     vehicles.traffic.update(dt); vehicles.update(camera, share); people.update(dt, camera, share, low); birds.update(t, camera); ui?.update(dt);
     if (seen || low) light.drawMoving([...vehicles.moving.filter((car) => low || outlook.near(car.parent.position, 6)), ...people.moving]); post.update(t); perf.look(); outlook.draw(() => post.render());
   }
-  function frame() { const dt = Math.min(clock.getDelta(), 0.1); now += dt; if (perf.tick()) perf.frame(() => draw(now, dt)); }
-  const app = { THREE, CONFIG, QUALITY, OUTSIDE, renderer, scene, camera, lights, light, shell, glass, windows, forest, trees, plants, grass, vehicles, people, map, birds, post, perf, rig, tour, outlook, draw, drawShadows, fit, fitSun, get rooms() { return rooms; }, get ui() { return ui; } };
+  let due = 0; // seconds since the last picture: not every refresh of the screen gets one, and everything has to move at the same speed all the same
+  function frame() { due = Math.min(due + clock.getDelta(), 0.1); if (!perf.tick()) return; let dt = due; due = 0; now += dt; perf.frame(() => { draw(now, dt); dt = 0; }); } // dt = 0: now and then the same moment is drawn more than once, to time it
+  const app = { THREE, CONFIG, QUALITY, OUTSIDE, renderer, scene, camera, lights, light, shell, glass, windows, forest, trees, plants, grass, vehicles, people, map, birds, post, perf, rig, tour, outlook, draw, drawShadows, fit, fitSun, get rooms() { return rooms; }, get ui() { return ui; }, stop() { renderer.setAnimationLoop(null); } };
   if (dock) { ui = createUi({ hero, stage, app, dock }); prepare.order([ui.rings.mesh]); }
   if (!still) app.slow = !(await perf.calibrate(() => draw(0, 0))); // the first pictures are drawn behind the loading screen
   /** What nobody needs for the first look follows while the model is on screen: large pictures of the trees, all leaves of plants close by, people in full detail. */

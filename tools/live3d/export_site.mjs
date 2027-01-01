@@ -6,6 +6,8 @@ import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extension
 import { prune, dedup, quantize, reorder, mergeDocuments, unpartition } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
 import fs from 'node:fs';
+import { grain } from './grain.mjs';
+import { seams } from './seams.mjs';
 const D = LIVE, LMAX = 3;
 await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
@@ -92,6 +94,7 @@ for (const n of root.listNodes()) { // the play equipment too (export_details.mj
   else if (/^Play_(Swing_\d|Roundabout)$/.test(n.getName())) { for (const c of n.listChildren()) c.dispose(); n.setMesh(null); }
 }
 for (const n of root.listNodes()) if (n.getExtras().removed) { const ex = { ...n.getExtras() }; delete ex.removed; n.setExtras(ex); } // what the gardens replaced (geom.js, takeOut): only the steps before this one need it
+seams(grain(doc));
 await doc.transform(prune({ keepLeaves: true, keepAttributes: true }), dedup(), unpartition(), reorder({ encoder: MeshoptEncoder, target: 'size' }), quantize({ quantizePosition: 16, quantizeNormal: 10, quantizeTexcoord: 16, pattern: /^(POSITION|NORMAL)$/ }));
 doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER });
 await io.write(process.argv[2], doc); console.log('written', process.argv[2], (fs.statSync(process.argv[2]).size / 1024).toFixed(0), 'KB', 'nodes', root.listNodes().length);

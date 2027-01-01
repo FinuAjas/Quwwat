@@ -94,7 +94,7 @@ print('areca meshes',[(m.name,len(m.polygons)) for m in bpy.data.meshes if 'arec
 a,b=np.array([-48.9,27.0]),np.array([-33.8,34.95])
 for t in np.linspace(0,1,7)[:-1]: X.bulbs(None,(*(a+(b-a)*t),10.05),(*(a+(b-a)*(t+1/6)),10.05),.30,.30,e=30)
 pt=X.pot(); pt.name='potP'; ar=next(m for m in bpy.data.meshes if m.name.split('.')[0]=='arecaA')
-for x,y,k in((-27.15,38.7,1.),(-31.9,34.55,1.05),(-26.2,40.6,.9),(-24.2,45.0,1.),(-55.2,28.5,1.1)): obj(pt,'potP',Matrix.Translation((x,y,7.65))@Matrix.Scale(k,4),DC); obj(ar,'arP',Matrix.Translation((x,y,7.65+.42*k))@Matrix.Rotation(x*2,4,'Z')@Matrix.Scale(.42*k,4),DC)
+for x,y,k in((-27.6,39.24,1.),(-31.9,34.55,1.05),(-26.6,41.0,.9),(-24.2,45.0,1.),(-55.2,28.5,1.1)): obj(pt,'potP',Matrix.Translation((x,y,7.65))@Matrix.Scale(k,4),DC); obj(ar,'arP',Matrix.Translation((x,y,7.65+.42*k))@Matrix.Rotation(x*2,4,'Z')@Matrix.Scale(.42*k,4),DC)
 # ---- a ball for the children
 V,F=X.lathe([(.0001,-.13)]+[(.13*math.cos(a),.13*math.sin(a)) for a in np.linspace(-1.45,1.45,15)]+[(.0001,.13)],24); m=plain('ball',(.60,.06,.02),.4); o=obj(mesh_data('ball',V,F,mats=[m]),'ball',Matrix.Translation(tuple(rel(1.28,-3.80,G+.13))),DC)
 # ---- the detailed play equipment and stage decorations in place of the plain ones

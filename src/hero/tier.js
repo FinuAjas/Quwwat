@@ -111,6 +111,25 @@ export function pickTier() {
   return { ...result, source: 'benchmark' };
 }
 
+/**
+ * Devices take the graphics card away from a page: phones for another app, computers after sleep or when its driver starts again.
+ * They give it back, but much of the model was worked out on the card when the page opened (pictures of the trees, light on the ground, sky)
+ * and is gone. So the picture of the model comes back at once (`show(restart)`), and the page loads again: by itself when the card is there
+ * again, or with the button that `show` puts there. Not by itself twice within ten minutes (the device may not have enough memory for the
+ * model), nor while the visitor reads further down or has written something in the form.
+ */
+export function watchLoss(hero, show) {
+  const KEY = 'mc-hero-lost', WAIT = 600000, restart = () => location.reload(); let lost = false;
+  const calm = () => { const r = hero.getBoundingClientRect(); return !document.hidden && r.bottom > innerHeight * 0.4 && ![...document.querySelectorAll('form input, form textarea')].some((f) => f.value); };
+  const rested = () => { try { return Date.now() - Number(sessionStorage.getItem(KEY) ?? 0) > WAIT; } catch { return false; } };
+  hero.addEventListener('webglcontextlost', () => { if (!lost) { lost = true; show(restart); } }, true); // true: these events only go down to the canvas, never up from it
+  hero.addEventListener('webglcontextrestored', () => {
+    if (!rested()) return;
+    const go = () => { if (!calm()) return; removeEventListener('scroll', go); document.removeEventListener('visibilitychange', go); try { sessionStorage.setItem(KEY, String(Date.now())); } catch { return; } restart(); };
+    addEventListener('scroll', go, { passive: true }); document.addEventListener('visibilitychange', go); go();
+  }, true);
+}
+
 /** The model runs badly even with the fewest pixels: the next pages of this visit use a simpler one, or the pictures if there is none. */
 export function stepDown() {
   if (forced) return;

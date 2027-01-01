@@ -26,6 +26,99 @@ def islands(P, flat=1.5e-3):
     return out.ravel()
 
 
+def overlap(P, by=.001, near=.002):
+    """Where pieces of one wall meet, each reaches a millimetre over the next one. They only touch along lines on which one has
+    more corners than the other, and there some dots of a screen show what lies behind: a thin dotted line across the wall."""
+    n, size = face_normals(P)
+    s = np.flatnonzero((size > 1e-7) & (np.abs(n).max(1) > .9999))  # along the axes: all walls and slabs are
+    turn, S = np.round(n[s]).astype(int), P[s].astype('f8')
+    axis = np.abs(turn).argmax(1)
+    plane = np.unique(np.c_[axis * np.take_along_axis(turn, axis[:, None], 1)[:, 0] + 10 * turn.sum(1), np.round(np.einsum('ij,ij->i', S.mean(1), turn) / 5e-4).astype(int)], axis=0, return_inverse=True)[1].ravel()
+    V = np.unique(np.round(S.reshape(-1, 3), 4), axis=0, return_inverse=True)[1].reshape(-1, 3)
+    P, moved = P.astype('f8'), 0
+    for k in range(plane.max() + 1):
+        own = np.flatnonzero(plane == k)
+        m, flat, T, v = turn[own[0]], [i for i in range(3) if i != axis[own[0]]], S[own], V[own]
+        a, b = np.minimum(v, np.roll(v, -1, 1)), np.maximum(v, np.roll(v, -1, 1))
+        _, which, count = np.unique(np.c_[a.ravel(), b.ravel()], axis=0, return_inverse=True, return_counts=True)
+        which = which.ravel()  # triangles with a side in common are one piece; sides of one triangle only are its border
+        piece = connected_components(coo_matrix((np.ones(len(which)), (np.repeat(np.arange(len(own)), 3), len(own) + which)), (len(own) + len(count),) * 2), False)[1][:len(own)]
+        t, i = np.nonzero((count[which] == 1).reshape(-1, 3))
+        A, d = T[t, i], T[t, (i + 1) % 3] - T[t, i]
+        out = np.cross(d, m)
+        long = np.linalg.norm(out, axis=1)
+        keep = long > 1e-3
+        t, i, A, d, out = t[keep], i[keep], A[keep], d[keep], out[keep] / long[keep][:, None]
+        spots = A[:, None] + np.array([.02, .1, .3, .5, .7, .9, .98])[None, :, None] * d[:, None] + out[:, None] * near  # does the wall go on there, in another piece?
+        q, on = spots.reshape(-1, 3)[:, flat], np.zeros(spots.shape[0] * spots.shape[1], bool)
+        mine = np.repeat(piece[t], spots.shape[1])
+        side = lambda p, r: (r[:, 0] - p[:, 0]) * (q[:, None, 1] - p[:, 1]) - (r[:, 1] - p[:, 1]) * (q[:, None, 0] - p[:, 0])
+        f = np.stack([side(T[:, j][:, flat], T[:, (j + 1) % 3][:, flat]) for j in range(3)])
+        on = (((f >= -1e-9).all(0) | (f <= 1e-9).all(0)) & (piece[None] != mine[:, None])).any(1).reshape(spots.shape[:2]).any(1)
+        ways = {}
+        for j in np.flatnonzero(on):
+            for c in (v[t[j], i[j]], v[t[j], (i[j] + 1) % 3]):
+                ways.setdefault((piece[t[j]], c), []).append(out[j])
+        for j in range(len(own)):
+            for c in range(3):
+                O = ways.get((piece[j], v[j, c]))
+                if O:
+                    O = [o for g, o in enumerate(O) if all(o @ q_ < .999 for q_ in O[:g])]
+                    if all(o @ q_ > -.99 for o in O for q_ in O):  # a corner between two sides moves away from both
+                        P[s[own[j]], c] += np.linalg.lstsq(np.array(O), np.full(len(O), by), rcond=None)[0]
+                        moved += 1
+    log('joints in walls closed: corners moved', moved, 'of', 3 * len(s))
+    return P
+
+
+def buried(P, flat, rest, deep=.03):
+    """Side faces that go into a wall from its closed surface: their edges lie exactly in it, and there some dots of a screen show
+    the side face: thin dotted lines again. Returns what backstairs.carve does, to take their first centimetres away where the wall
+    goes on at both sides of them (beside a window, where one sees them, they stay)."""
+    from backstairs import carve
+    n, size = face_normals(P)
+    good = (size > 1e-7) & (np.abs(n).max(1) > .9999)
+    turn, axis, Q = np.round(n).astype(int), np.abs(n).argmax(1), np.round(P.astype('f8'), 4)
+    walls = {}
+    for t in np.flatnonzero(flat & good):
+        walls.setdefault((axis[t], turn[t, axis[t]], Q[t, 0, axis[t]]), []).append(t)
+    walls = {k: Q[v] for k, v in walls.items()}
+
+    def covered(T, k, q, x, y):
+        side = lambda i, j: (x - T[:, i, k]) * (T[:, j, q] - T[:, i, q]) - (y - T[:, i, q]) * (T[:, j, k] - T[:, i, k])
+        f = np.stack([side(0, 1), side(1, 2), side(2, 0)])
+        return ((f >= 0).all(0) | (f <= 0).all(0)).any()
+
+    boxes = {}
+    for t in np.flatnonzero(rest & good):
+        q = axis[t]
+        for c in range(3):
+            a, b, far = Q[t, c], Q[t, (c + 1) % 3], Q[t, (c + 2) % 3]
+            k = np.abs(b - a).argmax()
+            if (np.abs(b - a) > 5e-5).sum() != 1 or abs(b[k] - a[k]) < .02:
+                continue
+            w = 3 - k - q
+            for way in (-1, 1):
+                T = walls.get((w, way, a[w]))
+                if T is None or (far[w] - a[w]) * way >= 0:
+                    continue
+                lo, hi = sorted((a[k], b[k]))
+                T = T[(T[:, :, k].min(1) < hi) & (T[:, :, k].max(1) > lo) & (T[:, :, q].min(1) < a[q] + .01) & (T[:, :, q].max(1) > a[q] - .01)]
+                at = np.unique(np.r_[lo, hi, np.clip(T[:, :, k], lo, hi).ravel()])
+                for x0, x1 in zip(at[:-1], at[1:]):
+                    if x1 - x0 > .0015 and all(covered(T, k, q, (x0 + x1) / 2, a[q] + s) for s in (-.003, .003)):
+                        box = np.zeros((2, 3))
+                        box[:, k], box[:, q], box[:, w] = (x0, x1), (a[q] - 5e-4, a[q] + 5e-4), sorted((a[w] + way * 5e-4, a[w] - way * deep))
+                        boxes.setdefault((q, a[q]), []).append((box, (k, w, q)))
+    gone, of, shares = [], [], []
+    for (q, at), some in boxes.items():
+        g, o, s = carve(P, [b for b, _ in some], rest & (np.abs(Q[:, :, q] - at) < 5e-5).all(1), [o for _, o in some])
+        gone, of, shares = gone + [g], of + [o], shares + [s]
+    gone, of, shares = (np.concatenate(v) if v else e for v, e in ((gone, np.zeros(0, int)), (of, np.zeros(0, int)), (shares, np.zeros((0, 3, 3)))))
+    log('side faces cut behind closed walls', len(gone), 'into', len(of))
+    return gone, of, shares
+
+
 def _axes(n):
     u = np.cross([0, 0, 1.], n) if abs(n[2]) < .7 else np.array([1., 0, 0])
     u = u - n * (u @ n)

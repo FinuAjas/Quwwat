@@ -1,5 +1,5 @@
 import { bindPage } from './page.js';
-import { hasWebGL2, pickTier } from './tier.js';
+import { hasWebGL2, pickTier, watchLoss } from './tier.js';
 import { prefetchHero } from './prefetch.js';
 
 /**
@@ -19,13 +19,14 @@ const text = document.getElementById('loader-text');
 const params = new URLSearchParams(location.search);
 const want3d = params.get('3d'); // ?3d=off previews the poster-only page (as data-saver visitors see it); ?3d forces the scene on
 
-let app = null, asked = want3d !== null; // asked = the visitor wants the 3D scene in any case
+let app = null, asked = want3d !== null, lost = false; // asked = the visitor wants the 3D scene in any case; lost = the device took the graphics card away
 const page = bindPage(hero, { onViewChange: (view) => app?.onViewChange(view) });
 
 /** Keep the poster as the hero image. `action` adds a button (by default it starts the 3D scene). */
 function showStatic(message, action, run = start) {
   hero.classList.remove('is-loading');
   hero.classList.add('is-static');
+  loaderEl.classList.remove('is-done');
   text.textContent = message;
   loaderEl.querySelector('.loader__action')?.remove();
   if (action) {
@@ -50,16 +51,20 @@ async function start() {
     app = await startHero({
       hero, page,
       onProgress: (p) => { if (p > shown) fill.style.width = `${Math.round((shown = p) * 100)}%`; },
-      onStatus: (msg) => { text.textContent = msg; },
+      onStatus: (msg) => { if (!lost) text.textContent = msg; },
     });
+    if (lost) return app.stop();
     const open = () => { hero.classList.remove('is-loading', 'is-static'); loaderEl.classList.add('is-done'); };
     if (app.slow && !asked) showStatic('The live 3D model is too slow on this device — showing a still image.', 'Show 3D anyway', () => { app.begin(); open(); });
     else { if (app.slow) app.begin(); open(); }
   } catch (err) {
+    if (lost) return; // it has been said already
     console.error(err);
     showStatic('The 3D model could not be loaded.', 'Try again', () => location.reload());
   }
 }
+
+watchLoss(hero, (restart) => { lost = true; app?.stop(); showStatic('Your device stopped the 3D model — showing a still image.', 'Show 3D model again', restart); });
 
 const saveData = navigator.connection?.saveData === true || matchMedia('(prefers-reduced-data: reduce)').matches;
 if (!hasWebGL2()) showStatic('Interactive 3D is not available in this browser.');

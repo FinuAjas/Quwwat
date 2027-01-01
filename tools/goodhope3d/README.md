@@ -16,7 +16,13 @@ pictures (`tools/mockups/good-hope/`).
 | Cars: route, number, speed | `src/goodhope/traffic.js` |
 | People: who, where, what they do | `src/goodhope/people.js` |
 | Names, room sizes and texts in the panels | `src/goodhope/plan.js`, `ui.js`, `dock.js` |
+| Lawn, tufts of grass and dry leaves | `src/goodhope/grass.js` |
+| Cut edges when a floor is opened | `RIM` and `uCutAt` in `src/goodhope/shell.js` |
+| How far away cars, people and plants become simpler | `vehicles.js`, `people.js`, `plants.js` in `src/goodhope/` |
 | Look of buttons and panels | `src/styles/flats.css` |
+
+Sharpness, speed, shadows of the sun, distant trees and what happens when something fails are shared with Mountain Courtyard:
+[`../live3d/README.md`](../live3d/README.md#what-the-browser-makes-by-itself).
 
 After such a change only the still pictures (step 15) may need to be taken again, and the picture that WhatsApp and others
 show when somebody shares a link (`python tools/share/make.py`).
@@ -41,7 +47,7 @@ Run in this folder, in this order. A step can be repeated alone when nothing bef
 | 3 | `shell_pack.py`, `road_marks.py` | `shell.*` (building and site), `shell-light*.webp` and `shell-tone.webp` (how bright the light on its walls is, and its colour), `ground-*.webp`, `road.webp` |
 | 4 | `trees_pack.py`, `sky.py`, `around.py hills`, `around.py site`, `around.py write` | big trees, sky, hills, and what glass and cars mirror |
 | 5 | `plants_pack.py shapes`, `plants_pack.py light`, `plants_pack.py write` | garden and balcony plants, light on parked cars |
-| 6 | `grass.py` | where grass grows, tufts, dry leaves |
+| 6 | `grass.py` | where lawn and wild grass grow, tufts, dry leaves (the blades themselves are drawn in the browser) |
 | 7 | `walkmap.py` | where visitors can walk outside |
 | 8 | `people_light.py`, `people.py` | people and their movements |
 | 9 | `rooms.py`, `shell_rest.py`, `backstairs.py stairs`, then `shell_pack.py` again | the furnished floor; for the building: faces that step 1 missed (ends of sills and railings) or that are inside out in the approved model (edges of its openings), pieces of roof that it leaves open, and a real staircase at the back instead of its loose steps; all added to `shell.*` |
@@ -64,6 +70,10 @@ the light where each plant stands). Only one side of the surroundings changed:
   and z points from the building to the road.
 - The sun is live in the browser. All other light (sky, light thrown back by walls and ground, lamps) is worked out here
   and stored as the brightness of a white wall, so colours can change without a new light run.
+- Where two pieces of wall meet, `shell_pack.py` lets them reach a millimetre over each other (`overlap` in `charts.py`) and
+  cuts away the hidden strip behind the joint (`buried`). Without this, thin dotted lines ran over the walls.
+- For the sun's shadows, the walls stand 6 cm further back than they are drawn (`sunk` in `src/goodhope/shell.js`). Without
+  this, every small step in a wall left dark specks on the sunny side.
 - The furnished floor exists once. The browser puts it on the floor that is visited; the other floors only have balcony
   furniture, and pictures of rooms behind their windows.
 - Inside, the browser only draws what the windows in view can show of the outside (`src/goodhope/outlook.js`). It takes the

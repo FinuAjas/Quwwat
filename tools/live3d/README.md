@@ -109,6 +109,27 @@ prayer hall, `src/model/gardens.js`) were added this way.
 `data/gate_trees.json` lists the trees next to the south gate that were removed or made smaller by hand.
 `data/leaf_match.json` makes close-up trees as bright as their photographs from afar (`match.py`).
 
+## What the browser makes by itself
+
+None of this needs the scripts here. The modules are in `src/hero/`; both 3D models use them.
+
+| What one sees | Where |
+|---|---|
+| How sharp and how detailed the picture is | `performance.js`. It times a few pictures before the model is shown, and some more later. A picture may take 14 ms while the view moves and 30 ms while it rests. If it takes longer there are fewer pixels (only while the view moves, if possible), and only then a simpler model. Both come back as soon as the device can do it: it may only have been busy while the page loaded |
+| The levels ultra, high, mid and low | `QUALITY` in `config.js`; `tier.js` chooses one. `msaa` is for a view at rest, `msaaMoving` for one that moves |
+| Shadows of the sun | `shade.js`: no grain, no steps, softer the further away the thing is that throws them. Phones get the simple version |
+| Leaves of trees that are drawn larger than their photographs | `leaves.js`, used by `forest.js` (trees) and `ground.js` (forest floor) |
+| When a photograph of a tree turns into a real model | `trees.js`: `QUALITY.nearTrees` metres, in `CHANGE` seconds |
+| Edges of the clouds | `sky.wisps` in `config.js`, drawn by `lighting.js` |
+| When cars become simpler, and the dark trim round their windows | `NEAR` and `TRIM` in `cars.js` |
+| Clean edges where a building is cut open | `smoothCuts` in `prepare.js` |
+| The device takes the graphics card away (phones do that for another app) | `watchLoss` in `tier.js`: the still picture appears at once and the page loads again by itself, or offers a button |
+
+`export_site.mjs` also repairs two things in the file it writes: `grain.mjs` lets the grain of the wood run along every board, and
+`seams.mjs` closes tiny gaps along roof ridges and wall edges.
+
+To see what a device gets, add `?debug` to the address: level, pictures per second, milliseconds, pixels.
+
 ## Limits to keep in mind
 
 - three.js 0.170 reads vertex data only in version 0 of the meshopt format. `encode.mjs` writes that version.

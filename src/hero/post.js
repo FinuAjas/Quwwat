@@ -110,8 +110,8 @@ export function createPost(renderer, scene, camera) {
     return { mesh, uniforms, draw(target) { renderer.setRenderTarget(target); renderer.render(mesh, eye); } };
   }
 
-  // one picture with every pixel of the canvas and one with fewer, so that going back and forth between them costs nothing
-  const pictures = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: QUALITY.msaa, resolveDepthBuffer: false })); let picture = pictures[0], sharpness = 1;
+  // one picture for a view that stands still, with every pixel of the canvas and smoother edges, and one for a view that moves, with fewer pixels: going back and forth between them costs nothing
+  const quick = QUALITY.msaaMoving ?? QUALITY.msaa, pictures = [QUALITY.msaa, quick].map((samples) => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples, resolveDepthBuffer: false })); let picture = pictures[0], sharpness = 1, moves = false;
   const glow = QUALITY.bloom ? createGlow(pass, P.bloom) : null;
   const grade = pass('Grade', GradeShader.fragmentShader, GradeShader.uniforms, glow ? { GLOW: '' } : {}), u = grade.uniforms;
   u.uVignette.value = P.vignette; u.uGrain.value = P.grain; u.uSharpen.value = P.sharpen; u.tGlow.value = glow?.texture ?? null;
@@ -123,7 +123,7 @@ export function createPost(renderer, scene, camera) {
   setGrade(CONFIG.grade);
 
   function fit() {
-    picture = pictures[sharpness < 1 ? 1 : 0]; const w = Math.max(1, Math.round(size.x * sharpness)), h = Math.max(1, Math.round(size.y * sharpness));
+    picture = pictures[sharpness < 1 || (moves && quick < QUALITY.msaa) ? 1 : 0]; const w = Math.max(1, Math.round(size.x * sharpness)), h = Math.max(1, Math.round(size.y * sharpness));
     if (picture.width !== w || picture.height !== h) picture.setSize(w, h); u.uStep.value.set(1 / w, 1 / h);
   }
   let glows = Boolean(glow);
@@ -134,9 +134,9 @@ export function createPost(renderer, scene, camera) {
     /** The steps after the scene, with where they are drawn to (null = canvas), for prepare.js. */
     passes: [...(glow?.passes ?? []), [grade, null]],
     get picture() { return picture; },
-    /** Share of the canvas' width and height with which the scene is drawn. */
+    /** Share of the canvas' width and height with which the scene is drawn; `moving`: the view moves, nobody sees how smooth edges are. */
     get sharpness() { return sharpness; },
-    setSharpness(share) { if (share === sharpness) return; sharpness = share; fit(); },
+    setSharpness(share, moving = false) { if (share === sharpness && moving === moves) return; sharpness = share; moves = moving; fit(); },
     render() {
       const before = renderer.getRenderTarget(); renderer.setRenderTarget(picture); renderer.render(scene, camera);
       if (glows) glow.draw(picture.texture); u.tPicture.value = picture.texture; grade.draw(null); renderer.setRenderTarget(before);

@@ -43,6 +43,8 @@ const f = (n) => Number(n).toFixed(5), vec = (a) => `vec${a.length}(${a.map(f).j
 const FIRST = -11;
 /** the dark faces where walls are cut open: matt, in the light from above (no shading, so a cut wall looks solid) */
 const CUT = [0.045, 0.060, 0.052];
+/** So much of a wall's upper end is dark too (m): behind the outer walls stands a second, hidden one a finger's breadth further in, and its light edge would show as a dotted line. */
+const RIM = 0.025;
 
 const COMMON = /* glsl */`
   float rough = 0.6, metal = 0.0, spec = 1.0, bump = 0.0, through = 0.0, sunlit = 1.0, alpha = 1.0; vec3 glow = vec3(0.0), still = vec3(0.0), behind = vec3(0.0), gone = vec3(0.0);
@@ -69,15 +71,16 @@ const SURFACE = /* glsl */`
     c = mix(base * 0.9, base * 1.08, nSoft(u, 0.8, 2.0)); c = mix(c, second, v * 0.55); c = mix(c, second, v2 * 0.2);
   } else if (kind == ${GRANITE}) { float g = smoothstep(0.60, 0.70, nC(q, 95.0)) * smoothstep(0.42, 0.58, nC(q + 3.1, 21.0)); c = mix(base, second, mix(0.12, g, 1.0 - smoothstep(0.003, 0.012, sqrt(fw.x * fw.y)))); }
   else if (kind == ${WOOD}) {
-    vec2 u = uvm + vec2(rnd * 7.3, rnd * 3.9); vec3 t = pow(texture2D(tWood, u * 0.9).rgb, vec3(2.2)) / vec3(0.0467, 0.01233, 0.0020);
-    c = base * mix(vec3(1.0), mix(vec3(t.g), t, 0.35), 0.85) * mix(0.9, 1.1, hash2(vec2(rnd * 91.0, 3.0))); bump = t.g * 0.00008 * (1.0 - smoothstep(0.0012, 0.005, px));
+    vec2 u = uvm + vec2(rnd * 7.3, rnd * 3.9); vec3 t = pow(texture2D(tWood, u * vec2(0.4, 0.9)).rgb, vec3(2.2)) / vec3(0.0467, 0.01233, 0.0020);
+    float fine = mix(1.0, pow(texture2D(tWood, u * vec2(1.1, 4.7) + 0.37).g, 2.2) / 0.01233, 0.7 - 0.7 * smoothstep(0.0004, 0.0016, px)), far = 1.0 - smoothstep(0.0012, 0.005, px); // right in front of the eye a second, finer grain
+    c = base * mix(vec3(1.0), mix(vec3(t.g), t, 0.35), 0.72) * mix(1.0, fine, 0.6) * mix(0.9, 1.1, hash2(vec2(rnd * 91.0, 3.0))) * (1.0 + (nA(vec2(u.x * 0.3, u.y), 1.3) - 0.5) * 0.35); bump = (t.g * 0.00003 + fine * 0.00002) * far;
   } else if (kind == ${METAL}) { metal = 1.0; if (rough > 0.01) rough += (nA(q, 1.6) - 0.5) * 0.08; }
   else if (kind == ${BRUSHED}) { metal = 1.0; float n = texture2D(tNoise, vec2(uvm.x * 11.0, uvm.y * 0.06)).b; rough = mix(0.18, 0.30, rng(n, 0.3, 0.7)); c *= mix(0.94, 1.04, n); }
   else if (kind == ${CLOTH}) { c *= mix(0.93, 1.05, rng(nB(q, 9.0), 0.3, 0.7)); through = more.x; float w = 1.0 - smoothstep(0.0006, 0.003, px); bump = (sin(uvm.x * 900.0) + sin(uvm.y * 900.0)) * 0.00003 * w; }
   else if (kind == ${LAMP}) { c = vec3(0.0); glow = base * more.x * UNIT * uLamps; }`;
 
 /** What every material of the rooms has in common: oct-packed normals, cutting open, stored light, reflections, sun. */
-function dress(m, uniforms, { key, vertexPars, vertexMain, normal, pars = '', main, double = false, cloth = false, polished = false, walls = 'true' }) {
+function dress(m, uniforms, { key, vertexPars, vertexMain, normal, pars = '', main, double = false, cloth = false, polished = false, walls = 'true', solid = 'false' }) {
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -89,6 +92,8 @@ function dress(m, uniforms, { key, vertexPars, vertexMain, normal, pars = '', ma
           w_ = instanceMatrix * w_; n_ = mat3(instanceMatrix) * n_;
         #endif
         vPos = (modelMatrix * w_).xyz; vNor = n_;
+        // Cut open, things in one and the same plane would flicker through each other: cupboards and the wall behind them, a wall as seen from the flat and from the lobby. So the insides of cut walls come a hair nearer, furniture stays a hair behind.
+        if (uOpen > 0.5) { float hair = ${solid} ? (dot(n_, cameraPosition - vPos) < 0.0 ? -0.0025 : 0.0) : 0.0025; gl_Position = projectionMatrix * vec4(mvPosition.xyz * (1.0 + hair / length(mvPosition.xyz)), 1.0); }
         ${vertexMain}`)
       .replace('#include <shadowmap_vertex>', `${cloth || double ? 'if (dot(transformedNormal, (viewMatrix * vec4(uSun, 0.0)).xyz) < 0.0) transformedNormal = -transformedNormal; // cloth: both sides ask on the sunny side whether the sun gets there' : ''}\n#include <shadowmap_vertex>`);
     shader.fragmentShader = shader.fragmentShader
@@ -98,8 +103,8 @@ function dress(m, uniforms, { key, vertexPars, vertexMain, normal, pars = '', ma
         ${NOISE_GLSL}${MOVING_GLSL}${REFLECTION_GLSL}${polished ? MIRROR_GLSL : ''}${COMMON}${pars}`)
       .replace('#include <map_fragment>', '')
       .replace('#include <color_fragment>', `
-        if (uOpen > 0.5 && !gl_FrontFacing && ${double || cloth ? 'false' : walls}) { gl_FragColor = vec4(${vec(CUT)} * uCutLight, 1.0); return; } // the inside of a cut wall
-        { vec3 p = vPos, gn = normalize(vNor), c = vec3(0.5); ${main} diffuseColor.rgb = c; diffuseColor.a = alpha; sunlit = 1.0 - smoothstep(uHeads - 0.05, uHeads, p.y); }`)
+        if (uOpen > 0.5 && ${double || cloth ? 'false' : walls} && (!gl_FrontFacing || vPos.y > uCutAt - ${f(RIM)})) { gl_FragColor = vec4(${vec(CUT)} * uCutLight, diffuseColor.a); return; } // the inside of a cut wall
+        { vec3 p = vPos, gn = normalize(vNor), c = vec3(0.5); ${main} diffuseColor.rgb = c; diffuseColor.a *= alpha; sunlit = 1.0 - smoothstep(uHeads - 0.05, uHeads, p.y); }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rough, 0.02, 1.0);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -115,7 +120,7 @@ function dress(m, uniforms, { key, vertexPars, vertexMain, normal, pars = '', ma
         ${cloth ? '' : `vec3 below; ${polished ? 'if (rough < 0.2 && vNor.y > 0.98 && onPolished(vPos, rough, below)) radiance += below; else' : ''} radiance += mix(roomView(vPos, wn, ro, min(rough + geometryRoughness * 0.5, 1.0), still * UNIT), still * UNIT, smoothstep(0.25, 0.8, geometryRoughness));`}`) // on thin round things (curtain rods, handles) a mirror picture would only flicker
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         ${cloth || double ? 'reflectedLight.directDiffuse *= 1.0 - through; reflectedLight.directDiffuse += gone * material.diffuseColor * RECIPROCAL_PI * through;' : ''}`);
-    shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform float uCutLight;\nvoid main() {');
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform float uCutLight, uCutAt;\nvoid main() {');
   };
   m.customProgramCacheKey = () => `gh-room-${key}`;
   return m;
@@ -137,7 +142,7 @@ export async function createRooms({ renderer, scene, camera, post, lights, light
   const [closed, open] = ['rooms-light', 'rooms-open'].map((name) => texture(`${DIR}${name}${small}.webp`, { generateMipmaps: false, minFilter: THREE.LinearFilter, format: THREE.RedFormat, colorSpace: THREE.NoColorSpace })); // three grey pictures one above the other: brightness, share of red, share of blue
   const wood = QUALITY.fullPictures ? texture(`${DIR}rooms-wood.webp`, { repeat: true, anisotropy: 8 }) : light.uniforms.tWood.value; // sharper than the one the outside uses
   const lamps = { value: 1 }, cut = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000);
-  const uniforms = { ...light.uniforms, ...reflections.uniforms, tWood: { value: wood }, tClosed: { value: closed }, tOpen: { value: open }, uOpen: { value: 0 }, uLamps: lamps, uCutLight: { value: 1 }, uHeads: { value: 1e4 } }; // uHeads = where the windows end: above that no sun comes in
+  const uniforms = { ...light.uniforms, ...reflections.uniforms, tWood: { value: wood }, tClosed: { value: closed }, tOpen: { value: open }, uOpen: { value: 0 }, uLamps: lamps, uCutLight: { value: 1 }, uCutAt: { value: 1000 }, uHeads: { value: 1e4 } }; // uHeads = where the windows end: above that no sun comes in
   const tables = `
     const vec3 BASE[${n}] = vec3[${n}](${mats.map((m) => vec(of(m)[1])).join(', ')}), SECOND[${n}] = vec3[${n}](${mats.map((m) => vec(of(m)[5] ?? [0, 0, 0])).join(', ')}), THIRD[${n}] = vec3[${n}](${mats.map((m) => vec(of(m)[6] ?? [0, 0, 0])).join(', ')});
     const vec2 LOOK[${n}] = vec2[${n}](${mats.map((m) => vec(of(m).slice(2, 4))).join(', ')}); const vec4 MORE[${n}] = vec4[${n}](${mats.map((m) => vec(of(m)[4] ?? [0, 0, 0, 0])).join(', ')});
@@ -149,13 +154,14 @@ export async function createRooms({ renderer, scene, camera, post, lights, light
   const pars = `varying vec2 vUvm; varying float vRnd, vIdNo;\n#define vId int(vIdNo + 0.5)\n${tables}`, start = 'int id = vId; float rnd = vRnd; vec2 uvm = vUvm;';
   const standard = (o) => new THREE.MeshStandardMaterial({ color: 0xffffff, fog: false, clippingPlanes: [cut], clipShadows: true, shadowSide: THREE.DoubleSide, ...o });
   const walls = `(KIND[vId] == ${PAINT} || KIND[vId] == ${SLABS})`; // cupboards that are cut open show their inside
+  const bits = (from) => mats.reduce((sum, m, i) => (i >= from && i < from + 32 && [PAINT, SLABS].includes(of(m)[0]) ? sum + 2 ** (i - from) : sum), 0), solid = `(((info.z > ${f(31.5 / 127)} ? ${bits(32)}u >> int(info.z * 127.0 - 31.5) : ${bits(0)}u >> int(info.z * 127.0 + 0.5)) & 1u) == 1u)`; // the same for the vertex shader
   const flat = dress(standard({ name: 'Rooms_flat', side: THREE.DoubleSide }), uniforms, {
-    key: 'flat', polished: true, walls, normal: 'unpackOct(info.xy)', vertexPars: `${info} attribute vec4 lightUv; centroid varying vec4 vLightUv;`, vertexMain: `${infoMain} vLightUv = lightUv;`, pars: `${pars} centroid varying vec4 vLightUv; uniform sampler2D tClosed, tOpen;
+    key: 'flat', polished: true, walls, solid, normal: 'unpackOct(info.xy)', vertexPars: `${info} attribute vec4 lightUv; centroid varying vec4 vLightUv;`, vertexMain: `${infoMain} vLightUv = lightUv;`, pars: `${pars} centroid varying vec4 vLightUv; uniform sampler2D tClosed, tOpen;
       vec3 lit(sampler2D t, vec2 q) { q.y /= 3.0; float r = textureLod(t, q + vec2(0.0, ${f(1 / 3)}), 0.0).r * ${f(1 / meta.share)}, b = textureLod(t, q + vec2(0.0, ${f(2 / 3)}), 0.0).r * ${f(1 / meta.share)}; return max(textureLod(t, q, 0.0).r * 3.0 * vec3(r, 1.0 - r - b, b), 0.0); }`,
     main: `${start}${SURFACE} still = uOpen > 0.5 ? lit(tOpen, vLightUv.xy) : lit(tClosed, vLightUv.xy); still *= still * ${f(meta.white)} * (uOpen > 0.5 ? vLightUv.w : vLightUv.z);`,
   });
   const corner = dress(standard({ name: 'Rooms_corner', side: THREE.DoubleSide }), uniforms, {
-    key: 'corner', polished: true, walls, normal: 'unpackOct(info.xy)', vertexPars: `${info} attribute vec4 light, open; centroid varying vec3 vStill;`, vertexMain: `${infoMain} vStill = rgbe(uOpen > 0.5 ? open : light);`, pars: `${pars} centroid varying vec3 vStill;`, main: `${start}${SURFACE} still = vStill;`,
+    key: 'corner', polished: true, walls, solid, normal: 'unpackOct(info.xy)', vertexPars: `${info} attribute vec4 light, open; centroid varying vec3 vStill;`, vertexMain: `${infoMain} vStill = rgbe(uOpen > 0.5 ? open : light);`, pars: `${pars} centroid varying vec3 vStill;`, main: `${start}${SURFACE} still = vStill;`,
   });
   const clothOptions = (sheer) => ({
     key: sheer ? 'sheer' : 'cloth', cloth: true, normal: 'unpackOct(info.xy)', vertexPars: `${info} attribute vec4 light, back, open; centroid varying vec3 vStill, vBack;`,
@@ -251,8 +257,8 @@ export async function createRooms({ renderer, scene, camera, post, lights, light
     /** level = storey, zone = 0-3 for a flat, LOBBY, or null for the whole floor; opened = the building is cut open above it; `shade` draws the shadows, which the photographs of the rooms need */
     show(level, zone = null, { opened = false, first = null, shade = () => {} } = {}) {
       onEnter(opened || zone === null ? null : { flat: zone, level });
-      group.visible = true; group.position.y = floorHeight(level); group.updateMatrixWorld(true); uniforms.uOpen.value = opened ? 1 : 0; cut.constant = opened ? floorHeight(level) + 1.85 : 1000; uniforms.uHeads.value = !opened && zone !== null && zone !== LOBBY ? floorHeight(level) + 2.31 : 1e4; choose(zone, opened, level); here = opened ? null : zone; mirrors.enter(here); shade();
-      if (opened || zone === null) reflections.leave(); else reflections.enter(zone, level, first);
+      group.visible = true; group.position.y = floorHeight(level); group.updateMatrixWorld(true); uniforms.uOpen.value = opened ? 1 : 0; cut.constant = uniforms.uCutAt.value = opened ? floorHeight(level) + 1.85 : 1000; uniforms.uHeads.value = !opened && zone !== null && zone !== LOBBY ? floorHeight(level) + 2.31 : 1e4; choose(zone, opened, level); here = opened ? null : zone; mirrors.enter(here);
+      const photograph = () => { if (opened || zone === null) reflections.leave(); else reflections.enter(zone, level, first); }; shade(photograph); photograph();
     },
     hide() { group.visible = false; reflections.leave(); onEnter(null); },
     update() { if (!group.visible) return 0; if (here !== null) mirrors.update(here); return reflections.update(); },

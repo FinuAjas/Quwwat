@@ -6,6 +6,88 @@ forward until they are fixed.
 
 ---
 
+## Run 9 — 2027-01-01
+
+**Build:** branch `claude/lucid-bardeen-bmotya`: a complete test of both 3D models and of all pages; everything it found is repaired.
+**Pages:** all five. **Viewports:** 320×568 to 2560×1440, phones and tablets upright and sideways, with touch. **Tiers:** ultra, high, mid, low.
+**Note:** scripted in headless Chromium **without a graphics card**, like the runs before: times only compare two versions on the same machine. Firefox and Safari could not be tested.
+
+### Quality of the 3D models: what was wrong
+
+| Fault | Now | Files |
+|---|---|---|
+| **Good devices could get the simple model.** A device that was only busy in the first second while the page loaded kept the simplest model for good; some phones went back and forth between two versions. | A rough start is measured again, and full detail comes back (14 to 23 s in the slowest case). Nothing goes back and forth. | `src/hero/performance.js` |
+| Phones drew 1.5 dots for each dot of the page: everything a little soft. | 2 dots | both `config.js` |
+| Shadows of the sun were grainy, had steps, and were equally hard near and far. | No grain, no steps, softer with distance. Light spots under window hoods and dark specks on sunny walls are gone. | `src/hero/shade.js` (new), `src/hero/lighting.js`, `src/goodhope/shell.js` |
+| Close trees were blurry photographs; they changed with a jump, and one could look through a palm trunk. | Leaves drawn by the browser, soft change, closed trunks | `src/hero/leaves.js` (new), `src/hero/forest.js`, `src/hero/trees.js`, `public/live3d/trees/` |
+| Lawn, wild grass and forest floor: flat cards, repeated patterns, dots in the sun | Blades that stand on the lawn round the visitor, leaves and twigs on the forest floor, calm in the sun | `src/goodhope/grass.js`, `src/goodhope/shell.js`, `src/hero/ground.js`, `tools/goodhope3d/grass.py` |
+| Good Hope: thin dotted lines where two pieces of wall meet, daylight on the inner window frames | Gone | `tools/goodhope3d/charts.py`, `shell_pack.py`, `public/goodhope3d/shell.*` |
+| Good Hope, opened floor: stepped edges, black dots, dashed lines, surfaces that flickered through each other | Smooth, closed edges | `src/goodhope/rooms.js`, `src/goodhope/shell.js`, `src/hero/prepare.js` |
+| Wood grain ran across some boards, dotted gaps along roof ridges and wall edges, blotchy plaster, roof and brick, shiny patches on railings | Repaired | `tools/live3d/grain.mjs`, `tools/live3d/seams.mjs` (both new), `src/hero/surfaces.js`, `public/live3d/site.glb` |
+| Cars seen from above lost parts of their windows on phones; dark joints between the panels broke up into dots; the lower edge of the bodies was ragged | Repaired | `src/hero/cars.js`, `src/goodhope/vehicles.js` |
+| Mirrors and glass did not show the trees; foam and mirrored clouds in the pool had hard outlines; cloud edges were square; on fast screens cars and people moved at half speed | Repaired | `src/goodhope/mirrors.js`, `reflections.js`, `src/hero/water.js`, `lighting.js`, both `app.js` |
+| Mountain Courtyard: a man stood on the water of the pool, two flower pots hung over the edge of the terrace, the lift barrier stood the wrong way round and in the ground, parking lines ran over a kerb, black lines at the foot of some walls | Repaired | `src/model/structures.js`, `src/model/roads.js`, `tools/live3d/`, `public/live3d/` |
+
+### The pages: what was wrong
+
+| Fault | Now | Files |
+|---|---|---|
+| When the device took the graphics card away (phones do that after a change of app, computers after sleep), the model stayed black or frozen. | The still picture appears at once and the model comes back by itself, otherwise with a button. | `src/hero/tier.js`, both `main.js` |
+| The Mountain Courtyard page told visitors to click for an info card that no longer exists. | "Drag to look around, and choose a label to go to that place." | `index.html`, `mountain-courtyard.html` |
+| The button "Fullscreen" did nothing on iPhones. | It is not shown where the browser cannot do it. | `src/hero/ui.js`, `src/styles/hero.css` |
+| Labels and footer headings too pale to read easily; the compass letter touched the rim on phones | Darker, moved | `src/styles/` |
+| No way past the menu with the keyboard; headings out of order; buttons without a name for screen readers | "Skip to" links, order, names | all pages |
+| Without JavaScript, empty boxes and forms that did nothing | Everything can be read, forms open the mail app | all pages, `src/styles/` |
+| Forms accepted phone numbers of one digit and dates in the past. | 7 to 15 digits, today or later | `src/pages/site.js` |
+| The note "The rooms could not be loaded" stayed for ever. | It goes after seven seconds or with the next click. | `src/goodhope/tour.js`, `ui.js` |
+| With "reduce motion" switched on, the rings round the labels still pulsed. | Nothing moves. | `src/styles/hero.css` |
+
+### Results
+
+| | Check | Result |
+|---|---|---|
+| ✅ | Good Hope: 6 views, 20 places on foot, 20 rooms, 3 opened floors, each at ultra or high, mid and low, near and far | looked at one by one, no faults left |
+| ✅ | Mountain Courtyard: 9 views, 12 close-ups at 6 m, each at high, mid and low | the same |
+| ✅ | Rooms before and after the last changes, picture against picture | 0 to 0.02 % of the pixels differ |
+| ✅ | Links | 545, none broken |
+| ✅ | Layout: five pages at 10 to 20 window sizes: nothing sticks out, is cut off or lies on something else | no faults |
+| ✅ | WhatsApp button covers nothing, at the top and at the end of the page | no faults |
+| ✅ | Both forms: empty, wrong, filled in, special characters | 86 of 86 |
+| ✅ | Menus, skip links, back and forward | 52 of 52 |
+| ✅ | Keyboard only, also with the model running | every button can be reached, nothing is lost |
+| ✅ | Accessibility (axe-core), computer and phone | 0 problems (one false alarm: the menu of the About page lies on the green banner) |
+| ✅ | Clicks on logos, WhatsApp, email, "Contact Us", "Back to top" | right page, number, text and address |
+| ✅ | Graphics card taken away once, twice, for good; files missing or line gone | still picture with a message and a button, or the model comes back |
+| ✅ | Turning the phone, changing the window size, pages without JavaScript, "reduce motion" | no faults |
+| ✅ | Speed control, simulated with 792 devices | none goes back and forth, all end at the best level they can hold |
+| ✅ | Memory after going round several times | constant |
+| ✅ | What the simplest phones must support (WebGL 2): pictures per material, values passed on, settings, attributes | at most 13 of 16, 11 of 15, 84 of 224, 10 of 16 |
+| ✅ | `tools/validate-model.html`: 27 passed | 1 warning: 43 materials, budget 40 |
+| ✅ | `python tools/build_assets.py --report` | desktop 8.4 MB of 11, phone 6.8 MB of 7; later, for close views: desktop 8.8 MB, phone 0.8 MB |
+| ⚠️ | HTML validator | only one hint about style on two pages |
+
+#### Time for one picture, published version → now (ms, drawn by the processor)
+
+| Good Hope Flats | front | from above | on foot | living room | opened floor |
+|---|---|---|---|---|---|
+| mid (960×540) | 1198 → 1359 | 1113 → 1251 | 1108 → 1117 | 860 → 895 | 2117 → 1534 |
+| low (390×700) | 470 → 504 | 593 → 622 | 500 → 491 | 355 → 352 | 877 → 693 |
+
+| Mountain Courtyard | aerial | main building | pool | prayer hall | south gate |
+|---|---|---|---|---|---|
+| mid (960×540) | 1380 → 1273 | 1300 → 1305 | 1215 → 1197 | 1036 → 1143 | 1064 → 1064 |
+| low (390×700) | 832 → 733 | 610 → 613 | 645 → 623 | 464 → 478 | 557 → 564 |
+
+### Open items (carry forward)
+
+1. **Real devices** — how fast and how sharp the models are on an ordinary phone and an office computer can only be seen there. `?debug` shows the numbers. Safari and Firefox need a look, too.
+2. **Mountain Courtyard's full address** — still "to be confirmed" on four places of the site.
+3. **About page** — the text is still marked as a placeholder.
+4. **The forms need a mail app**, as in Run 6.
+5. The points of Run 4 that concern the plan of Mountain Courtyard.
+
+---
+
 ## Run 8 — 2026-12-31
 
 **Build:** branch `claude/quirky-faraday-ml6415`, on top of Runs 5 to 7: what still looked wrong from the closest distance (6 m), and the info card taken out.

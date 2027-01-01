@@ -35,9 +35,10 @@ OLD_BAY = ((12.16, LIFT - .0005, -.2), (16.25, 14.75, 2.95))
 PASSAGE = ((15.40, 10.15, 0), (16.24, LIFT, 2.8))  # beside the lift shaft, from the lobby to the bay
 
 
-def carve(P, boxes, only=None):
+def carve(P, boxes, only=None, order=None):
     """Cuts boxes (lower corner, upper corner) out of triangles. Returns the numbers of the triangles that go and, for the new
-    ones, which they came from and their corners as shares of the old corners. What lies on the side of a box stays."""
+    ones, which they came from and their corners as shares of the old corners. What lies on the side of a box stays.
+    order: for each box, the axes in the order in which it cuts."""
     def clip(q, axis, at, keep):
         """the part of a convex polygon (rows: x, y, z, shares) on one side of a plane"""
         out = []
@@ -57,11 +58,11 @@ def carve(P, boxes, only=None):
     gone, of, shares = [], [], []
     for i in np.flatnonzero(near if only is None else near & only):
         parts, hit = [np.c_[P[i], np.eye(3)]], False
-        for a, b in boxes:
+        for box, (a, b) in enumerate(boxes):
             left = []
             for q in parts:
                 inside, outside = q, []
-                for axis in range(3):
+                for axis in order[box] if order else range(3):
                     for at, way in ((a[axis], -1), (b[axis], 1)):
                         if inside is not None:
                             o = clip(inside, axis, at, way)

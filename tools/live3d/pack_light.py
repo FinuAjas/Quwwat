@@ -19,6 +19,10 @@ if L.shape[1]==4096:   # no light gets inside a post or a trunk; on a steep bank
     lab,n=label(L.max(-1)<.05); keep=np.zeros(n+1,bool)
     for i,o in enumerate(find_objects(lab)): keep[i+1]=max(o[0].stop-o[0].start,o[1].stop-o[1].start)<=16
     B=binary_dilation(keep[lab],iterations=3); at=distance_transform_edt(B,return_distances=False,return_indices=True); F=L[at[0],at[1]]; G=np.stack([gaussian_filter(F[...,c],2) for c in range(3)],-1); L=np.where(B[...,None],G,L); print('footprints filled',int(keep.sum()),'of',n,'share of the picture',B.mean().round(4))
+if L.shape[1]==4096:   # no light inside the walls of the buildings either: where one square of the picture is shared by wall and floor, the foot of the wall showed a black line, and so did the step at the main door, which lies level with the floor round it. The light of the floor beside them, a little darker inwards
+    k=4096/224
+    for x0,z0,x1,z1,deep in ((-48,-41,-2,-1,.45),(-69,-83,-47,-64,.45),(43,70,51,79,.45),(-24.1,-16.7,-20.1,-14.0,1.3)):
+        V=L[int((z0+84)*k):int((z1+84)*k),int((x0+96)*k):int((x1+96)*k)]; lab,n=label(V.max(-1)<.05); big=np.bincount(lab.ravel())/k/k>1; big[0]=False; B=binary_dilation(big[lab],iterations=2); dist,at=distance_transform_edt(B,return_indices=True); rim=B&(dist<deep*k); V[rim]=(V[at[0],at[1]]*(1-.25*np.clip(dist/(.3*k),0,1))[...,None])[rim]; print('foot of the walls, share',rim.mean().round(3))
 def write(L,name,q): x=np.cbrt(np.clip(L/np.maximum(L.max(-1,keepdims=True),M),0,1))*255; r=np.random.default_rng(1).random(x.shape[:2])[...,None]-.5; Image.fromarray(np.clip(np.round(x+r),0,255).astype('u1')).save(OUT+name,quality=q,method=6,use_sharp_yuv=True); print(name,L.shape,os.path.getsize(OUT+name)//1024,'KB')
 def shrink(L,w): f=L.shape[1]//w; h=L.shape[0]//f; return L[:h*f,:w*f].reshape(h,f,w,f,3).mean((1,3)) if f>1 else L
 write(L,'ground-light.webp',int(sys.argv[2]) if len(sys.argv)>2 else 84); write(shrink(L,2048) if L.shape[1]>2048 else L,'ground-light-small.webp',78)

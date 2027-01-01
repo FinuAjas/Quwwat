@@ -320,7 +320,7 @@ function gateSouth() {
   const cabin = building('SecurityCabin', [{ w: 3.4, d: 3.4, x: 9.4, z: -2.6, wallH: 2.9, roofH: 1.4, faces: { W: { doors: [-2.6] }, S: {}, N: {}, E: {} } }]);
   g.add(cabin);
   // lift-arm barrier beside the cabin
-  const barrier = [box(0.3, 1.1, 0.3, 4.2, 0.55, -2.4), prep(new THREE.BoxGeometry(4.6, 0.1, 0.1).rotateZ(1.25).translate(3.5, 3.1, -2.4))];
+  const barrier = [box(0.3, 1.1, 0.3, 4.2, 1.97, -2.4), prep(new THREE.BoxGeometry(3.68, 0.1, 0.1).rotateZ(-1.25).translate(3.64, 4.08, -2.4))]; // the road is 1.4 m higher here than the gate's own floor
   g.add(mesh(barrier, M.playRed, 'SouthGate_Barrier'));
   place(g, f.pos, padY('gate-south'), f.rot);
   obstacles.push({ x: f.pos[0] + 6, z: f.pos[1] - 2, r: 7 });

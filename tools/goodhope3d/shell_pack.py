@@ -118,6 +118,32 @@ def with_back(p):
     return p
 
 
+def daylight(P, N, e, tri, frame, pos, nor, val):
+    """Long parts have their light measured at their ends, which often lie in a sill or close under a shade, and would be dark over
+    their whole length. Window frames get at least .55 of the light on the wall around them (pos, nor, val: places on flat walls),
+    and no corner stays black where the other end of its face is lit."""
+    from scipy.spatial import cKDTree
+    e = e.copy()
+    at = np.flatnonzero(frame)
+    d, i = cKDTree(np.c_[pos, nor * 2]).query(np.c_[P[at], N[at] * 2], k=48, distance_upper_bound=.9, workers=-1)
+    some = np.isfinite(d).sum(1) > 7
+    at, d, i = at[some], d[some], i[some]
+    v = np.where(np.isfinite(d)[..., None], val[np.minimum(i, len(val) - 1)], np.nan)
+    around = np.nanmedian(v, 1) * .55
+    dark = e[at].sum(1) < around.sum(1)
+    e[at[dark]] = around[dark]
+    best, lit = np.zeros(len(e)), np.zeros_like(e)
+    for a, b in ((0, 1), (1, 2), (2, 0), (1, 0), (2, 1), (0, 2)):
+        u, w = tri[:, a], tri[:, b]
+        ok = (np.linalg.norm(P[u] - P[w], axis=1) > .15) & (e[u].sum(1) < .05) & (e[w].sum(1) > .25)
+        for j in np.flatnonzero(ok):
+            if e[w[j]].sum() > best[u[j]]:
+                best[u[j]], lit[u[j]] = e[w[j]].sum(), e[w[j]] * .45
+    e[best > 0] = lit[best > 0]
+    log('corners of window frames lit like the wall around them', int(dark.sum()), 'of', int(frame.sum()), '; black ends of lit faces', int((best > 0).sum()))
+    return e
+
+
 def corner_light(p):
     e, hid, inv = p['e'].copy(), p['hid'].copy(), p['inv']
     for _ in range(6):  # spread from open corners to hidden ones along the triangles
@@ -176,6 +202,7 @@ def corner_light(p):
         dark = e[fr].sum(1) < near * .5
         e[np.flatnonzero(fr)[dark]] = (tone / np.maximum(tone.sum(1), 1e-6)[:, None] * near[:, None] * .5)[dark]
         log('corners of window frames made brighter', int(dark.sum()), 'of', int(fr.sum()))
+    e = daylight(P, N, e, inv, fr, p['L']['pos'][ok][::3], p['L']['nor'][ok][::3], p['light'].reshape(-1, 3)[ok][::3])
     return e[inv]
 
 
@@ -235,6 +262,9 @@ def bars(p):
 def main():
     os.makedirs(PUBLIC, exist_ok=True)
     b, g = load_part('building'), load_part('ground')
+    for p in (b, g):  # without this, thin dotted lines ran over the walls
+        p['P'][p['flat']] = charts.overlap(p['P'][p['flat']])
+        p.update(cut(p, *charts.buried(p['P'], p['flat'], p['flat'] | p['rest'])))
     # one light picture: the building on top, the ground's upright faces below. It only holds the brightness (mean of the three
     # colours); colour changes slowly and lies in a small picture: the share of red on its left half, of blue on the right.
     # Together in one picture with losses, the shade was full of coloured blotches, and corners had glowing lines.

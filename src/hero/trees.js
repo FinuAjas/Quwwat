@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import { CONFIG, QUALITY } from './config.js';
 import { CLEAR_GLSL, OCT_GLSL, SITE_LIGHT_GLSL, SOLID, createCopier } from './forest.js';
 import { bitmap, bytes, json } from './prefetch.js';
+import { SUN_GLSL } from './shade.js';
 import { viewMatrix } from './view.js';
 
 /**
  * Trees close to the camera: real branches, and leaves in small bunches.
  *
- * The forest (forest.js) draws every tree as one photograph. Within `QUALITY.nearTrees` metres that photograph fades
- * into this model of the very same tree: its branches, plus about 1,500 bunches of twenty to thirty leaves. Each bunch
+ * The forest (forest.js) draws every tree as one photograph. Within `QUALITY.nearTrees` metres that photograph turns
+ * (in half a second, `CHANGE`) into this model of the very same tree: its branches, plus about 1,500 bunches of twenty to thirty leaves. Each bunch
  * is two crossing cards with a picture of a real bunch: colour, outline and the direction every leaf faces, so leaves
  * catch the sun one by one, let it shine through, and move in the wind. Palms have curved fronds instead.
  * The light inside each tree (sun flecks, sky, light passed on by other leaves) was path-traced offline (tools/live3d).
@@ -16,8 +17,11 @@ import { viewMatrix } from './view.js';
 export const PLANT_PATH = './public/live3d/plants/';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Unpacks a picture sheet: colour on top, coverage below it, then the leaf directions at half size. */
-export function createSheet(renderer, image, [W, H]) {
+/**
+ * Unpacks a picture sheet: colour on top, coverage below it, then the leaf directions at half size. `fronds`: the cells with half a palm leaf,
+ * rib at the top. There the leaflets get closer together, and close up at the rib: otherwise one sees the sky along it from afar.
+ */
+export function createSheet(renderer, image, [W, H], fronds = []) {
   const src = new THREE.Texture(image), copy = createCopier(renderer);
   Object.assign(src, { flipY: false, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, colorSpace: THREE.NoColorSpace, needsUpdate: true });
   const make = (w, h, format, body) => {
@@ -26,7 +30,8 @@ export function createSheet(renderer, image, [W, H]) {
     copy(target, 0, m); m.dispose();
     return target.texture;
   };
-  const colour = make(W, H, THREE.RGBAFormat, `gl_FragColor = vec4(texelFetch(src, p, 0).rgb, texelFetch(src, p + ivec2(0, ${H}), 0).r);`);
+  const close = fronds.map(({ y, w, h }) => `if (p.y >= ${y} && p.y < ${y + h} && p.x < ${w}) { float v = (float(p.y - ${y}) + 0.5) / ${h}.0, c = a; for (int i = -4; i <= 4; i += 2) c = max(c, texelFetch(src, ivec2(clamp(p.x + i, 0, ${w - 1}), p.y + ${H}), 0).r); a = max(mix(c, a, smoothstep(0.45, 0.65, v)), 1.0 - smoothstep(0.05, 0.09, v)); }`).join(' ');
+  const colour = make(W, H, THREE.RGBAFormat, `float a = texelFetch(src, p + ivec2(0, ${H}), 0).r; ${close} gl_FragColor = vec4(texelFetch(src, p, 0).rgb, a);`);
   const facing = make(W / 2, H / 2, THREE.RGFormat, `gl_FragColor = vec4(texelFetch(src, p + ivec2(0, ${2 * H}), 0).r, texelFetch(src, p + ivec2(${W / 2}, ${2 * H}), 0).r, 0.0, 1.0);`);
   src.dispose(); image.close?.();
   return { colour, facing };
@@ -63,7 +68,7 @@ export function createBuilder(meta, buffer) {
     const cell = meta.cells[kind], [n, sec, w] = s.shape, p = view(Int16Array, s.pos, s.n * 3), q = view(Int8Array, s.dir, s.n * 3), uv = view(Uint8Array, s.uv, s.n * 2), t = view(Uint8Array, s.tint, s.n * 3), l = view(Uint8Array, s.light, s.n * 4), base = P.length / 3;
     for (let i = 0; i < s.n; i++) {
       const k = i % (sec * w), row = Math.floor(k / w), a = i + (row < sec - 1 ? w : 0), b = a - w, d = [0, 1, 2].map((j) => p[a * 3 + j] - p[b * 3 + j]), len = Math.hypot(...d) || 1; // along the rib
-      push([p[i * 3] / unit, p[i * 3 + 1] / unit, p[i * 3 + 2] / unit], [q[i * 3], q[i * 3 + 1], q[i * 3 + 2]], d.map((v) => Math.round((v / len) * 127)), (uv[i * 2] / 255 * (cell.w - 2) + 1) / W, (cell.y + 1 + uv[i * 2 + 1] / 255 * (cell.h - 2)) / H, l.subarray(i * 4, i * 4 + 4), t.subarray(i * 3, i * 3 + 3), 8);
+      push([p[i * 3] / unit, p[i * 3 + 1] / unit, p[i * 3 + 2] / unit], [q[i * 3], q[i * 3 + 1], q[i * 3 + 2]], d.map((v) => Math.round((v / len) * 127)), (uv[i * 2] / 255 * (cell.w - 2) + 1) / W, (cell.y + 4 + uv[i * 2 + 1] / 255 * (cell.h - 5)) / H, l.subarray(i * 4, i * 4 + 4), t.subarray(i * 3, i * 3 + 3), 8);
       if (row < sec - 1 && k % w < w - 1) quad(base + i, base + i + 1, base + i + w + 1, base + i + w);
     }
   }
@@ -90,21 +95,22 @@ const VERT = /* glsl */`
   #include <fog_pars_vertex>
   attribute vec4 aFace, aSide, aLight, aTint; // direction + kind, direction across, light, tint
   attribute vec4 aPos;   // x, y, z of the foot, scale
-  attribute vec4 aKind;  // type, mirrored, brightness, hue
-  uniform vec4 uShape[TYPES]; uniform float uCrown[TYPES]; uniform vec3 uMatchSun[TYPES], uMatchSky[TYPES]; uniform vec2 uSide, uFade, uWind; uniform float uNearer[TYPES];
-  varying vec3 vMatchSun, vMatchSky, vWorld, vN, vT, vB, vTint; varying vec4 vLight, vCrown; varying vec2 vUv2, vVary; varying float vFade, vPart;
+  attribute vec4 aKind;  // type, mirrored (+ twice the share of the photograph, 0-255), brightness, hue
+  uniform vec4 uShape[TYPES]; uniform float uCrown[TYPES]; uniform vec3 uMatchSun[TYPES], uMatchSky[TYPES]; uniform vec2 uSide, uWind;
+  varying vec3 vMatchSun, vMatchSky, vTint; varying vec4 vCrown; varying vec2 vVary; varying float vFade, vPart;
+  centroid varying vec3 vWorld, vN, vT, vB; centroid varying vec4 vLight; centroid varying vec2 vUv2; // read inside each triangle: thin leaves get bright dots otherwise
   ${OCT_GLSL}${CLEAR_GLSL}
   void main() {
-    int type = int(aKind.x + 0.5); float s = aPos.w; vec3 p = position;
+    int type = int(aKind.x + 0.5); float s = aPos.w, mirrored = mod(aKind.y, 2.0); vec3 p = position;
     float h = p.z * s; vPart = aFace.w * 127.0;
     float gust = 0.5 + 0.5 * sin(uWind.x * 0.31 + aPos.x * 0.021 + aPos.z * 0.017), a = uWind.x + aPos.x * 0.9 + aPos.z * 0.7; // the whole crown leans, bunches of leaves flutter
     p.xy += uWind.y * h * h * (0.4 + gust) * 0.00042 * vec2(sin(a * 0.9), cos(a * 0.77));
     if (vPart > 7.5) p += uWind.y * (0.3 + gust) * 0.013 * vec3(sin(uWind.x * 2.3 + p.x * 2.1 + p.z * 1.7), cos(uWind.x * 1.9 + p.y * 2.3 + p.z), sin(uWind.x * 2.9 + p.x * 1.3 - p.y * 1.9));
-    vWorld = aPos.xyz + toWorld(mirrorTree(p, uSide, aKind.y)) * s;
+    vWorld = aPos.xyz + toWorld(mirrorTree(p, uSide, mirrored)) * s;
     vec3 n = normalize(aFace.xyz), t = normalize(aSide.xyz + vec3(1e-4)), b = cross(n, t);
-    vN = toWorld(mirrorTree(n, uSide, aKind.y)); vT = toWorld(mirrorTree(t, uSide, aKind.y)); vB = toWorld(mirrorTree(b, uSide, aKind.y));
-    vec3 mid = aPos.xyz + toWorld(mirrorTree(uShape[type].xyz, uSide, aKind.y)) * s; vCrown = vec4(mid, uCrown[type] * s);
-    float away = distance(cameraPosition, mid); vFade = smoothstep(uFade.x, uFade.y, away * uNearer[int(aKind.x + 0.5)]);
+    vN = toWorld(mirrorTree(n, uSide, mirrored)); vT = toWorld(mirrorTree(t, uSide, mirrored)); vB = toWorld(mirrorTree(b, uSide, mirrored));
+    vec3 mid = aPos.xyz + toWorld(mirrorTree(uShape[type].xyz, uSide, mirrored)) * s; vCrown = vec4(mid, uCrown[type] * s);
+    vFade = floor(aKind.y * 0.5) / 255.0;
     vFade += clearOfSight(mid, uShape[type].w * s, uCrown[type] * s) - 1.0; // below zero: too close, dissolves
     vMatchSun = uMatchSun[type]; vMatchSky = uMatchSky[type];
     vUv2 = uv; vLight = aLight; vVary = aKind.zw; vTint = aTint.rgb * (255.0 / 64.0);
@@ -123,15 +129,15 @@ export const COVER_GLSL = /* glsl */`
 const BARK = CONFIG.forest?.bark ? ` * vec3(${CONFIG.forest.bark.map((v) => v.toFixed(3))})` : ''; // optional: colour of the sky light on trunks, compared with the one on leaves
 // optional (CONFIG.forest.hotspot): leaves that face the visitor are mostly in the sun when the sun stands behind the visitor
 const HOTSPOT = CONFIG.forest?.hotspot ? `    if (vKind >= 8) light.x = pow(light.x, 1.0 - ${CONFIG.forest.hotspot.toFixed(2)} * pow(max(dot(toCam, uSunDir), 0.0), 4.0));\n` : '';
-// optional (createNearTrees({ sun })): the shade of neighbours is looked up in the sun's shadow map, as far as that reaches; otherwise the grid says how high the shade is
+// optional (createNearTrees({ lights })): the shade of neighbours is looked up in the sun's shadow map, as far as that reaches; otherwise the grid says how high the shade is
 const GRID_OPEN = 'smoothstep(-2.2, 2.2, E.y - site.x)', SUN_OPEN = CONFIG.forest?.sunMap ? `sunOpen(E, ${GRID_OPEN})` : GRID_OPEN;
 const SUN_MAP = CONFIG.forest?.sunMap ? /* glsl */`
-  #include <packing>
-  uniform sampler2D tSunMap; uniform mat4 uSunMap; uniform vec3 uSunSoft; // blur across and up, distance kept from the tree's own card
+${SUN_GLSL}
+  uniform mat4 uSunMap; uniform vec3 uSunSoft; // blur across and up, distance kept from the tree's own card
   float sunOpen(vec3 e, float grid) {
-    vec3 c = (uSunMap * vec4(e, 1.0)).xyz; vec2 b = min(c.xy, 1.0 - c.xy); float k = smoothstep(0.0, 0.03, min(b.x, b.y)), a = ign(gl_FragCoord.xy) * 6.2831853, s = 0.0; if (k <= 0.0) return grid;
-    for (int i = 0; i < 6; i++) { float r = sqrt((float(i) + 0.5) / 6.0), t = a + float(i) * 2.39996; s += step(c.z - uSunSoft.z, unpackRGBAToDepth(textureLod(tSunMap, c.xy + r * vec2(cos(t), sin(t)) * uSunSoft.xy, 0.0))); }
-    return mix(grid, s / 6.0, k);
+    vec3 c = (uSunMap * vec4(e, 1.0)).xyz; vec2 b = min(c.xy, 1.0 - c.xy); float k = smoothstep(0.0, 0.03, min(b.x, b.y)), s = 0.0; if (k <= 0.0) return grid; c.z -= uSunSoft.z;
+${QUALITY.softShadows ? `    s = sunLookWide(c, 3);` : `    float a = ign(gl_FragCoord.xy) * 6.2831853; for (int i = 0; i < 6; i++) { float r = sqrt((float(i) + 0.5) / 6.0), t = a + float(i) * 2.39996; s += sunLook(c + vec3(r * vec2(cos(t), sin(t)) * uSunSoft.xy, 0.0)) / 6.0; }`}
+    return mix(grid, s, k);
   }` : '';
 const FRONDS = CONFIG.forest?.fronds ? `    if (vKind == 8) fleck = clamp((light.x - texture2D(tFlecks, f * ${CONFIG.forest.fronds[0].toFixed(3)}).r) / ${CONFIG.forest.fronds[1].toFixed(2)} + 0.5, 0.0, 1.0);\n` : ''; // optional: larger, softer flecks on palm leaves (size, softness), for views from very close
 const FRAG = /* glsl */`
@@ -139,7 +145,8 @@ const FRAG = /* glsl */`
   #include <common>
   #include <fog_pars_fragment>
   uniform sampler2D tLeaf, tFacing, tFlecks; uniform sampler2DArray tBark; uniform vec2 uSheet, uTune; uniform float uColour, uBounce; uniform vec3 uSunColor, uSkyColor, uBounceTint;
-  varying vec3 vMatchSun, vMatchSky, vWorld, vN, vT, vB, vTint; varying vec4 vLight, vCrown; varying vec2 vUv2, vVary; varying float vFade, vPart;
+  varying vec3 vMatchSun, vMatchSky, vTint; varying vec4 vCrown; varying vec2 vVary; varying float vFade, vPart;
+  centroid varying vec3 vWorld, vN, vT, vB; centroid varying vec4 vLight; centroid varying vec2 vUv2;
   ${SITE_LIGHT_GLSL}${SOLID}
   ${COVER_GLSL}
   float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }${SUN_MAP}
@@ -175,13 +182,13 @@ ${FRONDS}    vec3 sun = uSunColor * mix(uTune.y, 1.0, open) * vMatchSun, sky = u
     #include <fog_fragment>
   }`;
 
-// photograph and model of a tree change over within this share of the distance: while the view moves, and when it rests (then nobody should see half of each)
-const SOFT = 0.07, SHARP = 0.002;
+const CHANGE = 0.45; // seconds in which a tree turns from a photograph into a model, or back, once it has come near enough: none stays half of each, however slowly the view moves
 
-export async function createNearTrees({ renderer, forest, sun = null }) {
+export async function createNearTrees({ renderer, forest, lights = null }) {
+  const sun = lights?.sun;
   const range = QUALITY.nearTrees; if (!range) return { group: new THREE.Group(), update() {}, rest() {} };
   const [meta, buffer, image, bark] = await Promise.all([json(`${PLANT_PATH}trees.json`), bytes(`${PLANT_PATH}trees.bin`), bitmap(`${PLANT_PATH}trees.webp`), bitmap(`${PLANT_PATH}bark.webp`)]);
-  const { colour, facing } = createSheet(renderer, image, meta.size), F = forest.uniforms, types = forest.meta.trees;
+  const { colour, facing } = createSheet(renderer, image, meta.size, Object.entries(meta.cells).filter(([name]) => name.startsWith('frond')).map(([, cell]) => cell)), F = forest.uniforms, types = forest.meta.trees;
 
   // four repeating bark pictures → one texture array
   const barks = new THREE.WebGLArrayRenderTarget(128, 256, 4, { type: THREE.UnsignedByteType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
@@ -190,14 +197,13 @@ export async function createNearTrees({ renderer, forest, sun = null }) {
   for (let k = 0; k < 4; k++) { const m = new THREE.ShaderMaterial({ uniforms: { src: { value: barkSrc } }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: `uniform sampler2D src; void main() { gl_FragColor = vec4(texelFetch(src, ivec2(gl_FragCoord.xy) + ivec2(${k * 128}, 0), 0).rgb, 1.0); }` }); copy(barks, k, m); m.dispose(); }
   barkSrc.dispose(); bark.close?.();
 
-  const fade = new THREE.Vector2(range * (1 - SHARP), range), wind = { value: new THREE.Vector2(0, reducedMotion ? 0 : 1) };
+  const wind = { value: new THREE.Vector2(0, reducedMotion ? 0 : 1) };
   const uniforms = {
-    ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), tSite: F.tSite, uSiteRect: F.uSiteRect, uSunDir: F.uSunDir, uShape: F.uShape, uCrown: F.uCrown, uSide: F.uSide, uNearer: F.uNearer, uSunColor: F.uSunColor, uSkyColor: F.uSkyColor, uTune: F.uTune, uAway: F.uAway, uSight: F.uSight,
-    tLeaf: { value: colour }, tFacing: { value: facing }, tBark: { value: barks.texture }, tFlecks: { value: createFlecks() }, uSheet: { value: new THREE.Vector2(...meta.size) }, uColour: { value: meta.colour }, uBounce: { value: meta.bounce }, uBounceTint: { value: new THREE.Color(0.62, 1, 0.2) }, uFade: { value: fade }, uWind: wind, ...(sun && { tSunMap: { value: null }, uSunMap: { value: sun.shadow.matrix }, uSunSoft: { value: new THREE.Vector3() } }),
+    ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), tSite: F.tSite, uSiteRect: F.uSiteRect, uSunDir: F.uSunDir, uShape: F.uShape, uCrown: F.uCrown, uSide: F.uSide, uSunColor: F.uSunColor, uSkyColor: F.uSkyColor, uTune: F.uTune, uAway: F.uAway, uSight: F.uSight,
+    tLeaf: { value: colour }, tFacing: { value: facing }, tBark: { value: barks.texture }, tFlecks: { value: createFlecks() }, uSheet: { value: new THREE.Vector2(...meta.size) }, uColour: { value: meta.colour }, uBounce: { value: meta.bounce }, uBounceTint: { value: new THREE.Color(0.62, 1, 0.2) }, uWind: wind, ...(sun && { ...lights.shade?.uniforms, uSunMap: { value: sun.shadow.matrix }, uSunSoft: { value: new THREE.Vector3() } }),
     // small corrections per type, measured so that the average colour equals that of the photographs in forest.js
     ...Object.fromEntries([['uMatchSun', 0], ['uMatchSky', 3]].map(([k, o]) => [k, { value: types.map((t) => new THREE.Vector3(...(meta.types[t.name]?.match ?? [1, 1, 1, 1, 1, 1]).slice(o, o + 3))) }])),
   };
-  F.uFade.value.copy(fade);
   const material = new THREE.ShaderMaterial({ name: 'NearTrees', defines: { TYPES: types.length }, uniforms, vertexShader: VERT, fragmentShader: FRAG, fog: true, alphaToCoverage: true, side: THREE.DoubleSide });
 
   // ---- two levels per type: every bunch up close, a third of them (larger) further out ----
@@ -213,28 +219,38 @@ export async function createNearTrees({ renderer, forest, sun = null }) {
   // ---- which trees are near? ----
   const CELL = 30, grid = new Map(), key = (i, j) => i * 4096 + j;
   forest.trees.forEach((t) => { const k = key(Math.floor(t.x / CELL), Math.floor(t.z / CELL)); (grid.get(k) ?? grid.set(k, []).get(k)).push(t); });
-  const nearer = F.uNearer.value, most = Math.min(...nearer), frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere(), last = new THREE.Matrix4(), c = new THREE.Vector3(), rel = new THREE.Vector3(), found = [];
-  let seen = 1, band = SHARP, before = 0;
+  const nearer = types.map((t) => (t.name.startsWith('coco') ? QUALITY.palms ?? 1 : 1)), most = Math.min(...nearer); // palms count as nearer than they are: their thin leaves suffer most from being a photograph
+  const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere(), last = new THREE.Matrix4(), c = new THREE.Vector3(), from = new THREE.Vector3(1e9, 0, 0), rel = new THREE.Vector3(), found = [];
+  /** How far every tree has become a model (0-1), in a picture that the photographs look it up in. One for the visitor's view, one for looks from elsewhere. */
+  const book = () => { const n = forest.trees.length, data = new Uint8Array(256 * Math.ceil(n / 256)), texture = new THREE.DataTexture(data, 256, data.length / 256, THREE.RedFormat); texture.needsUpdate = true; return { level: new Float32Array(n), turn: new Uint32Array(n), data, texture, on: [], changing: false }; };
+  const own = book(), other = book();
+  let seen = -1, before = -1, turn = 0;
   /** `share` of the usual distance: on slow devices more trees stay photographs. `aside`: a look from somewhere else (a mirror); the next one is the visitor's own again. */
   function update(time, camera, share = 1, aside = false) {
-    if (sun?.shadow.map) { const c = sun.shadow.camera; uniforms.tSunMap.value = sun.shadow.map.texture; uniforms.uSunSoft.value.set(0.45 / (c.right - c.left), 0.45 / (c.top - c.bottom), 0.7 / (c.far - c.near)); }
-    wind.value.x = time; viewMatrix(camera, m4); const rests = m4.equals(last), far = range * share;
-    if (!aside) { band += ((rests ? SHARP : SOFT) - band) * (1 - Math.exp(-6 * Math.max(0, Math.min(time - before, 0.1)))); before = time; last.copy(m4); }
-    fade.set(far * (1 - band), far); F.uFade.value.copy(fade); if (rests && !aside && share === seen) return; seen = aside ? -1 : share; frustum.setFromProjectionMatrix(m4); c.setFromMatrixPosition(camera.matrixWorld);
+    if (sun?.shadow.map) { const c = sun.shadow.camera; uniforms.uSunSoft.value.set(0.45 / (c.right - c.left), 0.45 / (c.top - c.bottom), 0.7 / (c.far - c.near)); }
+    wind.value.x = time; viewMatrix(camera, m4); c.setFromMatrixPosition(camera.matrixWorld); const at = aside ? other : own, far = range * share;
+    if (!aside && m4.equals(last) && share === seen && !at.changing) { before = time; return; }
+    const step = aside ? 0 : (time - before) / CHANGE, cut = aside || seen < 0 || step <= 0 || step > 0.6 || c.distanceTo(from) > 8; // a picture of its own, or one that hardly has to do with the last: everything changes at once
+    if (!aside) { before = time; last.copy(m4); from.copy(c); } seen = aside ? -1 : share; frustum.setFromProjectionMatrix(m4); turn++;
     found.length = 0; for (const s of sets) if (s) for (const m of s) m.geometry.instanceCount = 0;
+    const were = at.on, note = (id, v) => { at.level[id] = v; const b = Math.round(v * 255); if (at.data[id] !== b) { at.data[id] = b; at.texture.needsUpdate = true; } }; at.on = []; at.changing = false;
     const near = split * share, r = Math.ceil((far / most + 9) / CELL), ci = Math.floor(c.x / CELL), cj = Math.floor(c.z / CELL);
     for (let i = ci - r; i <= ci + r; i++) for (let j = cj - r; j <= cj + r; j++) for (const t of grid.get(key(i, j)) ?? []) {
-      const s = sets[t.type]; if (!s) continue; const v = types[t.type], y = t.y + v.c[2] * t.s, d = Math.hypot(t.x - c.x, y - c.y, t.z - c.z); if (d * nearer[t.type] > far + 1 || forest.gone(rel.set(t.x - c.x, y - c.y, t.z - c.z), v.R * t.s, F.uCrown.value[t.type] * t.s)) continue;
-      ball.center.set(t.x, y, t.z); ball.radius = v.R * t.s * 1.05; if (frustum.intersectsSphere(ball)) found.push({ t, d });
+      if (!sets[t.type]) continue; const { id } = t, v = types[t.type], y = t.y + v.c[2] * t.s, d = Math.hypot(t.x - c.x, y - c.y, t.z - c.z), old = at.level[id], want = d * nearer[t.type] < far * (old > 0 ? 1.02 : 1) ? 1 : 0; if (!want && !old) continue;
+      ball.center.set(t.x, y, t.z); ball.radius = v.R * t.s * 1.05; const shows = frustum.intersectsSphere(ball), level = cut || !shows ? want : old + Math.min(Math.max(want - old, -step), step);
+      at.turn[id] = turn; note(id, level); if (level !== want) at.changing = true; if (!level) continue; at.on.push(id);
+      if (shows && !forest.gone(rel.set(t.x - c.x, y - c.y, t.z - c.z), v.R * t.s, F.uCrown.value[t.type] * t.s)) found.push({ t, d });
     }
+    for (const id of were) if (at.turn[id] !== turn) note(id, 0); // left behind
     found.sort((a, b) => a.d - b.d); // nearest first: the graphics card skips what is behind
     for (const { t, d } of found) {
       const g = sets[t.type][d < near ? 0 : 1].geometry, k = g.instanceCount; if (k >= MAX) continue;
-      g.attributes.aPos.array.set([t.x, t.y, t.z, t.s], k * 4); g.attributes.aKind.array.set([t.type, t.mirror, t.light, t.hue], k * 4); g.instanceCount++;
+      g.attributes.aPos.array.set([t.x, t.y, t.z, t.s], k * 4); g.attributes.aKind.array.set([t.type, t.mirror + 2 * (255 - at.data[t.id]), t.light, t.hue], k * 4); g.instanceCount++;
     }
     for (const s of sets) if (s) for (const m of s) { const n = m.geometry.instanceCount; m.visible = n > 0; if (n) for (const k of ['aPos', 'aKind']) { const a = m.geometry.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } }
+    F.tNear.value = at.texture; F.uNear.value = 1;
   }
   /** No tree up close: all of them are photographs until the next `update`. For pictures nobody looks at closely. */
-  function rest() { F.uFade.value.set(-2, -1); seen = -1; for (const s of sets) if (s) for (const m of s) m.visible = false; }
+  function rest() { F.uNear.value = 0; seen = -1; for (const s of sets) if (s) for (const m of s) m.visible = false; }
   return { group, update, rest, uniforms, sheet: { colour, facing }, meta };
 }

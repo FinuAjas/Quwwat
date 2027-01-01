@@ -9,12 +9,12 @@ export const TIER = getTier();
 // ultra = strong desktop GPUs: smoother edges, finer shadows and ambient occlusion, a little more mist and traffic.
 // high = ordinary desktops. mid = office laptops and the fastest phones: the same pictures, no glow. low = phones and weak GPUs (no bloom / blur, small pictures).
 // Ultra used 8× MSAA and a 6144² shadow map (~150 MB of GPU memory); 4× and 4096² look the same from the aerial view.
-// pixelRatio / maxPixels = the sharpest picture (pixels per page pixel / in all; performance.js makes it less sharp where that is too slow), calm = pictures per second while nobody moves the view, fine = people, cars and plants in full detail up close.
+// pixelRatio / maxPixels = the sharpest picture (pixels per page pixel / in all; performance.js makes it less sharp where that is too slow), msaa = samples per pixel for smooth edges (msaaMoving: while the view moves), calm = pictures per second while nobody moves the view, fine = people, cars and plants in full detail up close.
 export const QUALITY = {
-  ultra: { pixelRatio: 2, maxPixels: 6.5e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [24, 64], shadowMapSize: 4096, cars: 7, tufts: 5200, nearTrees: 80, hillTrees: 1, fullPictures: true },
-  high: { pixelRatio: 2, maxPixels: 4.2e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [16, 48], shadowMapSize: 4096, cars: 5, tufts: 3600, nearTrees: 62, hillTrees: 0.8, fullPictures: true },
-  mid: { pixelRatio: 2, maxPixels: 2.6e6, calm: 30, msaa: 2, bloom: false, fine: true, shadows: true, softShadows: [8, 20], shadowMapSize: 3072, cars: 4, tufts: 2400, nearTrees: 44, hillTrees: 0.6, fullPictures: true },
-  low: { pixelRatio: 1.5, maxPixels: 1.8e6, calm: 30, msaa: 2, bloom: false, fine: false, shadows: true, shadowMapSize: 2048, cars: 3, tufts: 0, nearTrees: 0, hillTrees: 0.3, treePx: 64, fullPictures: false },
+  ultra: { pixelRatio: 2, maxPixels: 6.5e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: true, shadowMapSize: 4096, cars: 7, tufts: 5200, nearTrees: 80, hillTrees: 1, fullPictures: true },
+  high: { pixelRatio: 2, maxPixels: 4.2e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: true, shadowMapSize: 4096, cars: 5, tufts: 3600, nearTrees: 62, hillTrees: 0.8, fullPictures: true },
+  mid: { pixelRatio: 2, maxPixels: 2.6e6, calm: 30, msaa: 4, msaaMoving: 2, bloom: false, fine: true, shadows: true, softShadows: true, shadowMapSize: 3072, cars: 4, tufts: 2400, nearTrees: 44, hillTrees: 0.6, fullPictures: true },
+  low: { pixelRatio: 2, maxPixels: 1.8e6, calm: 30, msaa: 2, bloom: false, fine: false, shadows: true, shadowMapSize: 2048, cars: 3, tufts: 0, nearTrees: 0, hillTrees: 0.3, treePx: 64, fullPictures: false },
 }[TIER];
 
 // ---------- light, sky and colour ----------
@@ -25,7 +25,7 @@ export const QUALITY = {
 // unit; `exposure` brings it to the screen), taken from the design pictures.
 const LIGHT = {
   // the cloud pictures in public/live3d/sky, `gain` = brightness; until they arrive a gradient horizon -> top. ground = light coming up from the sunlit land
-  sky: { band: QUALITY.fullPictures ? 'sky-horizon.webp' : 'sky-horizon-small.webp', gain: 0.0959, ground: [0.026, 0.028, 0.0113], top: [0.03, 0.055, 0.10], horizon: [0.22, 0.20, 0.17] },
+  sky: { band: QUALITY.fullPictures ? 'sky-horizon.webp' : 'sky-horizon-small.webp', wisps: [0.7, 3, 0.2], gain: 0.0959, ground: [0.026, 0.028, 0.0113], top: [0.03, 0.055, 0.10], horizon: [0.22, 0.20, 0.17] },
   // compass bearing 238 degrees, 20 degrees high
   sun: { color: [1, 0.796, 0.549], intensity: 3.6, position: [-207.2, 88.9, 129.5], shadowExtent: 160, shadowFar: 700 },
   // density per metre, height over which it thins, tint = how much more blue than red it takes away, sun / sky = the light it scatters towards the viewer
@@ -170,11 +170,12 @@ export const CONFIG = {
     Metal: { kind: 'metal', color: [0.55, 0.56, 0.57], roughness: 0.28 },
     Gate_Iron: { kind: 'paint', color: [0.018, 0.02, 0.022], dirt: 0.2, roughness: 0.4 },
     Shade_Canvas: { kind: 'paint', color: [0.42, 0.035, 0.02], dirt: 0.1, roughness: 0.8 },
+    SouthGate_Barrier: { kind: 'barrier', color: [0.46, 0.022, 0.016], roughness: 0.45 }, // (the name of a mesh)
     Site_Furniture: { kind: 'furniture' },
   },
-  // Sun shadows on the ultra / high tiers are sharp where an object meets the ground and blur with distance from it.
+  // Sun shadows on computers are sharp where an object meets the ground and blur with distance from it (shade.js; QUALITY.softShadows).
   // softness = metres of blur per metre between the object and its shadow (the real sun is ~0.01; haze makes it look wider),
-  // maxBlur = widest blur in metres. Samples per tier: QUALITY.softShadows [blocker search, filter]. Phones keep plain soft shadows.
-  shadows: { softness: 0.045, maxBlur: 2.4 },
+  // maxBlur = widest blur in metres. On phones every shadow has the same narrow soft edge.
+  shadows: { softness: 0.022, maxBlur: 2.4 },
   ...LIGHT, // sky, sun, haze, forest, exposure, grade (see above)
 };

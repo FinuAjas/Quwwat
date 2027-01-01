@@ -14,7 +14,7 @@ function interp(samples, closed, d, step = 2) {
   const f = d / step, i = Math.floor(f), t = f - i;
   const a = samples[closed ? i % n : Math.min(i, n - 1)], b = samples[closed ? (i + 1) % n : Math.min(i + 1, n - 1)];
   const nx = lerp(a.nx, b.nx, t), nz = lerp(a.nz, b.nz, t), l = Math.hypot(nx, nz) || 1;
-  return { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t), nx: nx / l, nz: nz / l, h: lerp(a.h, b.h, t), parkL: a.parkL && b.parkL, parkR: a.parkR && b.parkR, hw: 0 };
+  return { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t), nx: nx / l, nz: nz / l, h: lerp(a.h, b.h, t), parkL: a.parkL && b.parkL, parkR: a.parkR && b.parkR, hl: lerp(a.hl, b.hl, t), hr: lerp(a.hr, b.hr, t), hw: 0 };
 }
 
 /** The sample a share t of the way from one to the next. */
@@ -303,7 +303,8 @@ export function buildRoads(heightAt, before, legacy, garden) {
           const y = toY(p.h) + Y_MARK;
           // stall divider line
           const tx = -p.nz * sign, tz = p.nx * sign; // along-road direction (any sign ok for a thin line)
-          const o0 = hw + 0.3 - (def.bayInset ?? 0), o1 = o0 + 5, w = 0.06;
+          const edge = (sign > 0 ? p.hl : p.hr) - 0.02; // where a row ends its bays get shorter: no lines over the kerb
+          const o0 = hw + 0.3 - (def.bayInset ?? 0), o1 = Math.min(o0 + 5, edge), w = 0.06;
           const ax = p.x + p.nx * sign * o0, az = p.z + p.nz * sign * o0;
           const bx = p.x + p.nx * sign * o1, bz = p.z + p.nz * sign * o1;
           marks.push(ribbon([[ax + tx * w, y, az + tz * w], [bx + tx * w, y, bz + tz * w]], [[ax - tx * w, y, az - tz * w], [bx - tx * w, y, bz - tz * w]]));

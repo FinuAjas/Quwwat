@@ -49,7 +49,7 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   const post = createPost(renderer, scene, camera);
   onResize(() => post.setSize());
   let share = 1; // of the distances at which things get simpler; less on devices that are too slow (see performance.js)
-  const perf = createPerformance({ renderer, container: stage, camera, post, setShare, details: 2, setDetail(n) { share = [1, 0.62, 0.36][n]; post.setGlow(!n); } }), prepare = createPreparation({ renderer, scene, camera, post }), still = new URLSearchParams(location.search).has('still');
+  const perf = createPerformance({ renderer, container: stage, camera, post, setShare, details: 2, setDetail(n, atOnce) { share = [1, 0.62, 0.36][n]; post.setGlow(!n); if (atOnce) trees.rest(); } }), prepare = createPreparation({ renderer, scene, camera, post }), still = new URLSearchParams(location.search).has('still');
 
   // The scenery is static and the sun never moves: render the shadow map once, on demand.
   // (Moving cars do not cast into it: the ground works their shadows out by itself, see ground.js.)
@@ -98,11 +98,11 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   prepare.order([scene]).orderShadows([scene]); await prepare.ready();
   // Spend the whole shadow map on the plot (buildings + roads), not the surrounding forest.
   lights.fitShadows([site.root.getObjectByName('Structures'), site.root.getObjectByName('Roads'), ...site.clickable]);
-  renderer.shadowMap.needsUpdate = true;
 
   const clock = new THREE.Clock();
   /** Pick the level of detail of everything for a camera position. `sight`: which trees make way when it is close to something (controls.js). */
   function detail(cam, sight) { const t = clock.elapsedTime; forest.clear(cam, sight); cars.update(cam, share); trees.update(t, cam, share); forest.update(cam); garden.update(t, cam, share); details.update(cam, share, !!sight); people.update(t, cam, share); }
+  detail(camera, rig.sight); lights.drawShadows();
 
   // Large pictures of the trees and people in full detail follow once the scene is on screen (not on small phones): nobody waits for them.
   const partsReady = forest.finer(createBreath(5, perf.ignoreFrame)).then(people.loadNear).then(details.loadNear).catch((err) => console.warn('A part for close views could not be loaded', err));
@@ -149,7 +149,7 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
     rig.update();
     hotspots.update(t);
     post.update(t);
-    perf.look();
+    perf.look(rig.drifts);
     post.render();
     labels.update();
   }
@@ -170,5 +170,5 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   const begin = () => { rig.intro(); if (!still) renderer.setAnimationLoop(frame); };
   if (!slow) begin();
   window.__hero = { obstacles, cars, people, details, forest, hills, trees, garden, ground, renderer, scene, camera, rig, lights, site, perf, heightAt, hotspots, labels, page, post, traffic, birds, fountain, water, motion, detail, partsReady };
-  return { onViewChange, slow, begin };
+  return { onViewChange, slow, begin, stop() { renderer.setAnimationLoop(null); } };
 }

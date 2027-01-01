@@ -23,7 +23,7 @@ export function createScene(container) {
   renderer.toneMapping = THREE.NoToneMapping; // the film curve is part of the last pass (post.js), which also reads the exposure from here
   renderer.toneMappingExposure = CONFIG.exposure;
   renderer.shadowMap.enabled = QUALITY.shadows;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.BasicShadowMap; // shade.js looks things up in its own way
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();

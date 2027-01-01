@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { CONFIG, QUALITY, floorHeight } from './config.js';
 import { DIR } from './files.js';
+import { GRASS_GLSL } from './grass.js';
 import { GROUND_LIGHT_GLSL, IN_MAP_GLSL, LIGHT_MAX, MOVING_GLSL, UNIT_PI, sunChunk } from './light.js';
 import { ORDER } from '../hero/forest.js';
 import { NOISE_GLSL } from '../hero/ground.js';
+import { createLeaves } from '../hero/leaves.js';
 import { texture } from '../hero/assets.js';
 import { PLAN_GLSL, SIDES } from './plan.js';
 import { CASTERS } from './plants.js';
@@ -54,26 +56,18 @@ const WALLS = /* glsl */`
     rough += (mid - 0.5) * 0.2; bump = (fine * 0.4 + mid * 0.6) * 0.004 * look.w;
   } else if (kind == ${BRICK}) {
     vec2 k; float j = joints(q, vec2(0.235, 0.078), 0.5, 0.011, k), r = hash2(k), n = nB(q, 9.0), show = 1.0 - smoothstep(0.03, 0.12, fwidth(q.y));
-    vec3 t = r < 0.45 ? mix(base * 0.62, base, r / 0.45) : r < 0.8 ? mix(base, base * 1.35, (r - 0.45) / 0.35) : mix(base * 1.35, vec3(0.170, 0.014, 0.010), (r - 0.8) / 0.2);
-    c = mix(base * 1.02, t, show) * mix(0.8, 1.22, rng(n, 0.25, 0.75)); c = mix(c, vec3(0.105, 0.022, 0.018), j); bump = (1.0 - j) * 0.004 * show + nC(q, 80.0) * 0.0012;
+    vec3 t = r < 0.45 ? mix(base * 0.72, base, r / 0.45) : r < 0.8 ? mix(base, base * 1.25, (r - 0.45) / 0.35) : mix(base * 1.25, vec3(0.160, 0.016, 0.012), (r - 0.8) / 0.2);
+    c = mix(base * 1.02, t, show) * mix(0.86, 1.16, rng(n, 0.25, 0.75)); c = mix(c, vec3(0.125, 0.044, 0.036), j); bump = (1.0 - j) * 0.004 * show + nC(q, 80.0) * 0.0012;
   } else if (kind == ${SLABS}) {
     vec2 k; float gap = id == ID_PATH ? 0.010 : 0.005, j = joints(q, vec2(look.y), 0.0, gap, k), r = hash2(k), n = nB(q, 3.5), vary = id == ID_PATH ? 0.2 : 0.06;
     c = base * mix(id == ID_PATH ? 0.912 : 0.953, id == ID_PATH ? 1.088 : 1.05, r) * mix(1.0 - vary, 1.0 + vary * 0.7, rng(n, 0.25, 0.75)); c = mix(c, base * 0.45, j); rough = mix(clamp(rough + (n - 0.5) * 0.3, 0.05, 1.0), 0.9, j); bump = ((1.0 - j) + nC(q, 70.0) * (rough > 0.5 ? 0.12 : 0.0)) * 0.004 * look.w;
   } else if (kind == ${WOOD}) {
-    vec2 u = vJs + vec2(rnd * 7.3, rnd * 3.9); vec3 t = pow(texture2D(tWood, u * look.y).rgb, vec3(2.2)) / vec3(0.0467, 0.01233, 0.0020);
-    c = base * mix(vec3(1.0), mix(vec3(t.g), t, 0.4), 0.85) * mix(0.78, 1.22, hash2(vec2(rnd * 91.0, 3.0))); rough += (t.g - 1.0) * 0.12; bump = t.g * 0.0008;
+    vec2 u = vJs * vec2(0.4, 1.0) + vec2(rnd * 7.3, rnd * 3.9); vec3 t = pow(texture2D(tWood, u * look.y).rgb, vec3(2.2)) / vec3(0.0467, 0.01233, 0.0020);
+    c = base * mix(vec3(1.0), mix(vec3(t.g), t, 0.4), 0.7) * mix(0.82, 1.18, hash2(vec2(rnd * 91.0, 3.0))) * (1.0 + (nA(vec2(u.x * 0.3, u.y), 1.1) - 0.5) * 0.4); rough += (t.g - 1.0) * 0.06; bump = t.g * 0.00025; // long grain, varnished: hardly any relief
   } else if (kind == ${METAL}) { metal = 1.0; rough += (nB(q, 25.0) - 0.5) * 0.3; }
   else if (kind == ${LAMP}) { c = vec3(0.6); glow = base * 9.0 * UNIT * uLamps; }
   else if (kind == ${GRANITE}) c = mix(base, vec3(0.05, 0.055, 0.06), smoothstep(0.62, 0.72, nC(q, 60.0)));
   else if (kind == ${PAINT}) c *= mix(0.96, 1.03, nB(q, 7.0));`;
-
-/** Smooth noise without a picture, for the finest detail of the grass. */
-const FINE_GLSL = /* glsl */`
-  float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + 1.0), f.x), f.y); }
-  float turf(vec2 q) { // short blades lying in all directions
-    vec2 a = q, b = vec2(q.x * 0.42 - q.y * 0.91, q.x * 0.91 + q.y * 0.42), c = vec2(q.x * -0.62 - q.y * 0.78, q.x * 0.78 - q.y * 0.62);
-    return max(vn(a * vec2(210.0, 34.0)), max(vn(b * vec2(230.0, 31.0) + 5.0), vn(c * vec2(190.0, 37.0) + 11.0))) - 0.72;
-  }`;
 
 /** Ground: herringbone pavers, asphalt, slabs, soil and short grass. */
 const LEVEL = /* glsl */`
@@ -96,11 +90,13 @@ const LEVEL = /* glsl */`
     c = mix(vec3(0.36, 0.345, 0.32), vec3(0.43, 0.415, 0.385), r) * mix(0.80, 1.14, rng(n, 0.25, 0.75)) * exp2(d.b * 0.35); c = mix(c, vec3(0.12, 0.115, 0.10), j); rough = 0.77 + n * 0.14; bump = (1.0 - j) * 0.003 + d.b * 0.0006; spec = 0.75;
   } else if (id == ID_KERB) {
     float n = nB(q, 4.2); vec2 k; float j = joints(vec2(q.x, 0.3), vec2(1.0, 0.6), 0.0, 0.008, k); c = vec3(0.46, 0.45, 0.42) * mix(0.66, 1.0, rng(n, 0.25, 0.7)) * exp2(d.b * 0.4) * (1.0 - j * 0.6); rough = 0.85;
-  } else { // short grass and a little bare soil, under the drawn blades
-    float n = nB(q, 0.55), dry = nA(q, 0.9), fine = 1.0 - smoothstep(0.004, 0.02, px), l1 = fine > 0.0 ? turf(q) : 0.0, l2 = fine > 0.0 ? vn(q * 23.0) - 0.5 : 0.0, k = exp2(mix(d.r * 1.5, l1 * 2.6 + l2 * 0.7, fine) + e.r * 0.45 * (1.0 - 0.6 * fine)), soil = smoothstep(0.62, 0.80, dry) * (id == ID_VERGE ? 0.30 : 0.55);
-    float tone = mix(0.40 + 0.35 * (n - 0.5), smoothstep(0.35, 0.70, n), mix(0.25, 1.0, fine)); // from far the two greens blend
-    vec3 lawn = id == ID_VERGE ? mix(vec3(0.046, 0.092, 0.017), vec3(0.082, 0.114, 0.025), tone) : mix(vec3(0.056, 0.098, 0.022), vec3(0.095, 0.120, 0.034), tone);
-    c = mix(lawn * uLawn, vec3(0.140, 0.088, 0.050), soil) * vec3(k, k, k * 0.92); rough = 0.95; spec = 0.3; bump = mix((d.r * 0.6 + e.r) * 0.03, l1 * 0.012, fine);
+  } else { // a mown lawn: blades lying over each other in three directions (leaves.js), with soft clouds of colour and a little bare soil; near the visitor standing blades come on top (grass.js)
+    vec2 b1 = texture2D(tLeaves, q * 2.9).ba, b2 = texture2D(tLeaves, vec2(q.x * 0.42 - q.y * 0.91, q.x * 0.91 + q.y * 0.42) * 3.2 + 0.37).ba, b3 = texture2D(tLeaves, vec2(q.x * -0.62 - q.y * 0.78, q.x * 0.78 - q.y * 0.62) * 2.7 + 0.71).ba;
+    vec2 top = b1.x > b2.x ? b1 : b2; top = b3.x > top.x ? b3 : top; float near = 1.0 - smoothstep(0.004, 0.022, px), lum = mix(0.5, top.y * 0.74, near);
+    float wild = id == ID_VERGE ? 1.0 : 0.0, small = nB(q + 31.0, 2.7) - 0.5, soil = smoothstep(0.60, 0.95, nA(q, 0.9) + small * 0.25) * mix(0.22, 0.30, wild); vec2 to = normalize(vec2(uSun.x, -uSun.z));
+    float lit = (nB(q + to * 0.05, 3.0) - nB(q - to * 0.05, 3.0)) * mix(0.35, 0.8, wild) + (nC(q + to * 0.012, 9.0) - nC(q - to * 0.012, 9.0)) * 0.5; // small humps, with the side towards the sun brighter
+    vec3 lawn = grassColour(q, wild) * mix(1.0, 0.40 + 1.25 * lum, near) * (1.0 + small * 0.35) * (1.0 - clamp(lit, -0.5, 0.5)) * exp2(vec3(1.0, 0.94, 0.8) * (d.r * 1.1 + e.r * 0.6)); lawn = mix(lawn, vec3(0.150, 0.125, 0.052) * (0.4 + lum), near * step(0.985, top.x)); // a dry blade here and there
+    c = mix(lawn, vec3(0.120, 0.086, 0.050) * (0.5 + lum), soil) * (1.0 - 0.25 * (1.0 - wild) * standing(p)); rough = 0.95; spec = 0.3; // no relief of its own: in the low sun it turned into dots
   }`;
 
 export async function createShell({ file, balconies, light, lights }) {
@@ -113,7 +109,7 @@ export async function createShell({ file, balconies, light, lights }) {
   const tone = texture(`${DIR}shell-tone.webp`, { generateMipmaps: false, minFilter: THREE.LinearFilter }); // colour of the stored light: share of red on the left half, of blue on the right
   const road = texture(`${DIR}road.webp`, { repeat: true, anisotropy: 8 });
   const cut = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000); // everything above it is left out ("Look inside")
-  const uniforms = { ...light.uniforms, tLight: { value: picture }, tTone: { value: tone }, tRoad: { value: road }, uLamps: { value: 1 }, uLawn: { value: new THREE.Vector3(1, 1, 1) }, uStorey: { value: new THREE.Vector2(-9, -8) }, uCutLight: { value: 0 } }; // uStorey: heights between which the rooms can be seen; uCutLight: brightness of cut walls, 0 = not cut
+  const uniforms = { ...light.uniforms, tLight: { value: picture }, tTone: { value: tone }, tRoad: { value: road }, tLeaves: { value: createLeaves(8) }, uLamps: { value: 1 }, uStorey: { value: new THREE.Vector2(-9, -8) }, uCutLight: { value: 0 }, uCutAt: { value: 1000 } }; // uStorey: heights between which the rooms can be seen; uCutLight: brightness of cut walls, 0 = not cut; uCutAt: the height at which they are
 
   /** What is only needed once the building is opened or a room is entered is left out as long as nothing can be cut (`renderer.localClippingEnabled`): there is a second set of programs for that. */
   const inside = (code) => `\n#if NUM_CLIPPING_PLANES > 0\n${code}\n#endif\n`;
@@ -140,14 +136,14 @@ export async function createShell({ file, balconies, light, lights }) {
           ${tables}
           #define UNIT ${f(CONFIG.unit)}
           varying vec3 vPos, vNor; varying float vRnd, vId; ${kind === 'flat' ? 'centroid varying vec4 vLightUv; uniform sampler2D tLight, tTone;' : kind === 'corner' ? 'centroid varying vec3 vCorner;' : ''} varying vec2 vJs;
-          uniform sampler2D tDetail, tWood, tRoad; uniform vec3 uSun, uLawn; uniform float uLamps, uCutLight; uniform vec2 uStorey;
-          ${NOISE_GLSL}${MOVING_GLSL}${level ? '' : PLAN_GLSL}${level ? GROUND_LIGHT_GLSL + FINE_GLSL : ''}${JOINTS_GLSL}
+          uniform sampler2D tDetail, tWood, tRoad, tLeaves; uniform vec3 uSun; uniform float uLamps, uCutLight, uCutAt; uniform vec2 uStorey;
+          ${NOISE_GLSL}${MOVING_GLSL}${level ? '' : PLAN_GLSL}${level ? GROUND_LIGHT_GLSL + GRASS_GLSL : ''}${JOINTS_GLSL}
           float rough = 0.7, metal = 0.0, spec = 1.0, bump = 0.0, sunlit = 1.0; vec2 beyond = vec2(1.0); vec3 glow = vec3(0.0), still = vec3(0.0);`)
         .replace('void main() {', `${level ? IN_MAP_GLSL : ''}\nvoid main() {`)
         .replace('#include <color_fragment>', `${level ? '' : inside(`if (vPos.y > uStorey.x && vPos.y < uStorey.y) { vec4 f_ = inFlat(vPos); vec2 e_ = vec2(${LIVING('b', 1.622)}, ${LIVING('c', -2.972)}); if (f_.z < 3.5 && f_.x < e_.y && (f_.x > e_.x ? f_.y > 2.872 && f_.y < 7.878 : f_.x > e_.x - 1.47 && f_.y > 3.42 && f_.y < 5.56)) discard; } // the outer wall of the red tower would show in two living rooms and, on the top floor, in the passage beside them
             if (vPos.y > uStorey.y - 0.2 && vPos.y < uStorey.y + 0.15) { vec4 f_ = inFlat(vPos); bool lies = abs(vNor.y) > 0.9; if (roomAt(f_) < 8 && (f_.z < 3.5 ? lies || vPos.y > uStorey.y - 0.16 : lies && f_.y > 1.62 && f_.y < 14.69)) discard; } // the roof lies on the ceilings of the top floor, with its edges, and across the stairs
             if (uStorey.y > ${f(floorHeight(5) - 0.2)} && vPos.y > ${f(floorHeight(5) + 0.02)} && vPos.x > 12.1 && vPos.x < 16.31 && vPos.z < -1.205 && vPos.z > -14.6) discard; // above these stairs, in the tower on the roof: the dark inner sides of its walls
-            if (uCutLight > 0.0 && !gl_FrontFacing) { gl_FragColor = vec4(vec3(0.045, 0.060, 0.052) * uCutLight, 1.0); return; } // the inside of a cut wall`)}
+            if (uCutLight > 0.0 && (!gl_FrontFacing || vPos.y > uCutAt - 0.025)) { gl_FragColor = vec4(vec3(0.045, 0.060, 0.052) * uCutLight, diffuseColor.a); return; } // the inside of a cut wall, and its upper end (see RIM in rooms.js)`)}
           {
             vec3 p = vPos, gn = normalize(vNor), c = vec3(0.5); int id = int(vId + 0.5); float rnd = vRnd;
             ${level ? LEVEL : WALLS}
@@ -174,6 +170,12 @@ export async function createShell({ file, balconies, light, lights }) {
     return m;
   }
 
+  // Many walls have panels and bands that stand out by two to five centimetres, no more than a dot or two of the sun's shadow map: their edges threw broken bits
+  // of shadow on the wall beside them. So walls and slabs lie this much deeper in the map, in metres. The outlines of their shadows stay where they are.
+  const sunk = new THREE.MeshDepthMaterial({ name: 'Shell_sunk', depthPacking: THREE.RGBADepthPacking });
+  sunk.onBeforeCompile = (shader) => { shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n\tgl_Position = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - 0.06, 1.0);'); };
+  sunk.customProgramCacheKey = () => 'gh-shell-sunk';
+
   const made = new Map(), group = new THREE.Group(), parts = {}; group.name = 'Shell';
   for (const info of file.list) {
     if (info.kind === 'glass') continue;
@@ -181,6 +183,7 @@ export async function createShell({ file, balconies, light, lights }) {
     const mesh = new THREE.Mesh(file.geometry(info.name), made.get(info.kind)), far = info.name.includes('.far');
     mesh.name = info.name; mesh.position.fromArray(info.middle); mesh.scale.fromArray(info.scale); mesh.updateMatrix(); mesh.matrixAutoUpdate = false;
     mesh.receiveShadow = !far || info.kind === 'level'; mesh.castShadow = !far && info.kind !== 'level'; if (info.kind === 'level') mesh.renderOrder = ORDER.ground;
+    if (info.kind === 'flat' && mesh.castShadow) mesh.customDepthMaterial = sunk;
     group.add(mesh); parts[info.name] = mesh;
   }
   // ---- chairs and tables on the sit-outs, and the lobby round the lift (it ends at a door on the ground floor): put on every floor but the one whose real rooms are on view ----

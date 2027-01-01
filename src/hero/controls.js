@@ -220,7 +220,7 @@ export function createCameraRig(camera, dom, heightAt, obstacles) {
     let r = p.distanceTo(t), close = closeness(r);
     controls.maxPolarAngle = deg(lerp(c.maxPolar, c.maxPolarClose, close));
     if (!tween && !reducedMotion && !controls.autoRotate && r > c.idleDistance && now - lastInput > c.idleSeconds * 1000) controls.autoRotate = true; // whoever looks at something closely wants to stay there
-    controls.update();
+    controls.update(dt); // dt: it turns by itself at the same speed on slow devices
 
     // keep the orbit centre on the site, between the ground (close up: at eye level) and the top of whatever stands there
     const cx = clamp(t.x, b.minX, b.maxX), cz = clamp(t.z, b.minZ, b.maxZ), land = heightAt(cx, cz), step = obstacles.wideAt(cx, cz) - land;
@@ -249,6 +249,8 @@ export function createCameraRig(camera, dom, heightAt, obstacles) {
   const api = {
     controls,
     update,
+    /** Does the view only turn slowly by itself? */
+    get drifts() { return controls.autoRotate && !tween && !intro; },
     flyTo,
     goTo: (name, seconds) => flyTo(presetFor(name), seconds),
     /** Cinematic opener: fly the configured path and land exactly on the aerial preset. Any input skips it. */

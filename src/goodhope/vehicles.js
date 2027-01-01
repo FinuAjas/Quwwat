@@ -17,7 +17,7 @@ const contact = () => new THREE.ShaderMaterial({
 export async function createVehicles({ renderer }) {
   const gltf = createGLTFLoader(renderer), [model, places] = await Promise.all([bytes(`${LIVE}cars.glb`).then((b) => gltf.load(`${LIVE}cars.glb`, undefined, b)), json(`${DIR}cars.json`)]);
   gltf.dispose();
-  const cars = createCars({ model: model.scene, places: places.parked, open: places.road }), shade = contact(), sheet = new THREE.PlaneGeometry(13, 13).rotateX(-Math.PI / 2), moving = [], all = [], reach = QUALITY.fine ? [45, 110] : [18, 50];
+  const cars = createCars({ model: model.scene, places: places.parked, open: places.road }), shade = contact(), sheet = new THREE.PlaneGeometry(13, 13).rotateX(-Math.PI / 2), moving = [], all = [], reach = QUALITY.fine ? [45, 160] : [24, 140]; // the third level has ragged windows: only for cars that are a few pixels long
   const traffic = createTraffic({ make(kind, paint) { const car = cars.moving(kind, paint, 2); const under = new THREE.Mesh(sheet, shade); under.position.y = 0.03; under.renderOrder = 2; car.add(under); car.userData.kind = kind; car.userData.lod = 2; all.push(car); moving.push(car.children[0]); return car; } });
   /** Every car in as much detail as its distance (metres) asks for. `share` of the usual distances: less on slow devices. */
   function update(camera, share = 1) {
