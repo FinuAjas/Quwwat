@@ -56,38 +56,40 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
     try { const [a, b] = await Promise.all([loadRooms(), loadMap('rooms-walk')]); rooms = a; roomMap = b; onMap(b); onStatus(''); return true; } catch (err) { console.error(err); onStatus('The rooms could not be loaded. Please try again.'); return false; }
   }
   const blocked = (x, z) => (traffic.covers(x, z) ? 1 : 0) | (people.covers(x, z) ? 2 : 0), onFoot = { ...map, blocked }; // what moves on the plot is not in the map
-  const still = () => gone; // a newer wish has come in meanwhile
+  const still = () => gone; // a newer wish has come in meanwhile: then nothing may change any more, also not behind the veil
 
   /** Turn round the building. */
   async function outside(view = 'front', { seconds = 2.4 } = {}) {
-    const to = outsideView(view), from = state.mode, me = ++gone, set = () => {
+    const to = outsideView(view), from = state.mode, me = ++gone, jump = from === 'room' || from === 'walk', set = () => {
       rooms?.hide(); cutAt(null); storey(null); if (glass.back) glass.back.visible = false; near(1); setSun('day'); drawShadows(); rig.setWalkable(null); Object.assign(rig.limits, { minPitch: 0.02, maxPitch: 1.5, minDist: 14, maxDist: 150, floor: 1.1, box: BUILDING, area: AREA });
     };
-    want = OUT; const jump = from === 'room' || from === 'walk';
-    if (from !== 'outside') { if (jump) await veil(set); else set(); } if (me !== still()) return;
-    Object.assign(state, { mode: 'outside', view, room: null }); say(); if (jump) adapt(Infinity); await rig.go(to, { mode: 'orbit', seconds: jump ? 0 : seconds });
+    const now = () => { want = OUT; Object.assign(state, { mode: 'outside', view, room: null }); }; // both at once: as long as `state` says room, update() wants the look of a room
+    if (jump) { await veil(async () => { if (me !== still()) return; set(); now(); await rig.go(to, { mode: 'orbit', seconds: 0 }); adapt(Infinity); }); if (me === still()) say(); return; }
+    if (from === 'outside') near(1); else set(); now(); say(); await rig.go(to, { mode: 'orbit', seconds });
   }
   /** On foot around the building; `from` = 'gate', 'door' or a view. */
   async function walk({ at = null, seconds = 1.8 } = {}) {
     const me = ++gone, was = state.mode, to = at ?? (isNarrowView() ? WALK.phone : WALK.start), set = () => { rooms?.hide(); cutAt(null); storey(null); if (glass.back) glass.back.visible = false; near(0.1); setSun('day'); drawShadows(); };
-    if (was === 'walk' && !at) return; if (was === 'outside' && seconds) { near(0.3); await rig.go(to, { mode: 'orbit', seconds, arc: 1.5 }); if (me !== still()) return; near(0.1); } else if (was !== 'walk') await veil(set);
-    want = LOOKS.walk; Object.assign(state, { mode: 'walk', view: null, room: null }); rig.setWalkable(onFoot); rig.eye.height = 1.62; rig.eye.ground = map.at(to.pos.x, to.pos.z) ?? 0; rig.eye.speed = 2.6; if (was === 'room' || was === 'opened') adapt(Infinity); say(); await rig.go(to, { mode: 'eye', seconds: 0 });
+    const now = async () => { want = LOOKS.walk; Object.assign(state, { mode: 'walk', view: null, room: null }); rig.setWalkable(onFoot); rig.eye.height = 1.62; rig.eye.ground = map.at(to.pos.x, to.pos.z) ?? 0; rig.eye.speed = 2.6; await rig.go(to, { mode: 'eye', seconds: 0 }); };
+    if (was === 'walk' && !at) return; if (was === 'outside' && seconds) { near(0.3); await rig.go(to, { mode: 'orbit', seconds, arc: 1.5 }); if (me !== still()) return; near(0.1); }
+    else if (was !== 'walk') { await veil(async () => { if (me !== still()) return; set(); await now(); adapt(Infinity); }); if (me === still()) say(); return; }
+    await now(); say();
   }
   /** The building opened at a floor, seen from above. */
   async function open(level = state.level, { seconds = 1.8 } = {}) {
     const me = ++gone; if (!(await need()) || me !== still()) return; const was = state.mode, set = () => { rooms.show(level, null, { opened: true }); cutAt(level); storey(level); if (glass.back) glass.back.visible = false; near(1); setSun('high'); drawShadows(); rig.setWalkable(null); const y = floorHeight(level); Object.assign(rig.limits, { minPitch: 0.5, maxPitch: 1.52, minDist: 9, maxDist: 75, floor: y + 4, box: null, area: new THREE.Box3(new THREE.Vector3(2, y, -14), new THREE.Vector3(27, y + 1, -1)) }); };
     const first = was !== 'opened'; Object.assign(state, { mode: 'opened', view: null, level, room: null }); want = LOOKS.opened;
-    if (first) { await veil(async () => { set(); adapt(Infinity); await rig.go(opened(level), { mode: 'orbit', seconds: 0 }); }); say(); } else { say(); set(); await rig.go(opened(level), { mode: 'orbit', seconds }); }
+    if (first) { await veil(async () => { if (me !== still()) return; set(); adapt(Infinity); await rig.go(opened(level), { mode: 'orbit', seconds: 0 }); }); if (me === still()) say(); } else { say(); set(); await rig.go(opened(level), { mode: 'orbit', seconds }); }
   }
   /** In a room of a flat (or the lift lobby) on a floor. Within the same flat the visitor walks there. */
   async function room(flat = state.flat, name = flat === LOBBY ? 'lobby' : 'living', { level = state.level, seconds = 1, force = false } = {}) {
     const me = ++gone; if (!(await need()) || me !== still()) return; if (!roomViews(flat)[name]) name = Object.keys(roomViews(flat))[0]; const view = roomView(flat, name, level), was = { ...state };
     if (seconds && !force && was.mode === 'room' && was.flat === flat && was.level === level) { const way = roomMap.path(rig.eye.at, view.pos); if (way) { const d = view.target.clone().sub(view.pos); await rig.walkTo(way, { yaw: Math.atan2(-d.x, -d.z), pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)), fov: view.fov, shift: view.shift }); return; } }
     await veil(async () => {
-      cutAt(null); storey(level, flat); setSun('day'); near(0.05); if (glass.back) glass.back.visible = flat === LOBBY; rooms.show(level, flat, { first: ['sitout'].includes(name) ? 'living' : name, shade: drawShadows });
+      if (me !== still()) return; cutAt(null); storey(level, flat); setSun('day'); near(0.05); if (glass.back) glass.back.visible = flat === LOBBY; rooms.show(level, flat, { first: ['sitout'].includes(name) ? 'living' : name, shade: drawShadows });
       const y = floorHeight(level); const door = (x, z) => level === 0 && x > 12.1 && x < 16.3 && z < -13.97; /* on the ground floor the lobby ends at the back door */ rig.setWalkable({ at: (x, z) => (roomMap.at(x, z) === null || door(x, z) ? null : y), snap: roomMap.snap }); rig.eye.height = view.pos.y - y; rig.eye.ground = y; rig.eye.speed = 1.7;
-      Object.assign(state, { mode: 'room', view: null, level, flat, room: name }); want = lookIn(name, view.pos.z); adapt(Infinity); await rig.go(view, { mode: 'eye', seconds: 0 });
-    }); say();
+      Object.assign(state, { mode: 'room', view: null, level, flat, room: name }); want = lookIn(name, view.pos.z); await rig.go(view, { mode: 'eye', seconds: 0 }); adapt(Infinity);
+    }); if (me === still()) say();
   }
 
   function update(dt) {

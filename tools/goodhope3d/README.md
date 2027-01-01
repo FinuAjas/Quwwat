@@ -66,6 +66,7 @@ Courtyard (`tools/mockups/lib/skycode.py`, read by `sky()` in `src/hero/lighting
 
 - Axes in the scripts: x along the front from the left corner, y into the plot, z up, in metres. In the browser y is up
   and z points from the building to the road.
+- `unpack.mjs` reads one shape out of a published file, for the steps that build on what the page already shows (`walkmap.py`, `wood.py`).
 - The sun is live in the browser. All other light (sky, light thrown back by walls and ground, lamps) is worked out here
   and stored as the brightness of a white wall, so colours can change without a new light run.
 - In the approved model four of the tall palms stand on the paved drive, one of them in the side of a parked car. Here they stand on

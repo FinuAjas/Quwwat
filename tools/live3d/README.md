@@ -66,7 +66,7 @@ browser, `cars_split.py` takes out what nobody can see, `cars_lod.mjs` thins the
 - `cars_row.py` keeps parked neighbours apart. The bays of the curved rows are narrow, and with real mirrors some cars stood in each
   other. So one car stands in another bay than in the model, a few are turned round, and some give way by up to a hand's breadth.
 
-## Roads, kerbs and banks
+## Roads, kerbs, banks and rocks
 
 The roads of the model are separate sheets, and its land runs on below and beside them. These steps make them meet:
 
@@ -74,6 +74,8 @@ The roads of the model are separate sheets, and its land runs on below and besid
   slope leads down.
 - `kerb_ends.py`: kerbs go on at junctions until they close.
 - `road_banks.py` (with `land.py`): where earth lay on a kerb or a lane, it is cut back, and a low stone wall holds the bank.
+- `rocks_smooth.py`: the sculpted boulders are full of pits smaller than a triangle of the thinned out ones, which then point
+  anywhere. It fills them and smooths the rest, like granite worn by rain; size and footprint stay, so their shadows still fit.
 - `repairs.mjs` (used by `export_site.mjs`) mends small things of the model while it is written for the browser: the veranda gets its
   foundation down to the ground, sills that lay inside a roof go, the barrier at Nellamkandi Gate gets its post, strips of earth lie
   on the land (lifted where a lawn came through them; `pack_kind.py` then grows no grass there) and end at the walls, and painted
