@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CONFIG, QUALITY } from './config.js';
 import { texture } from './assets.js';
 import { LIVE } from './prefetch.js';
+import { SQUEEZE } from './post.js';
 
 const SKY = CONFIG.sky.path ?? `${LIVE}sky/`;
 
@@ -16,7 +17,7 @@ const SKY = CONFIG.sky.path ?? `${LIVE}sky/`;
 export function setupLighting(scene, renderer) {
   installAtmosphere(); // must run before any material is compiled
   if (QUALITY.shadows) installSunCheck();
-  if (QUALITY.shadows && QUALITY.softShadows) installSoftShadows();
+  if (QUALITY.shadows) (QUALITY.softShadows ? installSoftShadows : installRoundShadows)();
   const center = new THREE.Vector3().fromArray(CONFIG.siteCenter);
 
   const s = CONFIG.sun;
@@ -26,8 +27,8 @@ export function setupLighting(scene, renderer) {
   sun.target.position.copy(center);
   if (QUALITY.shadows) {
     sun.castShadow = true;
-    const mapSize = Math.min(QUALITY.shadowMapSize, renderer.capabilities.maxTextureSize);
-    sun.shadow.mapSize.set(mapSize, mapSize);
+    const [wide, high = wide] = [QUALITY.shadowMapSize].flat().map((n) => Math.min(n, renderer.capabilities.maxTextureSize));
+    sun.shadow.mapSize.set(wide, high);
     const e = s.shadowExtent;
     Object.assign(sun.shadow.camera, { left: -e, right: e, top: e, bottom: -e, near: 20, far: s.shadowFar });
     sun.shadow.bias = -0.0003;
@@ -55,32 +56,32 @@ export function setupLighting(scene, renderer) {
   const ready = sky.load().then((loaded) => { if (loaded) bakeEnvironment(); });
 
   /**
-   * Tighten the shadow camera around the given objects (in light space) so the whole shadow map
-   * is spent on the site instead of on empty forest. Call once after the model is added.
+   * Fits the sun's shadow map to what stands on the site, point by point and seen from the sun: every dot of the map goes to the
+   * plot, none to empty forest. What throws a shadow onto the plot from outside lies on the same rays, so `margin` (metres) is only
+   * there for cars, people and lamps beside the last wall. Call once after the model is added.
    */
-  function fitShadows(objects, margin = 22) {
+  function fitShadows(objects, margin = 3) {
     if (!sun.castShadow) return;
-    const box = new THREE.Box3();
-    objects.filter(Boolean).forEach((o) => box.expandByObject(o));
-    if (box.isEmpty()) return;
-    box.expandByScalar(margin);
     sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
-    const cam = sun.shadow.camera;
+    const cam = sun.shadow.camera, b = new THREE.Box3(), p = new THREE.Vector3(), m = new THREE.Matrix4();
     const view = new THREE.Matrix4().lookAt(sun.position, sun.target.position, cam.up).setPosition(sun.position).invert();
-    const p = new THREE.Vector3(), b = new THREE.Box3();
-    for (let i = 0; i < 8; i++) {
-      p.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(view);
-      b.expandByPoint(p);
+    for (const o of objects) {
+      o?.traverse((mesh) => {
+        const at = mesh.isMesh && mesh.geometry.attributes.position; if (!at) return;
+        mesh.updateWorldMatrix(true, false); m.multiplyMatrices(view, mesh.matrixWorld);
+        for (let i = 0; i < at.count; i++) b.expandByPoint(p.fromBufferAttribute(at, i).applyMatrix4(m));
+      });
     }
-    cam.left = b.min.x; cam.right = b.max.x; cam.bottom = b.min.y; cam.top = b.max.y;
+    if (b.isEmpty()) return;
+    cam.left = b.min.x - margin; cam.right = b.max.x + margin; cam.bottom = b.min.y - margin; cam.top = b.max.y + margin;
     cam.near = Math.max(1, -b.max.z - 260); // keep tall trees between the sun and the site as casters
     cam.far = -b.min.z + 40;
     cam.updateProjectionMatrix();
-    const texel = Math.max(b.max.x - b.min.x, b.max.y - b.min.y) / sun.shadow.mapSize.x;
+    const width = cam.right - cam.left, height = cam.top - cam.bottom, texel = Math.max(width / sun.shadow.mapSize.x, height / sun.shadow.mapSize.y);
     sun.shadow.normalBias = THREE.MathUtils.clamp(texel * 4, 0.12, 0.5);
     setSoftness(sun);
     renderer.shadowMap.needsUpdate = true;
-    return { width: b.max.x - b.min.x, height: b.max.y - b.min.y, texel };
+    return { width, height, depth: cam.far - cam.near, texel };
   }
 
   return { sun, sunDir, sky, ready, fitShadows };
@@ -89,12 +90,14 @@ export function setupLighting(scene, renderer) {
 /** A colour given as 0xrrggbb, or as linear [r, g, b] (which may go above 1). */
 export const colour = (c) => (Array.isArray(c) ? new THREE.Color().setRGB(...c) : new THREE.Color(c));
 
+const SKY_CODE = { dark: 0.08, high: 24, vivid: 2 }; // the same numbers as in skycode.py
 /**
  * The sky. Two pictures, both the full circle of compass bearings wide (left edge = north): `sky-dome` covers horizon to
- * zenith at low resolution, `sky-horizon` is a sharp strip from 1 degree below the horizon to 24 above (or CONFIG.sky.strip). Brightness is
- * stored as a cube root (1 = 36), so the dark blue and the bright cloud edges both keep fine steps.
+ * zenith at low resolution, `sky-horizon` is a sharp strip from 1 degree below the horizon to 24 above (or CONFIG.sky.strip). They hold the
+ * logarithm of the brightness and colours twice as strong as they are: a picture file has few steps, and with a cube root the
+ * squares of its compression showed as pink and violet tiles in the blue (written by tools/mockups/lib/skycode.py).
  * What cars, windows and water mirror is a third picture, `around`: the full panorama seen from the middle of the site,
- * with the buildings and trees in it.
+ * with the buildings and trees in it; its brightness is a cube root (1 = 36).
  * Until they arrive it is a plain gradient with a glow around the sun.
  */
 function createSky(sunDir) {
@@ -114,6 +117,7 @@ function createSky(sunDir) {
     fragmentShader: /* glsl */`
       uniform vec3 top, horizon, ground, sunDir, sun; uniform float gain, unit; uniform sampler2D tDome, tHorizon, tAround; varying vec3 vDir;
       vec3 decode(vec4 c) { return c.rgb * c.rgb * c.rgb * 36.0; }
+      vec3 sky(vec4 c) { float grey = dot(c.rgb, vec3(0.299, 0.587, 0.114)); return max(${SKY_CODE.dark.toFixed(3)} * (exp2((grey + (c.rgb - grey) / ${SKY_CODE.vivid.toFixed(2)}) * ${Math.log2(SKY_CODE.high / SKY_CODE.dark + 1).toFixed(5)}) - 1.0), 0.0); }
       void main() {
         vec3 d = normalize(vDir); float el = degrees(asin(clamp(d.y, -1.0, 1.0))), s = max(dot(d, sunDir), 0.0);
         #if defined( ENVIRONMENT ) && defined( AROUND )
@@ -121,9 +125,9 @@ function createSky(sunDir) {
         #endif
         #ifdef PICTURE
           float u = atan(d.x, -d.z) / 6.2831853;
-          vec3 c = decode(textureLod(tDome, vec2(u, clamp(1.0 - el / 90.0, 0.002, 0.998)), 0.0));
+          vec3 c = sky(textureLod(tDome, vec2(u, clamp(1.0 - el / 90.0, 0.002, 0.998)), 0.0));
           #ifndef ENVIRONMENT
-            vec3 low = decode(textureLod(tHorizon, vec2(u, clamp((${high} - el) / (${high} - (${low})), 0.004, 0.99)), 0.0));
+            vec3 low = sky(textureLod(tHorizon, vec2(u, clamp((${high} - el) / (${high} - (${low})), 0.004, 0.99)), 0.0));
             c = mix(low, c, smoothstep(${high} - 6.0, ${high} - 1.0, el));
           #endif
         #else
@@ -137,6 +141,9 @@ function createSky(sunDir) {
           ${CONFIG.sky.halo ? 'c += sun * (0.9 * pow(max(s, 0.0), 2600.0) + 0.16 * pow(max(s, 0.0), 260.0)); // its glow, where there is no bloom' : ''}
         #endif
         gl_FragColor = vec4(c, 1.0);
+        #ifndef ENVIRONMENT
+          ${SQUEEZE}
+        #endif
       }`,
   });
   const sphere = new THREE.SphereGeometry(1, 48, 24);
@@ -189,13 +196,14 @@ function installSunCheck() {
  * Distance-based soft shadows (PCSS): for each lit point, find the average depth of whatever blocks the sun
  * nearby, then blur the shadow edge in proportion to the gap between blocker and receiver — crisp under a
  * car or at the foot of a wall, soft where a treetop's shadow lands far below.
- * Replaces the fixed-width filter inside three.js' getShadow() for directional and spot lights. Fully lit points and points
- * in full shade stop after the first few samples; only the half shade in between takes them all. All comparisons with neighbouring
+ * Replaces the fixed-width filter inside three.js' getShadow() for directional and spot lights. Places in full sun or full shade
+ * stop after the search for blockers; only the half shade in between is worked out further. All comparisons with neighbouring
  * pixels stand outside of the branches: inside them, graphics drivers would work out both sides.
- * The two numbers the shader needs arrive packed in the light's `shadow.radius` (see setSoftness).
+ * The widest blur and the softness arrive packed in the light's `shadow.radius` (see setSoftness). QUALITY.softShadows = how much is looked at:
+ * [half the side of the wide grid that looks for blockers, of the fine one, radius of the filter in dots of the map before it skips some].
+ * CONFIG.shadows.gap = how far in front of a surface something must be to shade it, as a share of the map's depth.
  */
 function installSoftShadows() {
-  const [blockers, taps] = QUALITY.softShadows;
   const chunk = THREE.ShaderChunk.shadowmap_pars_fragment;
   const fnHook = '	float getShadow(', bodyHook = 'bool frustumTest = inFrustum && shadowCoord.z <= 1.0;';
   if (!chunk.includes(fnHook) || !chunk.includes(bodyHook)) {
@@ -216,110 +224,68 @@ function installSoftShadows() {
 		four += dFdy( four ) * dFdy( cell.y ) * ( 0.5 - cell.y );
 		return mix( three, four, cell.z );
 	}`;
-  const shared = /* glsl */`
-	float softNoise( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) ); }
+  const soft = ([around, close, reach], width = 2 * Math.ceil(2 * reach) + 2, gap = (CONFIG.shadows.gap ?? 0.0004).toFixed(6), high = 'softFar') => /* glsl */`
 	${cells}
-	vec2 softDisk( float i, float count, float turn ) { float a = floor( i ) * 2.39996323 + turn; return vec2( cos( a ), sin( a ) ) * sqrt( ( i + 0.125 ) / count ); }
+	float softFar( float cone ) { return smoothstep( 1.5, 4.0, cone ); } // does a thing belong to the far layer, if it blurs over this many dots?
+	// Every pixel looks at the same dots of the shadow map, a grid that is fixed to the map, and gives each a weight that changes smoothly with its
+	// distance. So neither the dots nor the grid show up on a plain wall, nothing is grainy, and nothing crawls when the camera moves.
 	float softShadow( sampler2D map, vec2 mapSize, float packed, vec3 coord, bool asked ) {
-		float maxR = floor( packed ) / 16384.0; // widest blur, in shadow-map UV
-		float spread = fract( packed );           // UV of blur per unit of depth between blocker and receiver
-		float texel = 1.0 / mapSize.x;
-		// each pixel of a block turns the pattern and shifts it, so together they cover the disk evenly; from block to block it turns
-		// only a little: neighbours then make the same small error, which shows as a smooth change instead of grain
-		vec3 cell = softCell(), dx = dFdx( coord ), dy = dFdy( coord ); float k = ( cell.x + 2.0 * cell.y ) / ( 3.0 + cell.z );
-		// seen from close by, where a block is smaller than a dot of the map, it does not turn at all: under trees every block would find other gaps between the leaves
-		float turn = softNoise( floor( gl_FragCoord.xy * 0.5 ) ) * 0.12 * smoothstep( 0.25, 1.0, length( dx.xy ) / texel ) + k * 6.2831853;
+		float maxR = floor( packed ) / 16384.0 * mapSize.x, spread = fract( packed ) * mapSize.x; // in dots of the map: the widest blur, and the blur per unit of depth between blocker and receiver
+		vec3 cell = softCell(), dx = dFdx( coord ), dy = dFdy( coord ); int own = int( cell.x + 2.0 * cell.y ), n = cell.z > 0.5 ? 4 : 3; // the pixels of a block share the dots
+		vec2 at = coord.xy * mapSize - 0.5, last = mapSize - 1.0, mean = softShare( at, cell ), way = at - mean; float z = softShare( coord.zz, cell ).x;
+		if ( max( abs( way.x ), abs( way.y ) ) < 12.0 ) at = mean; else { z = coord.z; way = vec2( 0.0 ); } // and they look from one place, except across the outline of a thing
 		// Depth slope of the surface being shaded, so a wide filter on a hillside does not shadow itself.
 		float det = dx.x * dy.y - dx.y * dy.x;
 		vec2 slope = abs( det ) > 1e-12 ? vec2( dy.y * dx.z - dx.y * dy.z, dx.x * dy.z - dy.x * dx.z ) / det : vec2( 0.0 );
+		// but not steeper than shadows.steepest in the config (2 = the sun meets it at 27 degrees): facets of round things can lie along the rays, and with their endless slope they would see no shadow at all
+		slope *= min( 1.0, ${(CONFIG.shadows.steepest ?? 2.5).toFixed(2)} / max( length( slope * mapSize.x / mapSize ), 1e-6 ) ) / mapSize;
 		// room for the steps of the shadow map on surfaces the sun only grazes: they must not shade themselves
-		float margin = 0.0004 + ( abs( slope.x ) + abs( slope.y ) ) * texel;
-		float sum = 0.0, hits = 0.0;
-		if ( asked ) for ( int i = 0; i < ${blockers}; i ++ ) {
-			vec2 o = softDisk( float( i ) + k, ${blockers}.0, turn ) * maxR * 0.6;
-			float d = unpackRGBAToDepth( textureLod( map, coord.xy + o, 0.0 ) ); // explicit LOD: no screen-space gradients inside a loop
-			if ( d < coord.z + clamp( dot( slope, o ), -0.02, 0.02 ) - margin ) { sum += d; hits += 1.0; }
-		}
-		vec2 both = softShare( vec2( sum, hits ), cell ); sum = both.x; hits = both.y;
-		float lit = 1.0;
-		if ( hits > 0.1 ) {
-			float radius = clamp( ( coord.z - sum / hits ) * spread, texel * 1.25, maxR );
-			lit = 0.0; // everything near is blocked: full shade, no need to look closer
-			if ( hits < ${blockers}.0 - 0.1 || radius > maxR * 0.6 ) {
-				for ( int i = 0; i < ${taps}; i ++ ) {
-					vec2 o = softDisk( float( i ) + k, ${taps}.0, turn + 0.7 ) * radius;
-					lit += step( coord.z + clamp( dot( slope, o ), -0.02, 0.02 ) - margin + 0.0004, unpackRGBAToDepth( textureLod( map, coord.xy + o, 0.0 ) ) );
-				}
-				lit /= ${taps}.0;
+		float margin = ${gap} + abs( slope.x ) + abs( slope.y ), pixel = min( sqrt( max( dot( dx.xy * mapSize, dx.xy * mapSize ), dot( dy.xy * mapSize, dy.xy * mapSize ) ) ), 12.0 );
+		// What stands between this place and the sun: a wide grid, and a fine one in the middle for thin things close by. It comes in two layers, which
+		// share the light: near things (their blur would be narrower than some dots of the map) and far ones, like leaves. The map only knows the topmost thing at every dot, so
+		// what the near layer does behind a leaf is taken from the dots around it.
+		vec3 found = vec3( 0.0 ); vec4 near = vec4( 0.0 ), nearLean = vec4( 0.0 ), lean = vec4( 0.0 );
+		if ( asked ) for ( int pass = 0; pass < 2; pass ++ ) {
+			float gap = pass > 0 ? 1.0 : max( 1.0, floor( maxR * ${(0.6 / (around - 1)).toFixed(4)} ) ), far = gap * ( pass > 0 ? ${(close - 1).toFixed(1)} : ${(around - 1).toFixed(1)} ); vec2 first = floor( at / gap );
+			for ( int i = own, side = pass > 0 ? ${2 * close} : ${2 * around}; i < side * side; i += n ) {
+				vec2 spot = ( first + vec2( float( i % side ), float( i / side ) ) - float( side / 2 - 1 ) ) * gap, o = spot - at;
+				float away = length( o ), w = clamp( ( far - away ) / gap , 0.0, 1.0 ), k = pass > 0 ? max( 1.0 - away * away / ${(Math.min(2.68, close - 0.05) ** 2).toFixed(3)}, 0.0 ) : 0.0;
+				if ( w + k <= 0.0 ) continue;
+				float above = z + clamp( dot( slope, o ), -0.02, 0.02 ) - margin - unpackRGBAToDepth( texelFetch( map, ivec2( clamp( spot, vec2( 0.0 ), last ) ), 0 ) ), cone = above * spread, high = ${high}( cone );
+				vec2 low = ( 1.0 - high ) * vec2( step( -${gap}, above ), 1.0 ); if ( pass > 0 ) { near.xy += k * low; if ( k > 0.0 ) nearLean += vec4( o * low.x, o * low.y ); } else near.zw += w * low;
+				found.xy += w * high * clamp( cone - away + 1.5, 0.0, 1.0 ) * vec2( 1.0, above ); found.z += w * low.y; // only what lies inside the sun's cone counts
 			}
 		}
-		return clamp( softShare( vec2( lit ), cell ).x, 0.0, 1.0 );
-	}
-
-`;
-  // Optional (CONFIG.shadows.steady), tuned for crisp shadows seen from close by (Good Hope): the four pixels of a block each take every
-  // fourth point of one large pattern and all get the same mean, on graphics chips with coarse as well as with fine derivatives.
-  const steady = /* glsl */`
-	vec2 softTeam( vec2 v ) { // mean of a value over the 2 x 2 pixels
-		vec2 s = mod( floor( gl_FragCoord.xy ), 2.0 ) * 2.0 - 1.0;
-		return ( dFdy( dFdx( v * s.x ) * s.y ) + dFdx( dFdy( v * s.y ) * s.x ) ) * 0.125;
-	}
-	${cells}
-	float softNoise( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) ); }
-	vec2 softDisk( int i, float count, float turn ) {
-		float a = float( i ) * 2.39996323 + turn;
-		return vec2( cos( a ), sin( a ) ) * sqrt( ( float( i ) + 0.5 ) / count );
-	}
-	float softShadow( sampler2D map, vec2 mapSize, float packed, vec3 coord, bool asked ) {
-		float maxR = floor( packed ) / 16384.0; // widest blur, in shadow-map UV
-		float spread = fract( packed );           // UV of blur per unit of depth between blocker and receiver
-		float texel = 1.0 / mapSize.x;
-		vec2 team = mod( floor( gl_FragCoord.xy ), 2.0 ); int own = int( team.x + 2.0 * team.y ); float turn = softNoise( floor( gl_FragCoord.xy * 0.5 ) ) * 0.12; // from block to block it turns only a little: neighbours then make the same small error, which shows as a smooth change instead of grain
-		// Depth slope of the surface being shaded, so a wide filter on a hillside does not shadow itself.
-		vec3 dx = dFdx( coord ), dy = dFdy( coord );
-		float det = dx.x * dy.y - dx.y * dy.x;
-		vec2 slope = abs( det ) > 1e-12 ? vec2( dy.y * dx.z - dx.y * dy.z, dx.x * dy.z - dy.x * dx.z ) / det : vec2( 0.0 );
-		float sum = 0.0, hits = 0.0;
-		if ( asked ) for ( int i = 0; i < ${blockers}; i ++ ) {
-			vec2 o = softDisk( i * 4 + own, ${blockers * 4}.0, turn ) * maxR * 0.6;
-			float d = unpackRGBAToDepth( textureLod( map, coord.xy + o, 0.0 ) ); // explicit LOD: no screen-space gradients inside a loop
-			float ref = coord.z + clamp( dot( slope, o ), -0.004, 0.004 );
-			if ( d < ref - ${(CONFIG.shadows.gap ?? 0.0004).toFixed(6)} ) { sum += d; hits += 1.0; }
-		}
-		vec2 lit = vec2( 1.0 ); float radius = texel, slit = 0.0; vec2 team2 = softTeam( vec2( sum, hits ) ); sum = team2.x; hits = team2.y; // lit = the sun that comes through, out of how much
-		vec3 cell = softCell(), mid = coord + dx * ( 0.5 - team.x ) + dy * ( 0.5 - team.y ); // the middle of the four pixels
-		bool blocked = hits > 0.01, crisp = false, all = false;
-		bool wide = softTeam( vec2( max( dot( dx.xy, dx.xy ), dot( dy.xy, dy.xy ) ) ) ).x > texel * texel * 6.0; // far away one pixel covers many dots of the map: the points are spread over all of it, or thin stripes of shade turn into a flickering pattern
-		if ( blocked ) { lit.x = 0.0; radius = clamp( ( mid.z - sum / hits ) * spread, texel * 2.2, maxR ); crisp = radius < texel * 2.3 && ! wide; all = ! crisp && hits > ${blockers}.0 - 0.01 && radius <= maxR * 0.6; }
-		// everything near seems to be blocked: full shade, no need to look closer. Unless a first look with the fine pattern finds a slit that the sun shines through
-		if ( all ) for ( int i = 0; i < ${taps}; i += ${Math.ceil(taps / 5)} ) {
-			vec2 o = softDisk( i * 4 + own, ${taps * 4}.0, turn + 1.7 ) * radius;
-			slit += step( coord.z + clamp( dot( slope, o ), -0.004, 0.004 ), unpackRGBAToDepth( textureLod( map, coord.xy + o, 0.0 ) ) );
-		}
-		slit = softTeam( vec2( slit ) ).x;
-		if ( blocked && ( ! all || slit > 0.01 ) ) {
-			if ( crisp ) { // 6 x 6 dots of the map, which count less the further away they are, shared out among the pixels. That is exact: no grain, and the dots themselves do not show
-				vec2 at = mid.xy * mapSize - 0.5, first = floor( at ) - 2.0; lit = vec2( 0.0 );
-				for ( int i = int( cell.x + 2.0 * cell.y ), n = cell.z > 0.5 ? 4 : 3; i < 36; i += n ) {
-					vec2 spot = first + vec2( float( i % 6 ), float( i / 6 ) ), o = spot - at, k = max( 1.0 - o * o / 9.0, 0.0 ); float w = k.x * k.x * k.y * k.y;
-					lit += w * vec2( step( mid.z + clamp( dot( slope, o * texel ), -0.004, 0.004 ), unpackRGBAToDepth( textureLod( map, ( spot + 0.5 ) * texel, 0.0 ) ) ), 1.0 );
+		found.xy = softShare( found.xy, cell ); found.z = softShare( found.zz, cell ).x; near = vec4( softShare( near.xy, cell ), softShare( near.zw, cell ) );
+		vec2 lit = vec2( 0.0, 1.0 ); float radius = 2.2;
+		if ( found.x > 1e-4 ) {
+			radius = clamp( found.y / found.x * spread, 2.2, maxR ); // narrower than about two dots of the map on either side, the dots themselves would show as steps
+			float open = max( min( found.z * float( n ), 1.0 ), smoothstep( 0.42, 0.6, radius / maxR ) ); // 0: everything around is blocked. Full shade, no need to look closer
+			if ( open > 1e-3 ) {
+				// for a wide blur every second, fourth, … dot; the dots that the next wider grid leaves out fade away before it takes over
+				radius = max( radius * 1.22, pixel * 1.4 ); float level = max( 0.0, log2( radius / ${reach.toFixed(2)} ) ), gap = exp2( floor( level ) ), fade = 1.0 - fract( level ); vec2 first = floor( at / gap ); lit = vec2( 0.0 );
+				for ( int i = own; i < ${width * width}; i += n ) {
+					vec2 k = first + vec2( float( i % ${width} ), float( i / ${width} ) ) - ${(width / 2 - 1).toFixed(1)}, spot = k * gap, o = spot - at; float w = 1.0 - dot( o, o ) / ( radius * radius );
+					if ( w <= 0.0 ) continue;
+					vec2 odd = mod( k, 2.0 ); float part = odd.x + odd.y > 0.5 ? fade : 1.0;
+					float above = z + clamp( dot( slope, o ), -0.02, 0.02 ) - margin + ${gap} - unpackRGBAToDepth( texelFetch( map, ivec2( clamp( spot, vec2( 0.0 ), last ) ), 0 ) );
+					vec2 light = part * vec2( 1.0 - ${high}( above * spread ), 1.0 ); lit += w * light; lean += vec4( o * light.x, o * light.y );
 				}
-			} else {
-				for ( int i = 0; i < ${taps}; i ++ ) {
-					vec2 q = fract( float( i * 4 + own ) * vec2( 0.7548777, 0.5698403 ) ) - 0.5, o = softDisk( i * 4 + own, ${taps * 4}.0, turn + 1.7 ) * radius + dx.xy * q.x + dy.xy * q.y;
-					lit.x += step( coord.z + clamp( dot( slope, o ), -0.004, 0.004 ), unpackRGBAToDepth( textureLod( map, coord.xy + o, 0.0 ) ) );
-				}
-				lit.y = ${taps}.0;
+				lit.x *= open; lean.xy *= open;
 			}
-		}
-		// share the result with the three pixels next to this one: four times the samples, a quarter of the grain
-		vec2 exact = softShare( lit, cell ), loose = softTeam( lit ); lit = crisp ? exact : loose;
-		return clamp( lit.x / max( lit.y, 1e-4 ), 0.0, 1.0 );
+			float seen = min( found.x * float( n ), 1.0 ); lit.x = mix( lit.y, lit.x, seen ); lean.xy = mix( lean.zw, lean.xy, seen ); // the first leaf that comes into sight starts to shade gradually
+		} else lit.x = 1.0;
+		lit = softShare( lit, cell );
+		// The block has looked from one place. How the shade changes from there (the weights' slope, 2 o / radius²) gives every pixel its own; without it the blocks show as a fine grid.
+		lean *= 2.0 / ( radius * radius ); lean = vec4( softShare( lean.xy + 99.0, cell ), softShare( lean.zw + 99.0, cell ) ) - 99.0; nearLean = vec4( softShare( nearLean.xy + 99.0, cell ), softShare( nearLean.zw + 99.0, cell ) ) - 99.0; // softShare only takes what is above zero
+		float off = max( length( way ), 1e-4 ); vec2 a = way * min( 1.0, 0.7 * radius / off ), b = way * min( 1.0, ${(Math.min(2.68, close - 0.05) / 2).toFixed(3)} / off ) * ${(2 / Math.min(2.68, close - 0.05) ** 2).toFixed(4)};
+		lit += vec2( dot( lean.xy, a ), dot( lean.zw, a ) ); near.xy = max( near.xy + vec2( dot( nearLean.xy, b ), dot( nearLean.zw, b ) ), 0.0 );
+		return clamp( lit.x / max( lit.y, 1e-4 ), 0.0, 1.0 ) * ( 1.0 - min( ( near.x + 0.2 * near.z / max( near.w, 1e-4 ) ) / ( near.y + 0.2 ), 1.0 ) );
 	}
 
 `;
   THREE.ShaderChunk.shadowmap_pars_fragment = chunk
-    .replace(fnHook, (CONFIG.shadows.steady ? steady : shared) + fnHook)
+    .replace(fnHook, soft(QUALITY.softShadows) + fnHook)
     .replace(bodyHook, `return mix( 1.0, softShadow( shadowMap, shadowMapSize, shadowRadius, shadowCoord.xyz, sunAsked && inFrustum && shadowCoord.z <= 1.0 ), shadowIntensity );
 		bool frustumTest = false;`);
 }
@@ -331,10 +297,31 @@ function installSoftShadows() {
  */
 export function setSoftness(sun, sh = CONFIG.shadows) {
   if (!QUALITY.softShadows) return;
-  const cam = sun.shadow.camera;
-  const width = ((cam.right - cam.left) + (cam.top - cam.bottom)) / 2;
+  const cam = sun.shadow.camera, size = sun.shadow.mapSize;
+  const width = ((cam.right - cam.left) / size.x + (cam.top - cam.bottom) / size.y) / 2 * size.x; // metres per dot of the map, times its dots from left to right
   const spread = Math.min(0.999, ((cam.far - cam.near) * sh.softness) / width);
   sun.shadow.radius = Math.max(1, Math.round((sh.maxBlur / width) * 16384)) + spread;
+}
+
+/**
+ * Phones: a plain filter of sixteen dots of the map, but with smooth weights (a cubic curve both ways). three.js' own takes as many and
+ * weighs them nearly alike, so every dot of the map showed as a step along the shadow of an eave.
+ */
+function installRoundShadows() {
+  const C = THREE.ShaderChunk, name = 'shadowmap_pars_fragment', from = C[name].indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )'), to = C[name].indexOf('#elif defined( SHADOWMAP_TYPE_VSM )', from);
+  if (from < 0 || to < 0) { console.warn('Shadows keep the filter of three.js: this version has a different shadow shader.'); return; }
+  C[name] = `${C[name].slice(0, from)}#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
+
+			vec2 at = shadowCoord.xy * shadowMapSize - 0.5, first = floor( at ), t = at - first, s = 1.0 - t;
+			vec4 wx = vec4( s.x * s.x * s.x, 4.0 + t.x * t.x * ( 3.0 * t.x - 6.0 ), 4.0 + s.x * s.x * ( 3.0 * s.x - 6.0 ), t.x * t.x * t.x ) / 6.0;
+			vec4 wy = vec4( s.y * s.y * s.y, 4.0 + t.y * t.y * ( 3.0 * t.y - 6.0 ), 4.0 + s.y * s.y * ( 3.0 * s.y - 6.0 ), t.y * t.y * t.y ) / 6.0;
+			shadow = 0.0;
+			for ( int j = 0; j < 4; j ++ ) {
+				vec4 row; for ( int i = 0; i < 4; i ++ ) row[ i ] = texture2DCompare( shadowMap, ( first + vec2( float( i ), float( j ) ) - 0.5 ) / shadowMapSize, shadowCoord.z );
+				shadow += dot( row, wx ) * wy[ j ];
+			}
+
+		${C[name].slice(to)}`;
 }
 
 let atmosphereInstalled = false;
@@ -380,5 +367,6 @@ function installAtmosphere() {
   THREE.ShaderChunk.fog_fragment = /* glsl */`
     #ifdef USE_FOG
       gl_FragColor.rgb = haze(gl_FragColor.rgb, vFogWorld) * fogColor; // white, unless the outside is to look darker (Good Hope, seen from a room)
-    #endif`;
+    #endif
+    ${SQUEEZE}`;
 }

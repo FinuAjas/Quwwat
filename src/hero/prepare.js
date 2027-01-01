@@ -50,10 +50,11 @@ export function createPreparation({ renderer, scene, camera, post }) {
   // ---- drawing things once, where nobody sees it ----
   const LAYER = 30, view = new THREE.PerspectiveCamera(), small = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: QUALITY.msaa, resolveDepthBuffer: false }); view.layers.set(LAYER); scene.traverse((o) => { if (o.isLight) o.layers.enable(LAYER); });
   function once(o, cut) {
-    const chain = [], { frustumCulled, count } = o, { mask } = o.layers, auto = scene.matrixWorldAutoUpdate, before = renderer.getRenderTarget(), local = renderer.localClippingEnabled;
+    const chain = [], { frustumCulled, count } = o, { mask } = o.layers, auto = scene.matrixWorldAutoUpdate, before = renderer.getRenderTarget(), local = renderer.localClippingEnabled, { needsUpdate } = renderer.shadowMap;
+    renderer.shadowMap.needsUpdate = false; // a shadow map drawn now would show this one thing only
     for (let p = o; p && p !== scene; p = p.parent) { chain.push([p, p.visible]); p.visible = true; } o.frustumCulled = false; o.layers.enable(LAYER); if (count === 0) o.count = 1;
     scene.matrixWorldAutoUpdate = false; renderer.localClippingEnabled = cut; renderer.setRenderTarget(small);
-    try { renderer.render(scene, view); } finally { renderer.setRenderTarget(before); renderer.localClippingEnabled = local; scene.matrixWorldAutoUpdate = auto; if (count === 0) o.count = 0; o.layers.mask = mask; o.frustumCulled = frustumCulled; for (const [p, v] of chain) p.visible = v; }
+    try { renderer.render(scene, view); } finally { renderer.setRenderTarget(before); renderer.localClippingEnabled = local; renderer.shadowMap.needsUpdate = needsUpdate; scene.matrixWorldAutoUpdate = auto; if (count === 0) o.count = 0; o.layers.mask = mask; o.frustumCulled = frustumCulled; for (const [p, v] of chain) p.visible = v; }
   }
 
   /** Resolves when the graphics card has done what it was asked so far. (Any question to it before that would hold up the page.) */

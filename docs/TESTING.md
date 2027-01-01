@@ -6,6 +6,128 @@ forward until they are fixed.
 
 ---
 
+## Run 9 — 2027-01-01
+
+**Build:** branch `claude/quirky-faraday-ml6415`, after pull request 27: a complete test of all five pages and both 3D models, and everything fixed that was
+found. Most of it concerns the quality of the picture in the 3D models.
+**Pages:** `index.html`, `mountain-courtyard.html`, `good-hope-flats.html`, `about.html`, `contact.html`, each with and without 3D.
+**Viewports:** 13 sizes from 320×568 to 2560×1440, phones with three pixels per point, upright and sideways. **Tiers:** ultra, high, mid, low, and low for phones with little memory.
+**Note:** as in Runs 7 and 8, scripted in headless Chromium **without a graphics card**: no frame rates. The views of both models were also drawn with a second graphics driver
+(Mesa's OpenGL), because each driver forgives other mistakes.
+
+### Fixes in both 3D models
+
+| Fix | Files |
+|---|---|
+| On phones the picture was drawn with too few pixels and with jagged edges, and power saving was mistaken for a slow device, which made it blurred for good. The speed control now counts whether pictures come in step with the screen, recognises power saving, and gives sharpness back as soon as it can. | `src/hero/performance.js`, `src/hero/post.js`, `src/hero/tier.js` |
+| Shadows had grain in them or hard steps. They are now drawn in two layers, near things and distant leaves, soft and without grain. | `src/hero/lighting.js`, `src/goodhope/light.js` |
+| Patterns on ground and walls broke up into blocks of 2×2 pixels close up. | `src/hero/ground.js`, `src/goodhope/shell.js` |
+| Lawns were a flat picture from eye level. Real blades of grass stand near the camera now, on phones too. | `src/hero/lawn.js`, `src/goodhope/lawn.js` |
+| Leaves of hedges and shrubs were squares close up. | `src/hero/garden.js`, `src/goodhope/plants.js` |
+| People: headscarves looked like hoods with holes, some had the colour of skin; gold borders and hairlines were blurred; shoes stood in the ground; cloth was crumpled or torn at sleeves and hems. | `tools/mockups/lib/drape.py`, `tools/mockups/lib/tidy.py`, `tools/live3d/people_prep.py`, `tools/goodhope3d/people.py` |
+| A phone that ran out of memory while loading tried the same again and failed again. It now gets a lighter model the next time, and pictures with a button if that fails, too. The same when the rooms of Good Hope are too much for it. | `src/hero/tier.js`, `src/hero/main.js`, `src/goodhope/main.js`, `src/goodhope/app.js` |
+| When the device took its graphics memory back, the picture stayed black. Now a message with a button appears. | `src/hero/app.js`, `src/goodhope/app.js` |
+| Trunks stood on the ground like posts, and hovered on slopes. They end in root feet that reach into it. | `tools/live3d/pack_near.py` |
+| The blue of the sky showed pink and violet tiles on phones, and small scraps of cloud looked like bits of paper. | `tools/mockups/lib/skycode.py`, `tools/mockups/lib/cloudsky.py`, `src/hero/lighting.js` |
+| Cars looked like toys from close by: sunlight leaked through the bodywork onto the tyres, long stray triangles ran through every car, lower edges were ragged, lamps and windows flat, hubs and posts beside the windscreen missing, black tyres grey, white and red paint burnt out. They are rebuilt, and a finer set of them is loaded when somebody comes near. | `tools/mockups/lib/cars.py`, `tools/live3d/cars_live.py`, `cars_lod.mjs`, `cars_split.py`, `cars_ao.py`, `src/hero/cars.js` |
+| The soft edge of a shadow on a wall showed a fine grid of 2×2 pixels. | `src/hero/lighting.js` |
+| Black marks on some clothes, and toes that came through long hems. | `tools/mockups/lib/tidy.py`, `tools/live3d/people_prep.py`, `tools/goodhope3d/people.py` |
+| From further away than 45 m on phones and 70 m on computers, cars were a heap of black and white shards, in every view of the whole site. Their simple shapes are made from a plain body of their own now (at most 1.7 cm off), lamps and windows are as bright as on the detailed cars, and `cars.glb` got smaller. | `tools/mockups/lib/cars.py`, `tools/live3d/cars_live.py`, `cars_split.py`, `cars_lod.mjs`, `src/hero/cars.js` |
+| The side mirrors of all three cars hung in the air, 9 to 11 cm beside the door. They stand on a foot now. The sun shone into the wheel arches of cars that drive. | `tools/live3d/cars_live.py`, `src/hero/cars.js` |
+
+### Fixes in Mountain Courtyard's model
+
+| Fix | Files |
+|---|---|
+| Trees in the near distance were flat photographs, on phones all of them. Real branches and leaves now reach much further, as bright as the photographs they replace. | `src/hero/forest.js`, `src/hero/trees.js`, `tools/live3d/match.py` |
+| Rocks were full of odd bright facets. | `tools/live3d/rocks_smooth.py` |
+| The ground looked like camouflage from above, with a seam around the plot. Roadsides were hard plates. | `src/hero/ground.js` |
+| Earth lay on 22 m² of lanes and 17 m² of kerbs, up to 3 m deep beside West Pergola Gate. It is cut back, and low stone walls hold the banks. | `tools/live3d/road_banks.py` |
+| Kerbs stopped short at junctions; roads that meet left a step. | `tools/live3d/kerb_ends.py`, `tools/live3d/road_ramps.mjs` |
+| Walls lost their shade in still pictures, such as the small pictures of the views. | `src/hero/prepare.js` |
+| Names of places flew around before the first picture was there; some were cut off at the edge of the screen. | `src/hero/labels.js` |
+| Painted lines hovered over the asphalt and threw shadows of their own; most of their paint was worn off. | `tools/live3d/repairs.mjs`, `src/hero/ground.js` |
+| One could see under the veranda of the convention centre, sills lay black inside a roof, the barrier at Nellamkandi Gate had no post, a bush stood black inside a wall, and strips of earth cut through the walls. | `tools/live3d/repairs.mjs` |
+| Hairline gaps between sheets of asphalt and in the land, with a dark thread in the light beside them. 53 m of gaps and 59 open joints are closed. | `tools/live3d/repairs.mjs`, `tools/live3d/pack_light.py` |
+| Strips of earth beside the roads ended in sharp flakes. They fade into the grass. | `src/hero/ground.js` |
+| Stone and boundary walls had dark blotches like camouflage; roofs looked flat in the shade; timber, iron and steel were patchy. | `src/hero/surfaces.js` |
+| Parked cars stood so close that the mirrors of six pairs went through each other, in one pair the bodies, too. One car has another bay now, seven are turned round, some give way by up to 9 cm; the light on the ground there is worked out again. | `tools/live3d/cars_row.py` |
+| The shade of trees fell on walls and lawns in coarse steps, and not at all on rocks. | `src/hero/lighting.js`, `src/hero/trees.js` |
+| Shadows on the ground had pink, green and violet blotches from the compression of the picture. Its colours are stored relative to the sun's and three times stronger now: errors in the shade went from 4.1 % to 1.9 % on phones and from 3.1 % to 1.4 % on computers, at the same file size. | `tools/live3d/light_code.py`, `src/hero/ground.js` |
+| The flower arch of the wedding threw no shadow, and around the pool deck lay a black rim of an older version. Every spot whose things have moved since is worked out again; a new check finds such places. | `tools/live3d/ground_spots.py`, `tools/live3d/light_check.py` |
+| A potted palm grew through the edge of the roof by the pool, and the palm pots there were funnels without earth. | `tools/live3d/add_pots.py` |
+| Beside the garden of the long pergola, the lawn came through the strip of earth in sharp corners (14 m of hard edges, now 4 m), and grass grew on bare earth. `site.glb` got 17 KB smaller. | `tools/live3d/repairs.mjs`, `tools/live3d/export_site.mjs`, `tools/live3d/pack_kind.py` |
+| On phones, hedges and flowering shrubs further away than 22 m had few, oversized leaves with holes between them, and changed their shape visibly on the way closer; the wedding stage and the playground did so at 40 m. Shrubs are fuller at every distance, and both places show all their details from 75 m, as on computers. | `src/hero/garden.js`, `src/hero/details.js` |
+| The shadow of a car on the move was cut out of two boxes, with sharp corners. It has the rounded outline of the real car and a soft edge, like the shadows of the parked cars. | `src/hero/ground.js`, `tools/live3d/car_shade.py` |
+| From further away, only every second or third flower of the garlands at the wedding stage was drawn: they looked thin, and filled up while one came closer. They are full at every distance, and phones show real petals, too. | `src/hero/people.js`, `src/hero/blossoms.js`, `src/hero/details.js` |
+| Somebody standing right at the camera was dissolved into a pattern of dots. They fade softly. | `src/hero/people.js` |
+
+### Fixes in Good Hope's model
+
+| Fix | Files |
+|---|---|
+| The flame tree beside the path had a trunk with four sides and flat leaves. It has round wood, feathery leaves and flowers with five petals. | `tools/goodhope3d/wood.py`, `src/goodhope/plants.js` |
+| On phones the garden had simple trees only. | `src/goodhope/plants.js` |
+| Four tall palms stood on the paved drive, one of them in the side of the parked white car. They stand on the lawn beside it. | `tools/mockups/good-hope/house.py`, `public/goodhope3d/plants.*`, `walk.png`, `ground-near.webp` |
+| People sank into the footpath. The height of the ground is now measured from what is drawn. | `tools/goodhope3d/walkmap.py`, `src/goodhope/people.js` |
+| People were the same few dolls seen from close by; their detailed bodies now come on phones as well, once somebody is near. | `tools/goodhope3d/people.py`, `src/goodhope/people.js` |
+| Whoever had been in a room and went back outside saw the building paler and flatter than before, until the page was loaded again. The place and its light now change together behind the fade. Two quick presses could mix two places; only the last one counts. | `src/goodhope/tour.js` |
+
+### Fixes in the pages
+
+| Fix | Files |
+|---|---|
+| On the home page and the page of Mountain Courtyard the menu was gone as soon as one scrolled. It stays, as on the other three pages. | `index.html`, `mountain-courtyard.html` |
+| The logo of Mountain Courtyard was a small picture, blurred on sharp screens. It is the vector drawing from the project's own logo files now. | `public/assets/logos/mountain_courtyard_logo_white.svg` |
+| First pictures and photos were too small for the screens of today's phones, those of Good Hope by half. All are taken anew from the repaired models. | `public/assets/images/` |
+| An iPhone zoomed in at every field of the enquiry form; the field a check jumps to could end up under the menu. | `src/styles/pages.css` |
+| Links in the footer, the address lines and the button "Enquire Now" were too small for a finger on phones. | `src/styles/pages.css`, `src/styles/hero.css` |
+| Small golden titles, "optional", notes and example texts in fields were too pale to read well (contrast below 4.5 : 1). | `src/styles/pages.css` |
+| The text about Mountain Courtyard still promised something to read behind every label. The cards are gone since Run 8. | `mountain-courtyard.html` |
+| No "Skip to content" for keyboard users on the two pages that begin with the model of Mountain Courtyard. | `index.html`, `mountain-courtyard.html` |
+| The plan of Good Hope's plot was a small picture, too. It is drawn sharply on every screen. | `public/assets/images/good-hope/plot.svg`, `good-hope-flats.html` |
+| On a phone held sideways the model of Mountain Courtyard was 560 points high, more than the screen: the small pictures, the logo and a part of "Skip intro" lay below the edge, and iPhones showed the camera positions for upright phones. It is as high as the screen now, with everything within reach, and the camera keeps so much distance that a chosen place fits in between, with its label. | `src/styles/hero.css`, `src/hero/config.js`, `src/hero/hotspots.js`, `src/hero/labels.js`, `index.html`, `mountain-courtyard.html` |
+| On phones the same model fills the screen, and a finger on it turns the view, so there was hardly a way to the page below. An arrow at the bottom leads there. | `index.html`, `mountain-courtyard.html`, `src/styles/hero.css`, `src/styles/pages.css`, `src/hero/labels.js` |
+
+### Results
+
+| | Check | Result |
+|---|---|---|
+| ✅ | All functions of the five pages: links, menus with mouse, finger and keyboard, forms with right and wrong entries, answers, photos, map buttons, plans | 197 of 197 |
+| ✅ | Layout of the five pages in 13 sizes: nothing off screen, cut off, covered or too small for a finger; contrast; picture sizes | nothing open but first pictures that are a little soft on very large sharp screens |
+| ✅ | Whole visits with both models: start, every place, close views, tour, "reduce motion" | 7 of 7 (ultra, high, low) without errors |
+| ✅ | All 8 places of Mountain Courtyard: the camera ends where the place can be seen, starting from three views; no label covers another one or a button; the chosen place always shows its own, and its light goes out by itself | 24 of 24 and 8 of 8 each: desktop, phone upright and sideways |
+| ✅ | Labels whole inside the screen in about 30 views each: upright, sideways, beside the notch | 699 labels, none cut off |
+| ✅ | Good Hope: every way between outside, on foot, opened floors, rooms and lobby, and back: same light and camera as on a fresh page | 49 of 49 (before: 27) |
+| ✅ | Mountain Courtyard: four views before and after a tour through six places | the same picture, phone and desktop |
+| ✅ | Turning the phone while the models run | picture, size and lens right at once |
+| ✅ | The new arrow: tap and swipe, five sizes, both pages, with and without 3D | 15 of 15 |
+| ✅ | A crash while loading or later, graphics memory taken away, second crash | lighter model, then pictures with a button; both projects |
+| ✅ | Closest distance with the + button | 6.0 m in all four tiers |
+| ✅ | Moving cars, one full lap: wheels on the road, nobody and nothing in the way | |
+| ✅ | Second graphics driver (Mesa): both models outside, close up and in rooms | no errors, same pictures |
+| ✅ | `tools/validate-model.html`: 27 passed | 1 warning: 43 materials, budget 40 |
+| ✅ | Gzipped copies: same bytes as the originals in every situation | 6 situations |
+| ✅ | `python tools/build_assets.py --report` | desktop 8.5 MB of 11, phone 7.0 MB of 7; later, for close views: desktop 9.1 MB, phone 1.7 MB |
+
+#### Quality tiers
+
+| Tier | draw calls | triangles | right up close (6 m) |
+|---|---|---|---|
+| low (phone 390×844) | 97–276 | 0.96–2.39 M | 157–268, 2.18–2.69 M |
+| mid (1440×900) | 119–250 | 1.16–1.67 M | 198–282, 2.03–2.70 M |
+| high (1440×900) | 131–285 | 1.24–1.98 M | 225–295, 2.58–3.86 M |
+| ultra (1440×900) | 131–287 | 1.27–2.73 M | 225–295, 2.65–4.28 M |
+
+Counted like the table of Run 7. There are more triangles than in Run 8, because trees, shrubs and cars show their real shape further away; the speed control
+takes pixels away first where a device cannot keep up.
+
+### Open items (carry forward)
+
+As in Run 7. Frame rates on real phones and computers can only be measured there.
+
+---
+
 ## Run 8 — 2026-12-31
 
 **Build:** branch `claude/quirky-faraday-ml6415`, on top of Runs 5 to 7: what still looked wrong from the closest distance (6 m), and the info card taken out.

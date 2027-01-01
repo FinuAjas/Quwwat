@@ -14,24 +14,24 @@ const FILES = {
   // <files>
   all: {
     'birds.bin': 44,
-    'cars.glb': 221,
+    'cars.glb': 204,
     'cars.json': 13,
     'details-far.bin': 104,
     'details-far.json': 2,
     'ground-kind.png': 18,
-    'people.bin': 1136,
+    'people.bin': 1124,
     'people.json': 36,
     'places.bin': 85,
     'places.json': 1,
     'plants/low.bin': 52,
     'plants/low.json': 3,
     'plants/low.webp': 251,
-    'rocks.bin': 202,
+    'rocks.bin': 218,
     'rocks.json': 2,
-    'site.glb': 1276,
+    'site.glb': 1305,
     'sky/around.webp': 18,
     'sky/pool.webp': 26,
-    'sky/sky-dome.webp': 51,
+    'sky/sky-dome.webp': 58,
     'surface/caustics.webp': 24,
     'surface/ground-detail.webp': 104,
     'surface/noise.webp': 71,
@@ -63,24 +63,25 @@ const FILES = {
     'trees/trees.bin': 186,
   },
   full: {
-    'ground-light.webp': 608,
+    'ground-light.webp': 625,
     'ground-valley.webp': 347,
     'plants/bark.webp': 13,
-    'plants/trees.bin': 533,
+    'plants/trees.bin': 570,
     'plants/trees.json': 5,
     'plants/trees.webp': 244,
-    'sky/sky-horizon.webp': 118,
+    'sky/sky-horizon.webp': 130,
   },
   small: {
     'ground-light-small.webp': 216,
     'ground-valley-small.webp': 95,
-    'sky/sky-horizon-small.webp': 71,
+    'sky/sky-horizon-small.webp': 70,
   },
   // </files>
 };
 // Models are also stored gzipped, as <name>.gz, because many web hosts send .glb and .bin files uncompressed.
 const PACKED = new Set([
   // <packed>
+  'cars-near.glb',
   'cars.glb',
   'details-far.bin',
   'details-play-small.bin',
@@ -99,7 +100,7 @@ const PACKED = new Set([
 const ORDER = ['site.glb', 'trees/64/trees.json', 'trees/trees.bin', 'trees/64/', 'sky/sky-', 'plants/', 'places.', 'ground-kind', 'rocks.', 'people.', 'details-far.', 'cars.', 'birds.', ''];
 
 // The scene's own code, also written by the tool: preloaded in parallel instead of being discovered one import level at a time.
-const MODULES = [/* <modules> */'app.js', 'scene.js', 'lighting.js', 'hills.js', 'loader.js', 'prefetch.js', 'performance.js', 'prepare.js', 'terrainHeight.js', 'obstacles.js', 'controls.js', 'ui.js', 'hotspots.js', 'labels.js', 'capture.js', 'forest.js', 'trees.js', 'garden.js', 'cars.js', 'people.js', 'details.js', 'post.js', 'life.js', 'ground.js', 'surfaces.js', 'water.js', 'fountain.js', 'motion.js', 'config.js', 'assets.js', 'tier.js', 'shots.js', 'view.js', 'packed.js', 'blossoms.js'/* </modules> */];
+const MODULES = [/* <modules> */'app.js', 'scene.js', 'lighting.js', 'hills.js', 'loader.js', 'prefetch.js', 'performance.js', 'prepare.js', 'terrainHeight.js', 'obstacles.js', 'controls.js', 'ui.js', 'hotspots.js', 'labels.js', 'capture.js', 'forest.js', 'trees.js', 'garden.js', 'lawn.js', 'cars.js', 'people.js', 'details.js', 'post.js', 'life.js', 'ground.js', 'surfaces.js', 'water.js', 'fountain.js', 'motion.js', 'config.js', 'assets.js', 'tier.js', 'shots.js', 'view.js', 'packed.js', 'blossoms.js'/* </modules> */];
 // The same from the CDN.
 // Must match the import map in index.html and mountain-courtyard.html; a stale entry only costs a wasted request.
 const THREE_BASE = 'https://cdn.jsdelivr.net/npm/three@0.170.0/';

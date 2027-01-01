@@ -31,7 +31,7 @@ class Per(B.Person):
         leg=getattr(s,'leg',None); room=D.reach(s,hem,**k); sh=s.shell(leg,room) if leg or s.sh is None or room>.17 else s.sh; _,v,f=D.robe(s,hem,shell=sh,coll=[leg] if leg else None,**k); s.over=(v,f)
         vv,ff=D.solid(v,f); uv=D.cyl_uv(vv); lo,hi=vv[:,2].min(),vv[:,2].max(); uv[:,1]=(vv[:,2]-lo)/(hi-lo)*.94+.0 if edge else uv[:,1]; s.raw(vv,[ff],uv,m); return s
     def mundu(s,m,hem=.05): w=s.waist(); _,v,f=D.robe(s,hem,flare=.015,top=w+.05,skirt_ease=.022,ease=.022); s.cloth(v,f,m); return s
-    def hijab(s,m,**k): _,v,f,uv=D.scarf(s,over=s.over,seed=int(s.rng.integers(99)),**k); s.cloth(v,f,m,uv=uv); return s
+    def hijab(s,m,**k): v,f,uv=D.headscarf(s,s.over,seed=int(s.rng.integers(99)),**k); s.cloth(v,f,m,uv=uv); return s
     def pallu(s,m,side=1,width=.30):
         sh=D.Shell(H.zup(s.V),extra=s.over); v,f=D.shawl(s,sh,side,ease=.016,width=width); s.cloth(v,f,m,uv=s.puv); return s
     def buttons(s,n=9,c=(.80,.56,.18)):
@@ -60,7 +60,7 @@ if grp=='la': boy('k_swing_b',pose('chain','swing',neck=(-6,0,8),spine=(-7,0,0),
 if grp=='lb': girl('k_swing_g',pose('chain','swing',neck=(-6,0,-8),spine=(-7,0,0),**FIST),86,(.62,.05,.20),(.85,.70,.60),(.70,.62,.55),seated=True); girl('k_ride_g',pose('handle','ride',neck=(-4,0,12),spine=(4,0,0),**FIST),87,(.05,.30,.42),(.85,.80,.65),(.72,.70,.66),h=.14,seated=True)
 if grp=='lc': girl('k_run_g',pose('runs','run',neck=(-8,0,-8),spine=(8,0,0),curl=(50,50)),88,(.70,.42,.04),(.80,.20,.12),(.62,.12,.10),h=.32); girl('k_sit_g',pose('seat','swing',neck=(-4,0,14)),89,(.30,.10,.42),(.85,.75,.80),(.70,.66,.62),seated=True); girl('k_cheer_g',pose('up','stand',neck=(-12,0,-8),**OPEN),90,(.75,.62,.05),(.10,.35,.30),(.60,.56,.50),h=.28)
 if grp=='lh': girl('girl',pose('down','short',2.3,neck=(-6,0,-12)),33,(.72,.30,.045),(.85,.75,.55),(.75,.70,.62),h=.2)   # the girl of the mockups with smoother cuffs and hem
-if grp=='ld': kurta('w_push',pose('push','short',1.3,neck=(4,0,0),**OPEN),91,(.10,.22,.10),(.70,.55,.20),(.66,.60,.48),(.44,.20,.22),height=.5); kurta('w_hold',pose('lead','stand',1.3,neck=(14,0,18)),92,(.42,.09,.05),None,(.60,.52,.40),(.62,.56,.46),height=.52); boy('k_reach',pose('reach','short',neck=(-16,0,-8)),93,(.55,.75,1.),h=.0)
+if grp=='ld': kurta('w_push',pose('push','short',1.3,neck=(4,0,0),**OPEN),91,(.10,.22,.10),(.70,.55,.20),(.66,.60,.48),(.36,.15,.30),height=.5); kurta('w_hold',pose('lead','stand',1.3,neck=(14,0,18)),92,(.42,.09,.05),None,(.60,.52,.40),(.62,.56,.46),height=.52); boy('k_reach',pose('reach','short',neck=(-16,0,-8)),93,(.55,.75,1.),h=.0)
 def clap(n,f): # two copies of one person, hands apart and hands together
     for k in 'AB': f(n+k,pose('clap'+k,'sit',neck=(0,0,6 if n[-1] in '13' else -8),spine=(4,0,0),**OPEN))
 if grp=='le':

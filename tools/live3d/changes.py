@@ -48,7 +48,7 @@ def parts(folder, names):
     return z
 
 
-OVERLAYS = ('', '_fountain', '_fix', '_gate', '_gate2')      # the light of the buildings, later files over earlier ones; after a first change also:
+OVERLAYS = ('', '_fountain', '_fix', '_gate', '_gate2', '_banks')      # the light of the buildings, later files over earlier ones; after a first change also:
 CHANGED = ('_near', '_garden')
 
 

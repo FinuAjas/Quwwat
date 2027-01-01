@@ -1,8 +1,9 @@
 // raw/people_src -> raw/people_lod : three nested levels of detail per body (each level uses vertices of the finer one)
+// node people_lod.mjs [source] [target] [triangles of the three levels: 12000,2600,700]   (without: the people of Mountain Courtyard; children get three quarters)
 // Errors in the face count FACE times (its colours and the hair around it 4 times), fading out around it: eyes, nose and mouth keep their shape while the clothes get simpler.
 import { LIVE, WEB } from './live_paths.mjs';
 import { MeshoptSimplifier as S } from 'meshoptimizer'; import fs from 'node:fs'; await S.ready; S.useExperimentalFeatures=true;
-const D=LIVE+'raw/', J=JSON.parse(fs.readFileSync(D+'people_src.json')), B=fs.readFileSync(D+'people_src.bin'), AB=B.buffer.slice(B.byteOffset,B.byteOffset+B.length);
+const [,,SOURCE=LIVE+'raw/people_src',TARGET=LIVE+'raw/people_lod',COUNTS]=process.argv, J=JSON.parse(fs.readFileSync(SOURCE+'.json')), B=fs.readFileSync(SOURCE+'.bin'), AB=B.buffer.slice(B.byteOffset,B.byteOffset+B.length);
 const FACE=10, HAIR=4, COLOUR=4;
 /** Skin under the hair steps 8 mm inwards, so that it cannot come through once both are simplified (above the ears: `above`). */
 function tuck(pos,nor,kind,n,above){ const cell=.012, G=new Map(), key=(x,y,z)=>(Math.floor(x/cell)+500)*1e6+(Math.floor(y/cell)+500)*1e3+Math.floor(z/cell);
@@ -15,7 +16,7 @@ function soften(c,idx,kind,n,times){ for(let r=0;r<times;r++){ const q=new Float
  for(let i=0;i<n;i++) if(w[i]) for(let k=0;k<3;k++) c[i*3+k]=(c[i*3+k]*w[i]*.5+q[i*3+k])/(w[i]*1.5); } }
 const out={}, parts=[]; let at=0; const put=(a)=>{ const r=[at,a.length]; parts.push(Buffer.from(a.buffer,a.byteOffset,a.byteLength)); at+=a.byteLength; return r; };
 for(const [k,m] of Object.entries(J)){ const F=(q,T=Float32Array)=>new T(AB,q[0],q[1]), pos=F(m.pos), nor=F(m.nor), kind=F(m.kind,Uint32Array), idx=F(m.idx,Uint32Array), c=F(m.outfits[0].col), n=m.n, W=10, at_=new Float32Array(n*W);
- const small=/^(k_|boy|girl|s_boy)/.test(k), T=k.startsWith('d_')?[3000,900,200]:small?[6300,1700,360]:[8700,2400,460];
+ const small=/^(k_|boy|girl|s_boy)/.test(k), T=COUNTS?COUNTS.split(',').map(t=>Math.round(t*(small?.75:1))):k.startsWith('d_')?[3000,900,200]:small?[6300,1700,360]:[8700,2400,460];
  const eyes=F(m.eyes0,Uint32Array), E=[0,0,0]; for(const i of eyes) for(let q=0;q<3;q++) E[q]+=pos[i*3+q]/eyes.length; E[2]-=.03; // middle of the face
  let lo=1e9, hi=-1e9; for(let i=0;i<n;i++){ lo=Math.min(lo,pos[i*3+2]); hi=Math.max(hi,pos[i*3+2]); }
  if(eyes.length){ tuck(pos,nor,kind,n,E[2]+.062); m.outfits.forEach(o=>soften(F(o.col),idx,kind,n,3)); }
@@ -27,6 +28,6 @@ for(const [k,m] of Object.entries(J)){ const F=(q,T=Float32Array)=>new T(AB,q[0]
  // order the vertices so each level's are at the front
  const map=new Int32Array(n).fill(-1), order=[]; const cnt=[]; for(const l of [2,1,0]){ for(const i of L[l]) if(map[i]<0){ map[i]=order.length; order.push(i); } cnt[l]=order.length; }
  const pick=(a,s)=>{ const r=new Float32Array(order.length*s); order.forEach((i,j)=>{ for(let q=0;q<s;q++) r[j*s+q]=a[i*s+q]; }); return r; };
- out[k]={verts:cnt,pos:put(pick(pos,3)),nor:put(pick(nor,3)),kind:put(Uint32Array.from(order,i=>kind[i])),idx:L.map(l=>put(Uint32Array.from(l,i=>map[i]))),outfits:m.outfits.map(o=>({name:o.name,col:put(pick(F(o.col),3))}))};
+ out[k]={lift:m.lift??0,verts:cnt,pos:put(pick(pos,3)),nor:put(pick(nor,3)),kind:put(Uint32Array.from(order,i=>kind[i])),from:put(Uint32Array.from(order)),idx:L.map(l=>put(Uint32Array.from(l,i=>map[i]))),outfits:m.outfits.map(o=>({name:o.name,col:put(pick(F(o.col),3))}))};
  console.log(k,'tris',idx.length/3,'->',L.map(l=>l.length/3).join(' '),'verts',cnt.join(' ')); }
-fs.writeFileSync(D+'people_lod.bin',Buffer.concat(parts)); fs.writeFileSync(D+'people_lod.json',JSON.stringify(out));
+fs.writeFileSync(TARGET+'.bin',Buffer.concat(parts)); fs.writeFileSync(TARGET+'.json',JSON.stringify(out));

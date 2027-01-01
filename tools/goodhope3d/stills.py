@@ -11,7 +11,8 @@ from common import *
 from PIL import Image
 
 OUT = os.path.join(HERE, '..', '..', 'public', 'assets', 'images', 'good-hope', '3d')
-THUMB = (336, 197)  # three times the size it is shown at: phones have that many pixels
+SIZE = {'wide': (1920, 1080), 'upright': (1170, 2532)}  # upright: as many pixels as phones have
+THUMB = (336, 197)  # three times the size it is shown at
 
 
 def main():
@@ -23,8 +24,7 @@ def main():
         if only and name not in only:
             continue
         im = Image.open(f).convert('RGB')
-        half = im.resize((im.width // 2, im.height // 2), Image.LANCZOS)
-        half.save(os.path.join(OUT, name + ('' if shape == 'wide' else '-mobile') + '.webp'), quality=82, method=6)
+        im.resize(SIZE[shape], Image.LANCZOS).save(os.path.join(OUT, name + ('' if shape == 'wide' else '-mobile') + '.webp'), quality=82 if shape == 'wide' else 68, method=6)
         if shape == 'wide':
             w = round(im.height * THUMB[0] / THUMB[1])
             at = (im.width - w) // 2

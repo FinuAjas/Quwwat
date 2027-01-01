@@ -14,7 +14,7 @@ def white():
             t.links.new(lp.outputs['Is Camera Ray'],x.inputs[0]); t.links.new(src,x.inputs[1]); t.links.new(d.outputs[0],x.inputs[2]); t.links.new(x.outputs[0],e.inputs['Surface'])
     print('surfaces',len(done))
 if __name__=='__main__':
-    k,spp=float(sys.argv[1]),int(sys.argv[2]); rect=tuple(map(float,sys.argv[3:7])) if len(sys.argv)>6 else RECT; t=time.time(); bpy.ops.wm.open_mainfile(filepath=D+'world2.blend'); print('opened',round(time.time()-t,1),'s',flush=True); __import__('gate_apply').apply(); white(); seen=gone=0
+    k,spp=float(sys.argv[1]),int(sys.argv[2]); rect=tuple(map(float,sys.argv[3:7])) if len(sys.argv)>6 else RECT; t=time.time(); bpy.ops.wm.open_mainfile(filepath=D+'world2.blend'); print('opened',round(time.time()-t,1),'s',flush=True); __import__('gate_apply').apply(); __import__('cars_row').apply(); white(); seen=gone=0
     for o in bpy.data.objects:
         if o.type not in('MESH','CURVE'): continue
         o.visible_camera=isground(o); seen+=o.visible_camera

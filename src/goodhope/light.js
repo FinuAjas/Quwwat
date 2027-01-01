@@ -28,6 +28,14 @@ export const GROUND_LIGHT_GLSL = /* glsl */`
     vec4 l = vec4(0.72, 0.68, 0.66, 0.8); if (k < 1.0 && away > 0.0) l = mix(l, fromAbove(tFar, b), away); if (k > 0.0) l = mix(l, fromAbove(tNear, a), k); return l;
   }`;
 
+/** The big shadow map blended over nine of its dots (they are 2 to 6 cm wide): shadows with round edges, for what one looks at from close by. */
+export const ROUND_SHADOW_GLSL = /* glsl */`
+  float roundShadow(sampler2D map, vec2 size, vec3 c) {
+    vec2 q = c.xy * size, i = floor(q), t = q - i - 0.5; vec3 x = vec3(0.5 * (0.5 - t.x) * (0.5 - t.x), 0.75 - t.x * t.x, 0.5 * (0.5 + t.x) * (0.5 + t.x)), y = vec3(0.5 * (0.5 - t.y) * (0.5 - t.y), 0.75 - t.y * t.y, 0.5 * (0.5 + t.y) * (0.5 + t.y)); float s = 0.0;
+    for (int b = 0; b < 3; b++) for (int a = 0; a < 3; a++) s += x[a] * y[b] * texture2DCompare(map, (i + vec2(float(a), float(b)) - 0.5) / size, c.z);
+    return s;
+  }`;
+
 /** Shadows of the things that move: their own depth picture, in the same frame as the sun's shadow map. */
 export const MOVING_GLSL = /* glsl */`
   uniform highp sampler2DShadow tMoving; uniform mat4 uMoving; uniform float uMovingTexel;
@@ -48,7 +56,7 @@ export function createLight({ renderer, lights, ground }) {
   const uniforms = {
     tNear: { value: near }, tFar: { value: far }, uNear: { value: rect(ground.near) }, uFar: { value: rect(ground.far) },
     tNoise: { value: texture(`${LIVE}surface/noise.webp`, { repeat: true, anisotropy: 8 }) }, tDetail: { value: texture(`${LIVE}surface/ground-detail.webp`, { repeat: true, anisotropy: 8 }) }, tWood: { value: texture(`${LIVE}surface/wood.webp`, { repeat: true, anisotropy: 8 }) },
-    tMoving: { value: target.depthTexture }, uMoving: { value: new THREE.Matrix4() }, uMovingTexel: { value: 1 / size }, uSun: { value: lights.sunDir },
+    tMoving: { value: target.depthTexture }, uMoving: { value: new THREE.Matrix4() }, uMovingTexel: { value: 1 / size }, uSun: { value: lights.sunDir }, uBlades: { value: new THREE.Vector3() }, // how far the blades of grass reach (lawn.js)
   };
 
   // ---- the second shadow map ----

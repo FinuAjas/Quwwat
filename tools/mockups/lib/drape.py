@@ -5,6 +5,7 @@ from scipy.ndimage import gaussian_filter, map_coordinates
 from scipy.spatial import cKDTree
 from skimage.measure import marching_cubes
 import shapely.geometry as sg, shapely
+from tidy import split
 def smin(a,b,k): h=np.maximum(k-np.abs(a-b),0)/k; return np.minimum(a,b)-h*h*k*.25
 DOM=np.asarray(H.WB.argmax(1)).ravel(); NAME=np.array([n.split('.')[0] for n in H.BN]); BONE=NAME[DOM]; ARM2=['upperarm01','upperarm02','lowerarm01','lowerarm02']; HAND=['wrist']+[f'metacarpal{i}' for i in range(1,5)]+[f'finger{i}-{j}' for i in range(1,6) for j in range(1,4)]
 class Shell:
@@ -108,6 +109,22 @@ def relax(v,f,s,pin,rounds=14):
         for k in(.5,-.52): v=v+(W@v-v)*free*k
         if i%4==3: d=s.at(B,v); G_=np.stack([s.at(q,v) for q in g],-1); G_/=np.linalg.norm(G_,axis=1)[:,None]+1e-6; v=v+G_*(np.clip(.009-d,0,.012)*(d>-.06))[:,None]*free
     return v
+def untangle(v,f,s,rounds=80,clear=.006):
+    """Draped cloth that went through itself (at the armpits, in bent sleeves, in narrow folds): smooths those places, and only those, until no two triangles cross
+    any more, and keeps the cloth `clear` metres off the body (s: its shell). Returns the points and how many crossing pairs were there before and after."""
+    from scipy.sparse import coo_matrix,diags
+    n=len(v); E,c=edges(f); rim=np.zeros(n,bool); rim[np.unique(E[c==1])]=True; e=np.r_[E,E[:,::-1]]; on=rim[e[:,0]]&~rim[e[:,1]]; w=np.where(on,0,1.)   # the open edges only follow the points beside them on the edge
+    b=E[c==1]; b=np.r_[b,b[:,::-1]]; w[rim[e[:,0]]&rim[e[:,1]]]=0; A=coo_matrix((np.r_[w,np.ones(len(b))],(np.r_[e[:,0],b[:,0]],np.r_[e[:,1],b[:,1]])),(n,n)).tocsr(); W=diags(1/np.maximum(np.asarray(A.sum(1)).ravel(),1e-9))@A; N=coo_matrix((np.ones(len(e)),(e[:,0],e[:,1])),(n,n)).tocsr(); N.data[:]=1
+    B=np.minimum(s.D,s.A); g=np.gradient(B,s.h); tri=f.tolist(); was=None
+    for i in range(rounds+1):
+        t=BVHTree.FromPolygons(v.tolist(),tri); q=np.array(t.overlap(t),int).reshape(-1,2); q=q[q[:,0]<q[:,1]]; q=q[~(f[q[:,0]][:,:,None]==f[q[:,1]][:,None,:]).any((1,2))]
+        if was is None: was=len(q)
+        if not len(q) or i==rounds: break
+        m=np.zeros(n); m[f[q.ravel()]]=1; share=m.copy()
+        for k in(.8,.55,.3): m=(N@m>0).astype(float); share=np.maximum(share,m*k)
+        for _ in range(8): v=v+(W@v-v)*(.7*share)[:,None]
+        k=share>0; d=s.at(B,v[k]); G=np.stack([s.at(a,v[k]) for a in g],-1); G/=np.linalg.norm(G,axis=1)[:,None]+1e-6; v[k]+=G*(np.clip(clear-d,0,.01)*(d>-.05))[:,None]
+    return v,was,len(q)
 def robe(p,hem=.10,ease=.016,flare=.05,sleeve=1.0,neck=.035,top=None,skirt_ease=.035,shell=None,frames=34,shrink=-.05,bend=.6,sim=True,closing=.035,sl_ease=.016,bell=.0,trousers=False,pinz=None,coll=None,seated=False,fitted=False,smooth=False):
     """fitted: tailored above the waist, only the skirt hangs. p Person; hem height above ground; sleeve 0..1 of arm length; top: None (from the neck) or waist height for a mundu / skirt"""
     V=H.zup(p.V); s=shell or Shell(V); waist=joint(p,'spine05')[2]+.02; hip=joint(p,'upperleg01.L')[2]; Z=s.ax[2][None,None,:]
@@ -141,43 +158,43 @@ def robe(p,hem=.10,ease=.016,flare=.05,sleeve=1.0,neck=.035,top=None,skirt_ease=
     return s,v,f
 def cyl_uv(v,scale=1.):
     c=v[:,:2].mean(0); a=np.arctan2(v[:,0]-c[0],-(v[:,1]-c[1])); return np.stack([a*.30*scale,v[:,2]*scale],-1)
-def hijab(p,s=None,drop=.24,back=.20,ease=.017,over=None,open_=(.068,.098),folds=1.,seed=0,loose=.0):
-    """headscarf: smooth closed hull of head, neck and shoulders with an opening for the face"""
-    V=H.zup(p.V); s=Shell(V,.0095,.05,over,only=joint(p,'upperarm01.L')[2]-.42) if s is None else s; hd=joint(p,'head'); n0=joint(p,'neck01'); D0=np.minimum(s.D,s.A); D=np.minimum(D0,gaussian_filter(D0,.032/s.h)+.004); D=np.minimum(D,gaussian_filter(D,.05/s.h)+.012)-ease-loose; up=np.array([0,0,1.]); eyeL,eyeR=joint(p,'eye.L'),joint(p,'eye.R'); e=(eyeL+eyeR)/2; rt=(eyeL-eyeR); rt/=np.linalg.norm(rt); fw=e-(hd+[0,0,.03]); fw-=rt*(fw@rt); fw/=np.linalg.norm(fw); u=np.cross(fw,rt); u=u if u[2]>0 else -u; v,f=s.surface(D,1.); lab,idx=s.label(v); f=f[~np.isin(lab,['lowerarm01','lowerarm02']+HAND)[f].any(1)]; v,f=clean(v,f)
-    sh=joint(p,'upperarm01.L')[2]; hw=abs(joint(p,'upperarm01.L')[0]-joint(p,'upperarm01.R')[0])/2; fr=np.clip(-(v-n0)@np.array([0,1.,0])/.10,-1,1); lat=np.clip(np.abs(v[:,0]-n0[0])/(hw*.96),0,1.4); a0=np.arctan2(v[:,0]-n0[0],n0[1]-v[:,1])
-    lowf=lambda v:(lambda fr,lat,a0:sh+.05-(drop*(.5+.5*fr)+back*(.5-.5*fr)+.05)*np.sqrt(np.clip(1-lat**2.0,0,1))+.014*np.sin(a0*2+seed)+.9*np.clip(lat-.97,0,1))(np.clip(-(v-n0)@np.array([0,1.,0])/.10,-1,1),np.clip(np.abs(v[:,0]-n0[0])/(hw*.80),0,1.6),np.arctan2(v[:,0]-n0[0],n0[1]-v[:,1])); v,f=cut(v,f,np.where(v[:,2]<sh+.085,lowf(v)-v[:,2],-1.)); lab,idx=s.label(v)
-    r=v-(e-u*.030); a=(r@rt)/open_[0]; b=(r@u)/np.where(r@u>0,open_[1]*.82,open_[1]*.90); g=np.where(r@fw>-.045,1-np.sqrt(a*a+b*b),-1.); v,f=cut(v,f,g*.07)
-    a=np.arctan2(v[:,0]-n0[0],n0[1]-v[:,1]); hgt=(v[:,2]-n0[2]); rng=np.random.default_rng(seed); fn=np.cross(v[f[:,1]]-v[f[:,0]],v[f[:,2]]-v[f[:,0]]); N=np.zeros_like(v); [np.add.at(N,f[:,i],fn) for i in range(3)]; N/=np.linalg.norm(N,axis=1)[:,None]+1e-12; w=np.zeros(len(v)); belo=np.clip((.13-hgt)/.12,0,1)
-    for i in range(5): c=rng.uniform(-.5,.5); k=rng.uniform(22,60); w+=np.sin(k*(hgt+c*np.abs(a)*.12*np.sign(np.sin(a+.6)))+rng.uniform(0,6)+1.5*np.sin(a*2+i))*rng.uniform(.5,1)/5
-    v=v+N*(w*.0085*folds*belo+.0016*np.sin(70*(v@u)+4*np.sin(9*a))*(1-belo))[:,None]; p.huv=np.stack([np.arctan2(v[:,0]-n0[0],n0[1]-v[:,1])*.3,np.clip((v[:,2]-lowf(v))*1.1,0,.5)],-1); return s,v,f
-def scarf(p,over=None,front=.28,side=.20,back=.25,ease=.016,open_=(.068,.098),folds=1.,seed=0,N=230,frames=40,bend=.12,colliders=None,slope=.16):
-    """headscarf in one piece: a fitted hood, flowing into a round cape that gravity lays over shoulders and chest"""
-    V=H.zup(p.V); s=Shell(V,.0095,.05,None,only=joint(p,'neck01')[2]-.16); hd=joint(p,'head'); n0=joint(p,'neck01'); D0=np.minimum(s.D,s.A); D=np.minimum(D0,gaussian_filter(D0,.032/s.h)+.004); D=np.minimum(D,gaussian_filter(D,.05/s.h)+.012)-ease; eyeL,eyeR=joint(p,'eye.L'),joint(p,'eye.R'); e=(eyeL+eyeR)/2; rt=(eyeL-eyeR); rt/=np.linalg.norm(rt); fw=e-(hd+[0,0,.03]); fw-=rt*(fw@rt); fw/=np.linalg.norm(fw); u=np.cross(fw,rt); u=u if u[2]>0 else -u
-    v,f=s.surface(D,1.); zc=n0[2]+.030; v,f=cut(v,f,zc-v[:,2]); r=v-(e-u*.030); a=(r@rt)/open_[0]; b=(r@u)/np.where(r@u>0,open_[1]*.82,open_[1]*.90); v,f=cut(v,f,np.where(r@fw>-.045,1-np.sqrt(a*a+b*b),-1.)*.07)
-    # soft wrapping folds on throat and crown
-    ang=lambda q,c:np.arctan2(q[:,0]-c[0],c[1]-q[:,1]); a=ang(v,n0); hgt=v[:,2]-n0[2]; rng=np.random.default_rng(seed); nrm=lambda v,f:(lambda N:N/(np.linalg.norm(N,axis=1)[:,None]+1e-12))(sum((lambda M,i:(np.add.at(M,f[:,i],np.cross(v[f[:,1]]-v[f[:,0]],v[f[:,2]]-v[f[:,0]])),M)[1])(np.zeros_like(v),i) for i in range(3))); w=np.zeros(len(v)); belo=np.clip((.13-hgt)/.12,0,1)
-    for i in range(5): c=rng.uniform(-.5,.5); k=rng.uniform(22,60); w+=np.sin(k*(hgt+c*np.abs(a)*.12*np.sign(np.sin(a+.6)))+rng.uniform(0,6)+1.5*np.sin(a*2+i))*rng.uniform(.5,1)/5
-    ed=np.clip((hgt-.030)/.02,0,1); v=v+nrm(v,f)*((w*.0075*folds*belo+.0016*np.sin(70*(v@u)+4*np.sin(9*a))*(1-belo))*ed)[:,None]
-    # its lower edge, in order
-    e2=np.r_[f[:,[0,1]],f[:,[1,2]],f[:,[2,0]]]; U,inv,c=np.unique(np.sort(e2,1),axis=0,return_inverse=True,return_counts=True); bd=np.unique(e2[c[inv.ravel()]==1]); bd=bd[np.abs(v[bd,2]-zc)<.004]; cen=v[bd].mean(0); th=ang(v[bd],cen); o=np.argsort(th); bd,th=bd[o],th[o]; r0=np.hypot(*(v[bd,:2]-cen[:2]).T)
-    T=np.linspace(-np.pi,np.pi,N,endpoint=False); R0=np.interp(T,np.r_[th-2*np.pi,th,th+2*np.pi],np.r_[r0,r0,r0]); co=np.cos(T); L=side+(front-side)*np.clip(co,0,1)**1.2+(back-side)*np.clip(-co,0,1)**1.2; L*=1+.07*np.sin(T+rng.uniform(0,6))+.03*np.sin(3*T+rng.uniform(0,6)); K=int(max(front,back)/.0085); n=len(v); rho=np.arange(1,K+1)/K; Q=[]
-    for q in rho: R=R0+q*L; Q.append(np.c_[cen[0]+R*np.sin(T),cen[1]-R*np.cos(T),np.full(N,zc)-slope*q*L+.004*np.sin(7*T+rng.uniform(0,6))*q])
-    F=[]; i=j=0; m=len(bd); off=int(np.searchsorted(T,th[0])); A=np.r_[th,th[0]+2*np.pi]; B=np.r_[T,T+2*np.pi][off:off+N+1]; ib=np.r_[bd,bd[0]]; jb=n+(np.arange(off,off+N+1)%N)
-    while i<m or j<N:
-        if j>=N or (i<m and A[i+1]<=B[j+1]): F.append((ib[i],ib[i+1],jb[j])); i+=1
-        else: F.append((ib[i],jb[j+1],jb[j])); j+=1
-    a_=np.arange(N); b_=(a_+1)%N
-    for k in range(K-1): x=n+k*N; F+=list(zip(x+a_,x+b_,x+N+a_))+list(zip(x+b_,x+N+b_,x+N+a_))
-    F=np.array(F); X=np.r_[v,np.concatenate(Q)]; cn=np.cross(X[F[:,1]]-X[F[:,0]],X[F[:,2]]-X[F[:,0]]); F=F if cn[:,2].sum()>0 else F[:,::-1]; f=np.r_[f,F]; fo=np.zeros(len(X)); pin=np.r_[np.clip((v[:,2]-zc-.004)/.03,0,1),np.zeros(N*K)]
-    uv=np.r_[np.c_[a*.3,np.full(n,.5)],np.c_[np.tile(T*.3,K),np.clip((1-np.repeat(rho,N))*np.tile(L,K)*1.1,0,.5)]]; FA=['lowerarm01','lowerarm02']+HAND; F2=np.r_[H.BF[:,[0,1,2]],H.BF[:,[0,2,3]]]; F2=F2[~np.isin(BONE[F2],FA).any(1)]; us=np.unique(H.BF)
-    if over is not None: _,q=cKDTree(V[us]).query(over[0]); bad=np.isin(BONE[us][q],FA); over=(over[0],over[1][~bad[over[1]].any(1)])
-    W=simulate(X,f,pin,V,F2,frames=frames,shrink=-.02,bend=bend,mass=.22,tens=9,damp=1.2,extra=[over] if over is not None else None,dist=.004,quality=6); return s,W,f,uv
-def split(V,F,g):
-    """adds a line of points where g=0 and keeps everything: what changes there (the colour of a border) gets a clean edge"""
-    g=np.where(np.abs(g)<1e-5,-1e-5,g); s=g[F]<0; c=s.sum(1); m=(c>0)&(c<3); fm,sm,cm=F[m],s[m],c[m]
-    if len(fm)==0: return V,F
-    odd=np.where(cm==1,np.argmax(sm,1),np.argmin(sm,1)); r=np.arange(len(fm)); a=fm[r,odd]; b=fm[r,(odd+1)%3]; d=fm[r,(odd+2)%3]; U,inv=np.unique(np.sort(np.r_[np.c_[a,b],np.c_[a,d]],1),axis=0,return_inverse=True); inv=inv.ravel(); t=(g[U[:,0]]/(g[U[:,0]]-g[U[:,1]]))[:,None]; k=len(V); ab=inv[:len(a)]+k; ad=inv[len(a):]+k
-    return np.r_[V,V[U[:,0]]*(1-t)+V[U[:,1]]*t],np.r_[F[~m],np.c_[a,ab,ad],np.c_[ab,b,d],np.c_[ab,d,ad]]
+step=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1))
+def normals(v,f):
+    fn=np.cross(v[f[:,1]]-v[f[:,0]],v[f[:,2]]-v[f[:,0]]); N=np.stack([sum(np.bincount(f[:,i],fn[:,k],len(v)) for i in range(3)) for k in range(3)],1); return N/(np.linalg.norm(N,axis=1)[:,None]+1e-12)
+def edges(f):
+    """every edge once, and how many triangles share it"""
+    return np.unique(np.sort(np.r_[f[:,[0,1]],f[:,[1,2]],f[:,[2,0]]],1),axis=0,return_counts=True)
+def headscarf(p,over,front=.25,side=.17,back=.20,seed=0,folds=1.,h=.0085):
+    """A headscarf in one closed piece: a hull around head, neck, shoulders and chest with an opening for the face, and with modelled folds. (The cloth solver laid the
+    cape in folds so narrow that they went through each other: from a few metres away they looked like tears.)
+    over: the dress under it, points and triangles; front, side, back: how far it reaches from the neck along the cloth. Returns points, triangles, uv (v = way to the lower edge)"""
+    from scipy.ndimage import distance_transform_edt as edt; from scipy.sparse import coo_matrix,diags; from scipy.sparse.csgraph import dijkstra
+    V=H.zup(p.V); rng=np.random.default_rng(seed); hand=1 if seed%2 else -1; w=rng.uniform(0,6,6); hd,n0=joint(p,'head'),joint(p,'neck01'); sh=[joint(p,'upperarm01.'+S) for S in 'LR']; zs=(sh[0][2]+sh[1][2])/2; wide=np.linalg.norm(sh[0]-sh[1])/2
+    eL,eR=joint(p,'eye.L'),joint(p,'eye.R'); e=(eL+eR)/2; rt=eL-eR; rt/=np.linalg.norm(rt); fw=e-(hd+[0,0,.03]); fw-=rt*(fw@rt); fw/=np.linalg.norm(fw); u=np.cross(fw,rt); u=u if u[2]>0 else -u; mid=e-u*.030
+    def oval(q): r=q-mid; b=r@u; return np.sqrt(((r@rt)/.066)**2+(b/np.where(b>0,.082,.080))**2),r@fw   # 1 = the edge of the opening, which looks forward
+    def rim(q,far): o,d=oval(q); return (1-step(1.0,far,o))*step(-.055,-.010,d)
+    low=['lowerarm01','lowerarm02']+HAND; T=lambda q:np.r_[q[:,[0,1,2]],q[:,[0,2,3]]]; Fb=T(H.BF[~np.isin(BONE[H.BF],low).all(1)]); z0=min(zs,n0[2])-max(front,back)-.06; up=V[np.unique(Fb)]; up=up[up[:,2]>z0]
+    s=Shell.__new__(Shell); s.V=V; s.h=h; s.used=np.unique(H.BF); s.kd=cKDTree(V[s.used]); s.lo=np.r_[up[:,:2].min(0)-.27,z0]; s.n=np.ceil((up.max(0)+[.27,.27,.22]-s.lo)/h).astype(int)+1; s.ax=[s.lo[i]+np.arange(s.n[i])*h for i in range(3)]
+    X=np.stack(np.meshgrid(*s.ax,indexing='ij'),-1); Z=X[...,2]; face=rim(X,1.45); behind=step(.0,-.07,(X-n0)@fw); U=s.dist(V,Fb,.26)-((.012+.010*step(n0[2]+.06,n0[2]-.03,Z))*(1-face)+.0025*face)
+    # over the dress as well, but not over its sleeves below the elbow
+    ov,of=over; lab,_=s.label(ov); k=(ov[:,2]>z0-.02)&~np.isin(lab,low); X=X.reshape(-1,3); d,i=cKDTree(ov[k]).query(X,distance_upper_bound=.05,workers=2); g=np.isfinite(d); d=np.sign(((X[g]-ov[k][i[g]])*normals(ov,of)[k][i[g]]).sum(1))*d[g]; x=U.ravel(); x[g]=np.minimum(x[g],np.where(d>-.03,d,.1)-.008); U=x.reshape(Z.shape)
+    def closed(U,r): o=U<r; d,i=edt(o,return_indices=True); return np.minimum(U,np.where(o,r-np.maximum(d*h-(U[tuple(i)]-r),0),U))   # hollows narrower than a ball of this radius are filled
+    below=step(n0[2]+.03,n0[2]-.05,Z); D=closed(U,.075)*(1-below)+closed(U,.115)*below; D+=(np.minimum(closed(U,.21),D)-D)*behind   # from the back of the head it falls to the shoulders without going into the nape
+    for k in range(int((zs+.01-s.lo[2])/h),-1,-1): D[:,:,k]=np.minimum(D[:,:,k],D[:,:,k+1]+h*.10)   # below the shoulders it hangs
+    v,f=clean(*s.surface(D,1.2)); o,d=oval(v); v,f=cut(v,f,np.where(d>-.045,1-o,-1.)*.07)
+    # how far every point is from the neck, along the cloth
+    n=len(v); E,c=edges(f); M=coo_matrix((np.linalg.norm(v[E[:,0]]-v[E[:,1]],axis=1),(E[:,0],E[:,1])),(n,n)).tocsr(); far=dijkstra(M,directed=False,indices=np.where(np.abs(v[:,2]-n0[2]-.02)<h)[0],min_only=True); far=np.where(v[:,2]>n0[2]+.02,-far,far)
+    W=coo_matrix((np.ones(2*len(E)),(np.r_[E[:,0],E[:,1]],np.r_[E[:,1],E[:,0]])),(n,n)).tocsr(); W=diags(1/np.maximum(np.asarray(W.sum(1)).ravel(),1))@W
+    for _ in range(140): far=.4*far+.6*(W@far)
+    # folds: bows around the neck in front, a few upright ones at the back; the end of the cloth lies across the chest to one shoulder
+    ridge=lambda t:2*np.sqrt(np.cos(t)**2+.07)-1.1; a=np.arctan2(v[:,0]-n0[0],n0[1]-v[:,1]); x=(v[:,0]-n0[0])/wide; fr=step(-.25,.45,np.cos(a)); neck=step(hd[2]-.01,n0[2]+.02,v[:,2])*(1-rim(v,1.7))
+    bow=ridge(np.pi*((far+.022*hand*x)/.060+.24*np.sin(2.1*a+w[0])+.10*np.sin(4.1*a+w[1])+.18*np.sin(far*23+w[2])))*.0066*fr*(1-.5*step(.7,1.1,np.abs(x))); upright=ridge(a*3.5+.7*np.sin(2*a+w[3])+w[4])*.0045*(1-fr)
+    line=v[:,2]-n0[2]-.005+hand*.62*(v[:,0]-n0[0]-.03*hand); v=v+normals(v,f)*(((bow+upright)*folds+.0055*step(-.006,.006,line)*fr)*neck)[:,None]
+    # around the face it lies on the skin
+    bv=BVHTree.FromPolygons(V.tolist(),T(H.BF).tolist()); k=rim(v,1.6); i=np.where(k>0)[0]; q=np.array([(lambda r:np.array(r[0])+np.array(r[1])*.0022)(bv.find_nearest(x.tolist())) for x in v[i]]); v[i]+=(q-v[i])*k[i][:,None]; free=np.where(rim(v,1.9)>0,1.,.6); free[np.unique(E[c==1])]=0
+    for _ in range(8):
+        for k in(.5,-.52): v=v+(W@v-v)*(free*k)[:,None]
+    L=side+(front-side)*np.clip(np.cos(a),0,1)**1.3+(back-side)*np.clip(-np.cos(a),0,1)**1.3+.010*np.sin(2*a+w[5])+.005*np.sin(5*a+w[0]); uv=np.stack([a*.3,np.clip((L-far)*1.1,0,.5)],-1); k=len(v); v,f=cut(np.c_[v,uv],f,far-L); return v[:,:3],f,v[:,3:]
 def shawl(p,s,side=1,ease=.034,width=.30,drop=.55,border=(.046,.052)):
     """dupatta / saree end: diagonal band over one shoulder, hanging at the back. s = shell of the body with the blouse; the arms are left out, so that hands
     in front of the body do not pull at the cloth. border: where across the band its gold border ends (see m_fabric)"""

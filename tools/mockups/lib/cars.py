@@ -91,11 +91,12 @@ DET=dict(
  sedan=dict(cowl=.970,wtop=1.365,wb=.71,wt=.535,ws=(1.08,.32),rear=dict(kind='x',b=-1.70,t=-1.06,wb=.665,wt=.535),head=[(25,.635,.01),(24,.672,.008),(37,.720,.02),(55,.788,.02),(62,.790,.01),(56,.72,.03),(42,.635,.03)],drl=[(25,.652),(38,.703),(57,.776),(57.5,.767),(38,.690),(25,.642)],
    tail=[(20,.885,.012),(20,.935,.012),(48,.975,.02),(70,.985,.01),(66,.90,.03),(48,.855,.03)],grille=sym([(.43,.640,.03),(.47,.605,.03),(.39,.48,.05)]),low=sym([(.55,.36,.04),(.60,.30,.04),(.50,.235,.03)]),fog=[(38,.44,.02),(50,.46,.02),(48,.345,.03),(40,.335,.03)],hood=sym([(.68,1.075,.05),(.75,1.5,.2),(.72,1.90,.10),(.46,2.055,.15)]),gate=sym([(.67,-1.74,.05),(.70,-2.0,.1),(.66,-2.255,.05)]),plate=(.47,.72),flap=(-1.62,.86)))
 PAINT,GLASS,TRIM,LAMP,LAMPW,TAILIN,GRIL,PLAST,GAP,CHROME,LENS,RLENS,PLATE,INNER,LED,RLED,MIRR,RUB,SEAT,DASH=range(20)
-def build(kind,h=.0105):
+def build(kind,h=.0105,far=False):
+    """`far`: for cars seen from far away: no joints, no slats, lamps and number plates as areas on the body, frames of the windows as dark as the panes"""
     b=Body(kind,h); p=b.p; D=DET[kind]; zz=b
     x=lambda:b.V[:,0]
     def pf(poly,U,V,ok): return np.where(ok,polyfield(poly,U,V),1.)
-    def side(poly,ymin=.35): return pf(poly,b.V[:,0],b.V[:,2],(b.V[:,1]>ymin)&(b.N[:,1]>.05))
+    def side(poly,ymin=.35,ny=.05): return pf(poly,b.V[:,0],b.V[:,2],(b.V[:,1]>ymin)&(b.N[:,1]>ny))
     def fr(poly,s=1): return pf(poly,b.V[:,1],b.V[:,2],(b.V[:,0]*s>.3)&(b.N[:,0]*s>.12))
     xc=max(q[0] for q in p['lower'])-1.05; xk=min(q[0] for q in p['lower'])+1.05
     def ang(poly,s=1): c=xc if s>0 else xk; a=np.degrees(np.arctan2(b.V[:,1],(b.V[:,0]-c)*s))/57.3; q=soft([(t[0]/57.3,*t[1:]) for t in poly],.01,8); return pf(q,a,b.V[:,2],((b.V[:,0]-c)*s>.15)&(b.N[:,2]<.93))
@@ -108,10 +109,17 @@ def build(kind,h=.0105):
         return g
     b.cut(clad(),PLAST,[PAINT])
     for a in p['ax']: b.cut(np.where(np.hypot(b.V[:,0]-a,b.V[:,2]-p['R'])<Ra+.004,np.where(b.V[:,1]>.45,np.maximum(np.hypot(b.V[:,0]-a,b.V[:,2]-p['R'])-Ra-.001,b.V[:,1]-10),1.),np.hypot(b.V[:,0]-a,b.V[:,2]-p['R'])-Ra-.001),PLAST,[PAINT])
+    if far:
+        b.cut(side(soft(p['dlo'],.06)),GLASS,[PAINT]); b.cut(fr(soft(sym([(D['wt'],D['wtop'],.05),(D['wb'],D['cowl'],.06)]),.05))-.018,GLASS,[PAINT]); b.cut((np.abs(np.degrees(np.arctan2(b.N[:,1],b.N[:,0]))-49)-12.5)/57.3,PAINT,[GLASS])
+        r=D['rear']; q=soft(sym([(r['wt'],r['t'],.05),(r['wb'],r['b'],.06)]),.05); b.cut((fr(q,-1) if r['kind']=='z' else pf(q,b.V[:,1],b.V[:,0],(b.N[:,2]>.3)&(b.V[:,2]>p['belt']+.02)))-.012,GLASS,[PAINT])
+        b.cut(ang(D['head'])-.004,LENS,[PAINT,PLAST]); b.cut(ang(D['tail'],-1)-.004,RLENS,[PAINT,PLAST]); b.cut(fr(soft(D['grille'],.03))-.004,GRIL,[PAINT,PLAST]); b.cut(fr(soft(D['low'],.03))-.006,GRIL,[PAINT,PLAST]); b.cut(ang(D['fog'])-.005,GRIL,[PAINT,PLAST])
+        for s_,zp in((1,D['plate'][0]),(-1,D['plate'][1])): b.cut(fr([(-.25,zp-.056),(.25,zp-.056),(.25,zp+.056),(-.25,zp+.056)],s_),PLATE,[PAINT,PLAST,GRIL])
+        return b,[],D
     # side glazing: gloss-black surround, then the panes
     b.cut(side(soft(D_:=p['dlo'],.06)),TRIM,[PAINT]); 
     for q in p['side']: b.cut(side(soft(q)),GLASS,[TRIM])
     ws=soft(sym([(D['wt'],D['wtop'],.05),(D['wb'],D['cowl'],.06)]),.05); f=lambda g_:g_; b.cut(fr(ws)-.018,TRIM,[PAINT]); b.cut(fr(ws)+.012,GLASS,[TRIM,PAINT])
+    for a0,a1,l,on in((32,67,TRIM,[GLASS]),(36.5,61.5,PAINT,[TRIM,GLASS])): b.cut((np.abs(np.degrees(np.arctan2(b.N[:,1],b.N[:,0]))-(a0+a1)/2)-(a1-a0)/2)/57.3,l,on)   # the posts beside the windscreen, in the colour of the body with a black edge along the panes
     r=D['rear']
     if r['kind']=='z': q=soft(sym([(r['wt'],r['t'],.05),(r['wb'],r['b'],.06)]),.05); b.cut(fr(q,-1)-.012,TRIM,[PAINT]); b.cut(fr(q,-1)+.014,GLASS,[TRIM])
     else: q=soft(sym([(r['wt'],r['t'],.05),(r['wb'],r['b'],.06)]),.05); ge=lambda:pf(q,b.V[:,1],b.V[:,0],(b.N[:,2]>.3)&(b.V[:,2]>p['belt']+.02)); b.cut(ge()-.012,TRIM,[PAINT]); b.cut(ge()+.014,GLASS,[TRIM])
@@ -121,7 +129,7 @@ def build(kind,h=.0105):
     def lines(fn,w=.0024):
         for lab in (PAINT,PLAST):
             g=fn(); T=200+lab; b.cut(g-w,T,[lab]); g=fn(); b.cut(g+w,300+lab,[T]); b.L[b.L==T]=GAP; b.L[b.L==300+lab]=lab
-    for q in p['doors']: lines(lambda q=q:side(soft(q),.3))
+    for q in p['doors']: lines(lambda q=q:side(soft(q),.3,.42))   # on the sides only: on the roof the line would spread into a stain
     hood=soft(D['hood'],.05); lines(lambda:pf(hood,b.V[:,1],b.V[:,0],(b.N[:,2]>.2)&(b.V[:,0]>.8)&(b.V[:,2]>.55)),.0028)
     gate=soft(D['gate'],.05); lines((lambda:pf(gate,b.V[:,1],b.V[:,2],(b.N[:,0]<-.12)&(b.V[:,0]<-1.2))) if kind!='sedan' else (lambda:pf(gate,b.V[:,1],b.V[:,0],(b.N[:,2]>.2)&(b.V[:,0]<-1.3))),.0028)
     fx,fz=D['flap']; th=np.linspace(0,2*np.pi,40,endpoint=False); fl=np.c_[fx+.075*np.cos(th)*np.abs(np.cos(th))**-.3*.9,fz+.075*np.sin(th)*np.abs(np.sin(th)+1e-3)**-.3*.9]; lines(lambda:side(fl,.5),.0018)

@@ -3,7 +3,7 @@ import { createScene } from './scene.js';
 import { setupLighting } from './lighting.js';
 import { createHills } from './hills.js';
 import { loadSite } from './loader.js';
-import { json, onDownload, LIVE } from './prefetch.js';
+import { json, onDownload, prefetchLater, LIVE } from './prefetch.js';
 import { createPerformance } from './performance.js';
 import { createBreath, createPreparation } from './prepare.js';
 import { createHeightSampler } from './terrainHeight.js';
@@ -14,8 +14,9 @@ import { createHotspots } from './hotspots.js';
 import { createLabels } from './labels.js';
 import { capturePresets, savePosters, saveThumbs } from './capture.js';
 import { ORDER, createForest } from './forest.js';
-import { createNearTrees } from './trees.js';
+import { TREE_FILES, createNearTrees, noTrees } from './trees.js';
 import { createGarden } from './garden.js';
+import { createLawn } from './lawn.js';
 import { createCars } from './cars.js';
 import { createPeople } from './people.js';
 import { createDetails } from './details.js';
@@ -26,22 +27,24 @@ import { createSurfaces } from './surfaces.js';
 import { createWater } from './water.js';
 import { createFountain } from './fountain.js';
 import { createMotion } from './motion.js';
-import { CONFIG } from './config.js';
+import { CONFIG, QUALITY } from './config.js';
 
 /**
  * The interactive 3D hero. Loaded on demand by main.js (after the WebGL / data-saver checks and the
  * tier benchmark), so visitors who only get the poster never download three.js or the model.
  * Resolves once the scene is on screen; rejects if the model cannot be loaded.
- * Returns { onViewChange(view), slow, begin() }: the first is for the page's view tabs; `slow` = this device is far too
- * slow for the model, which then only moves after `begin()`.
+ * Returns { onViewChange(view), slow, begin(), complete }: the first is for the page's view tabs; `slow` = this device is far too
+ * slow for the model, which then only moves after `begin()`; `complete` resolves when the parts that follow later are there, too.
+ * `onLost` is called when the browser takes the graphics card away: nothing more is drawn then.
  *
  * How the picture is made: everything that stands still carries light that was path-traced offline (tools/live3d), as a
  * picture (ground), per corner (buildings), per person or from six sides (cars, plants, rocks). Only the sun on
  * buildings, cars and low plants, its shadows and all reflections are worked out live.
  */
-export async function startHero({ hero, page, onProgress = () => {}, onStatus = () => {} }) {
+export async function startHero({ hero, page, onProgress = () => {}, onStatus = () => {}, onLost = () => {} }) {
   const stage = hero.querySelector('#stage');
   const { renderer, scene, camera, setShare, onResize } = createScene(stage);
+  renderer.domElement.addEventListener('webglcontextlost', () => { renderer.setAnimationLoop(null); onLost(); });
   onDownload((share) => onProgress(share * 0.85));
   const lights = setupLighting(scene, renderer);
   const ground = createGround(lights.sunDir);
@@ -64,16 +67,17 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   const heightAt = createHeightSampler(site.terrain);
   const forest = await createForest({ renderer, scene, lights, heightAt });
   const hills = createHills({ scene, lights, forest, heightAt });
-  const [trees, garden, people, details, carModel, carPlaces] = await Promise.all([
-    createNearTrees({ renderer, forest }),
+  let [trees, garden, lawn, people, details, carModel, carPlaces] = await Promise.all([
+    QUALITY.treesLater ? noTrees() : createNearTrees({ renderer, forest }),
     createGarden({ renderer, forest, heightAt, sunDir: lights.sunDir }),
+    createLawn({ terrain: site.terrain, ground }),
     createPeople({ site }),
     createDetails({ site, ground }), // the play equipment and the wedding stage; before `hotspots`, which take them in
     site.file(`${LIVE}cars.glb`), json(`${LIVE}cars.json`),
   ]);
   site.dispose(); details.garlands = people.garlands;
   const cars = createCars({ model: carModel, places: carPlaces });
-  scene.add(forest.group, trees.group, garden.group, people.group, cars.group);
+  scene.add(forest.group, trees.group, garden.group, lawn.group, people.group, cars.group);
   if (site.terrain) site.terrain.renderOrder = ORDER.ground;
   site.root.getObjectByName('Parking')?.add(cars.pick);
   const motion = createMotion(); // the swings and the roundabout, and the children on them
@@ -93,6 +97,7 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
 
   onStatus('Preparing scene…');
   onProgress(0.88);
+  if (QUALITY.treesLater) prefetchLater(TREE_FILES); // the line is free now
   // Every shader (also those for the shadows and the effects) is ready before the loader goes away.
   await Promise.all([lights.ready, surfaces.ready(), ground.ready, water.ready, details.ready]);
   prepare.order([scene]).orderShadows([scene]); await prepare.ready();
@@ -102,16 +107,22 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
 
   const clock = new THREE.Clock();
   /** Pick the level of detail of everything for a camera position. `sight`: which trees make way when it is close to something (controls.js). */
-  function detail(cam, sight) { const t = clock.elapsedTime; forest.clear(cam, sight); cars.update(cam, share); trees.update(t, cam, share); forest.update(cam); garden.update(t, cam, share); details.update(cam, share, !!sight); people.update(t, cam, share); }
+  function detail(cam, sight) { const t = clock.elapsedTime; forest.clear(cam, sight); cars.update(cam, share); trees.update(t, cam, share); forest.update(cam); garden.update(t, cam, share); lawn.update(t, cam, share, post.picture.height, !sight); details.update(cam, share, !!sight); people.update(t, cam, share, !!sight); }
 
-  // Large pictures of the trees and people in full detail follow once the scene is on screen (not on small phones): nobody waits for them.
-  const partsReady = forest.finer(createBreath(5, perf.ignoreFrame)).then(people.loadNear).then(details.loadNear).catch((err) => console.warn('A part for close views could not be loaded', err));
+  // Large pictures of the trees and people in full detail follow once the scene is on screen, on phones the trees with real leaves: nobody waits for them.
+  const poster = new URLSearchParams(location.search).get('poster');
+  let started; const running = new Promise((done) => { started = done; }); if (still || poster !== null) started();
+  const partsReady = forest.finer(createBreath(5, perf.ignoreFrame)).then(people.loadNear).then(details.loadNear).then(() => cars.finer(createBreath(5, perf.ignoreFrame), { renderer, prepare })).then(growTrees).catch((err) => console.warn('A part for close views could not be loaded', err));
+  async function growTrees() {
+    if (!QUALITY.treesLater) return; await running;
+    const breathe = createBreath(5, perf.ignoreFrame), models = await createNearTrees({ renderer, forest, breathe, grow: !still && poster === null });
+    scene.add(models.group); prepare.order([models.group]); await prepare.ready(); await prepare.warm([models.group], { breathe }); trees = models; // drawn from the next picture on
+  }
 
   const shots = [...hero.querySelectorAll('.shot')], gallery = Boolean(hero.querySelector('.views__tab'));
   function sharp() { const s = post.sharpness; post.setSharpness(1); post.render(); post.setSharpness(s); } // with every pixel, even while the view moves
   // Developer step: open the page with ?poster to draw the images again that are shown before the 3D loads, and the small pictures of
   // the views (these alone: ?poster=thumbs). Needs serve.py. Visitors get them as files: drawing nine views cost them a slow start.
-  const poster = new URLSearchParams(location.search).get('poster');
   if (poster !== null) {
     await partsReady; // the pictures must show the whole model
     window.__posters = await Promise.resolve(poster === 'thumbs' ? [] : savePosters(renderer, camera, post, detail))
@@ -167,8 +178,8 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
 
   const slow = !still && !(await perf.calibrate(draw)); // the first pictures are drawn behind the loading screen
   onProgress(1);
-  const begin = () => { rig.intro(); if (!still) renderer.setAnimationLoop(frame); };
+  const begin = () => { started(); rig.intro(); if (!still) renderer.setAnimationLoop(frame); };
   if (!slow) begin();
-  window.__hero = { obstacles, cars, people, details, forest, hills, trees, garden, ground, renderer, scene, camera, rig, lights, site, perf, heightAt, hotspots, labels, page, post, traffic, birds, fountain, water, motion, detail, partsReady };
-  return { onViewChange, slow, begin };
+  window.__hero = { obstacles, cars, people, details, forest, hills, get trees() { return trees; }, garden, lawn, ground, renderer, scene, camera, rig, lights, site, perf, heightAt, hotspots, labels, page, post, traffic, birds, fountain, water, motion, detail, partsReady };
+  return { onViewChange, slow, begin, complete: partsReady };
 }

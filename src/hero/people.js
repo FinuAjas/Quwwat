@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG, QUALITY } from './config.js';
+import { SQUEEZE } from './post.js';
 import { container, unpack } from './packed.js';
 
 /**
@@ -11,10 +12,12 @@ import { container, unpack } from './packed.js';
  * lit by the scene's sun, and whoever stands in the shade of a tree or of a neighbour really is in the shade.
  *
  * Three levels of detail: `people.bin` has the middle and the far one for every device, `people-near.bin` the full one,
- * which desktops fetch once the scene is on screen. People are drawn in groups of about ten that share a level.
+ * which desktops fetch once the scene is on screen, phones when the camera gets near somebody. People are drawn in groups
+ * of about ten that share a level.
  */
 const K = CONFIG.unit;
-const REACH = QUALITY.fine ? [27, 75] : [0, 42]; // metres from the camera: full detail nearer than the first, far detail beyond the second
+const REACH = [QUALITY.nearPeople, QUALITY.fine ? 75 : 55]; // metres from the camera: full detail nearer than the first, far detail beyond the second
+const FETCH = 11; // phones fetch the full detail this many metres before they need it
 const CLAPS = 1.7; // per second
 const ZONES = { play: 'recreation-zone', swing0: 'recreation-zone', swing1: 'recreation-zone', riders: 'recreation-zone', wedding: 'amphitheater', decor: 'amphitheater', pool: 'swimming-pool', prayer: 'prayer-hall' };
 const RIDES = { swing0: 'Play_Swing_0', swing1: 'Play_Swing_1', riders: 'Play_Roundabout' }; // groups that move with a part of the playground
@@ -36,10 +39,12 @@ const FRAG = /* glsl */`
   #include <fog_pars_fragment>
   uniform float uBright; varying vec3 vLight; varying float vAway;
   void main() {
-    if (vAway < 1.3 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > smoothstep(0.5, 1.3, vAway)) discard; // whoever stands right at the camera dissolves
+    float near = smoothstep(0.8, 1.6, vAway); // whoever stands right at the camera dissolves, in quarters of a pixel
+    if (near < 1.0) { near += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) * 0.25; if (near < 0.125) discard; }
+    if (vAway < 1.9 && !gl_FrontFacing) discard; // or the face would show through the back of the head
     vec3 l = clamp(vLight, 0.0, 1.0); // triangles smaller than a pixel give values beyond those of their corners: black and blue dots
     if (!gl_FrontFacing) l *= 0.6; // the inside of a headscarf, a collar or a sleeve lies in shade
-    gl_FragColor = vec4(l * l * l * uBright, 1.0); // stored as cube roots: finer steps in the dark
+    gl_FragColor = vec4(l * l * l * uBright, near); // stored as cube roots: finer steps in the dark
     #include <fog_fragment>
   }`;
 
@@ -47,9 +52,9 @@ function shared(uniforms, name, vertexShader, fragmentShader, more = {}) {
   return new THREE.ShaderMaterial({ name, fog: true, vertexShader, fragmentShader, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...uniforms }, ...more });
 }
 
-/** Garlands from afar: thousands of marigolds, each a small ball with the light from six sides. `every` = 3 keeps a third of them, larger. (Up close: blossoms.js.) */
-function flowers({ count: all, at, light, unit, origin }, every = 1) {
-  const P = new Int16Array(at), L = new Uint8Array(light), count = Math.floor(all / every), dirs = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], stride = L.length / all;
+/** Garlands as long as blossoms.js has not taken over: thousands of marigolds, each a small ball with the light from six sides. */
+function flowers({ count, at, light, unit, origin }) {
+  const P = new Int16Array(at), L = new Uint8Array(light), dirs = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], stride = L.length / count;
   const ball = new THREE.OctahedronGeometry(1, 0), seen = new Map(), unique = [], index = [];
   for (let i = 0; i < ball.attributes.position.count; i++) {
     const v = [0, 1, 2].map((k) => ball.attributes.position.getComponent(i, k)), key = v.map((x) => x.toFixed(3)).join();
@@ -57,11 +62,11 @@ function flowers({ count: all, at, light, unit, origin }, every = 1) {
   }
   const n = unique.length, pos = new Float32Array(count * n * 3), col = new Uint8Array(count * n * 4), idx = new Uint32Array(count * index.length);
   for (let i = 0; i < count; i++) {
-    const f = i * every, x = P[f * 4] / unit + origin[0], y = P[f * 4 + 1] / unit + origin[1], z = P[f * 4 + 2] / unit + origin[2], r = (P[f * 4 + 3] / 1e4) * Math.sqrt(every);
+    const x = P[i * 4] / unit + origin[0], y = P[i * 4 + 1] / unit + origin[1], z = P[i * 4 + 2] / unit + origin[2], r = P[i * 4 + 3] / 1e4;
     unique.forEach((d, j) => {
-      const q = (i * n + j) * 3, s = r * 1.02;
+      const q = (i * n + j) * 3, s = r * 1.35; // they cover as much as the blossoms
       pos[q] = x + d[0] * s; pos[q + 1] = z + d[2] * s; pos[q + 2] = -(y + d[1] * s);
-      for (let c = 0; c < 3; c++) { let v = 0, w = 0; dirs.forEach((e, k) => { const g = Math.max(d[0] * e[0] + d[1] * e[1] + d[2] * e[2], 0) ** 2; v += g * L[f * stride + k * 3 + c]; w += g; }); col[(i * n + j) * 4 + c] = v / w; }
+      for (let c = 0; c < 3; c++) { let v = 0, w = 0; dirs.forEach((e, k) => { const g = Math.max(d[0] * e[0] + d[1] * e[1] + d[2] * e[2], 0) ** 2; v += g * L[i * stride + k * 3 + c]; w += g; }); col[(i * n + j) * 4 + c] = v / w; }
     });
     for (let j = 0; j < index.length; j++) idx[i * index.length + j] = i * n + index[j];
   }
@@ -85,7 +90,7 @@ function lights({ glow, wires }) {
       fragmentShader: `uniform vec3 uColor; varying vec3 vN, vV; varying float vUp; void main() {
         float face = max(dot(normalize(vN), normalize(vV)), 0.0), close = 1.0 - smoothstep(9.0, 26.0, length(vV)); // from afar: a plain bright dot
         vec3 c = ${flame ? 'uColor * mix(vec3(0.75, 0.32, 0.10), vec3(1.05, 1.15, 1.6), smoothstep(0.35, 0.95, face) * (1.0 - 0.45 * smoothstep(0.0, 1.0, vUp)))' : 'uColor * mix(vec3(0.16, 0.10, 0.05), vec3(1.5, 1.6, 1.7), pow(face, 5.0))'};
-        gl_FragColor = vec4(mix(uColor, c, close), 1.0); }`,
+        gl_FragColor = vec4(mix(uColor, c, close), 1.0); ${SQUEEZE} }`,
     }), at.length);
     at.forEach(([x, y, z], i) => mesh.setMatrixAt(i, m.makeScale(r, r * (flame ? 2.3 : 1.5), r).setPosition(x, z, -y))); mesh.name = 'Lights'; mesh.computeBoundingSphere(); group.add(mesh);
   }
@@ -94,7 +99,7 @@ function lights({ glow, wires }) {
   const line = new THREE.LineSegments(g, new THREE.ShaderMaterial({
     name: 'Wires', transparent: true, depthWrite: false,
     vertexShader: 'varying float vThin; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; vThin = clamp(9.0 / -p.z, 0.0, 0.85); }',
-    fragmentShader: 'varying float vThin; void main() { gl_FragColor = vec4(vec3(0.002), vThin); }',
+    fragmentShader: `varying float vThin; void main() { gl_FragColor = vec4(vec3(0.002), vThin); ${SQUEEZE} }`,
   })); line.name = 'Wires'; line.renderOrder = 3; group.add(line);
   group.traverse((o) => { o.matrixAutoUpdate = false; });
   return group;
@@ -106,7 +111,7 @@ function lights({ glow, wires }) {
  */
 export async function createPeople({ site }) {
   const { info, data } = await container('people'), group = new THREE.Group(); group.name = 'People';
-  const uniforms = { uTime: { value: new THREE.Vector2(0, 0) }, uBright: { value: info.bright * K } }, material = shared(uniforms, 'People', VERT, FRAG, { side: THREE.DoubleSide });
+  const uniforms = { uTime: { value: new THREE.Vector2(0, 0) }, uBright: { value: info.bright * K } }, material = shared(uniforms, 'People', VERT, FRAG, { side: THREE.DoubleSide, alphaToCoverage: true });
   const bodies = new Map(Object.entries(info.bodies).map(([k, b]) => [k, { pos: new Int16Array(unpack(data, b.pos)), n: b.n, idx: b.idx.map((e) => unpack(data, e)), wide: b.idx.map((e) => e[3] === 4) }]));
 
   const sets = new Map(); // people that share a mesh
@@ -150,37 +155,36 @@ export async function createPeople({ site }) {
     merge(s, l, (p) => { const b = bodies.get(p.body); return { n: b.n[l - 1], pos: b.pos, idx: index(b, l - 1), colour: new Uint8Array(unpack(data, p.col[l - 1])), move: p.move && new Int8Array(unpack(data, p.move)) }; });
   }
   for (const s of sets.values()) { s.box = new THREE.Box3(); s.levels[2].geometry.computeBoundingBox(); s.box.copy(s.levels[2].geometry.boundingBox).translate(s.pivot); if (s.motion) s.box.expandByScalar(1); }
-  // the stage: garlands in two levels of detail, string lights
-  const petals = { ...info.flowers, unit: info.unit, at: unpack(data, info.flowers.at), light: unpack(data, info.flowers.light) };
-  const garland = [null, flowers(petals), flowers(petals, 3)].map((g, l) => { if (!g) return null; const m = new THREE.Mesh(g, material); m.name = `Garlands_${l}`; m.castShadow = l === 1; m.visible = false; m.matrixAutoUpdate = false; group.add(m); return m; });
-  garland[2].geometry.computeBoundingBox(); sets.set('garlands', { levels: garland, box: garland[2].geometry.boundingBox.clone() });
-  const garlands = { blossoms: petals, hidden: false, hide(on) { if (on !== garlands.hidden) { garlands.hidden = on; dirty = true; } } };
+  // the stage: garlands, string lights
+  const petals = { ...info.flowers, unit: info.unit, at: unpack(data, info.flowers.at), light: unpack(data, info.flowers.light) }, balls = new THREE.Mesh(flowers(petals), material);
+  balls.name = 'Garlands'; balls.castShadow = true; balls.matrixAutoUpdate = false; group.add(balls);
+  const garlands = { blossoms: petals, hide(on) { balls.visible = !on; } };
   group.add(lights(info));
   group.updateMatrixWorld(true);
 
   const last = new THREE.Vector3(Infinity, 0, 0); let dirty = true, seen = 1;
-  /** `share` of the usual distances: less on slow devices. */
-  function update(t, camera, share = 1) {
+  /** `share` of the usual distances: less on slow devices. `visiting`: a visitor looks, this is not a picture for a gallery. */
+  function update(t, camera, share = 1, visiting = false) {
     if (!reducedMotion) uniforms.uTime.value.set(t % 3600, 1);
     if (!dirty && camera.position.distanceToSquared(last) < 1 && share === seen) return;
     last.copy(camera.position); dirty = false; seen = share;
     for (const s of sets.values()) {
-      const d = s.box.distanceToPoint(last) / share, want = d < REACH[0] ? 0 : d < REACH[1] ? 1 : 2, use = s.levels[want] ? want : 1;
-      s.levels.forEach((m, l) => { if (m) m.visible = l === use && !(garlands.hidden && s.levels === garland); });
+      const d = s.box.distanceToPoint(last) / share; if (visiting && !coming && REACH[0] && d < REACH[0] + FETCH && !navigator.connection?.saveData) fetchNear().catch((err) => console.warn('A part for close views could not be loaded', err));
+      const want = d < REACH[0] ? 0 : d < REACH[1] ? 1 : 2, use = s.levels[want] ? want : 1;
+      s.levels.forEach((m, l) => { if (m) m.visible = l === use; });
     }
   }
 
+  let coming = false;
   /** Full detail for close views; built a group at a time so the page keeps running smoothly. */
-  async function loadNear() {
-    if (!REACH[0]) return;
-    const { info: near, data: full } = await container('people-near'), made = new Map();
+  async function fetchNear() {
+    coming = true; const { info: near, data: full } = await container('people-near'), made = new Map();
     const body = (k) => { if (!made.has(k)) { const b = near.bodies[k]; made.set(k, { pos: new Int16Array(unpack(full, b.pos)), idx: b.idx[3] === 4 ? new Uint32Array(unpack(full, b.idx)) : new Uint16Array(unpack(full, b.idx)), n: b.pos[2] }); } return made.get(k); };
     for (const s of sets.values()) {
-      if (!s.list) continue;
       merge(s, 0, (p) => { const b = body(p.body), e = near.people[p.i]; return { ...b, colour: new Uint8Array(unpack(full, e.col)), move: e.move && new Int8Array(unpack(full, e.move)) }; }).castShadow = false;
       s.node.updateMatrixWorld(true); dirty = true;
       await new Promise((r) => setTimeout(r, 0));
     }
   }
-  return { group, update, loadNear, garlands, sets, material };
+  return { group, update, async loadNear() { if (QUALITY.fine) await fetchNear(); }, garlands, sets, material };
 }

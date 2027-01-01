@@ -17,6 +17,8 @@ pictures (`tools/mockups/good-hope/`).
 | People: who, where, what they do | `src/goodhope/people.js` |
 | Names, room sizes and texts in the panels | `src/goodhope/plan.js`, `ui.js`, `dock.js` |
 | Look of buttons and panels | `src/styles/flats.css` |
+| Blades of grass | `src/goodhope/lawn.js` (shared with Mountain Courtyard: `src/hero/lawn.js`) |
+| How soft shadows are, near and far | `src/goodhope/light.js`, `src/hero/lighting.js` |
 
 After such a change only the still pictures (step 15) may need to be taken again, and the picture that WhatsApp and others
 show when somebody shares a link (`python tools/share/make.py`).
@@ -40,10 +42,10 @@ Run in this folder, in this order. A step can be repeated alone when nothing bef
 | 2 | `shell_light.py`, `ground_sun.py` | light on them (long) |
 | 3 | `shell_pack.py`, `road_marks.py` | `shell.*` (building and site), `shell-light*.webp` and `shell-tone.webp` (how bright the light on its walls is, and its colour), `ground-*.webp`, `road.webp` |
 | 4 | `trees_pack.py`, `sky.py`, `around.py hills`, `around.py site`, `around.py write` | big trees, sky, hills, and what glass and cars mirror |
-| 5 | `plants_pack.py shapes`, `plants_pack.py light`, `plants_pack.py write` | garden and balcony plants, light on parked cars |
+| 5 | `plants_pack.py shapes`, `plants_pack.py light`, `plants_pack.py write`, `wood.py` | garden and balcony plants, light on parked cars; round wood for the flame tree beside the path |
 | 6 | `grass.py` | where grass grows, tufts, dry leaves |
-| 7 | `walkmap.py` | where visitors can walk outside |
-| 8 | `people_light.py`, `people.py` | people and their movements |
+| 7 | `walkmap.py` | where visitors can walk outside, and how high the ground is there (people stand on it; `walkmap.py heights` only measures that again) |
+| 8 | `people_light.py`, `people.py` | people and their movements. Clothes, hair and shoes are tidied up with the same tools as in Mountain Courtyard (`tools/mockups/lib/tidy.py`); always build all of them together |
 | 9 | `rooms.py`, `shell_rest.py`, `backstairs.py stairs`, then `shell_pack.py` again | the furnished floor; for the building: faces that step 1 missed (ends of sills and railings) or that are inside out in the approved model (edges of its openings), pieces of roof that it leaves open, and a real staircase at the back instead of its loose steps; all added to `shell.*` |
 | 10 | `rooms_pictures.py` | pictures on the furniture |
 | 11 | `rooms_light.py points`, `rooms_light.py closed 192`, `rooms_light.py opened 96`, `rooms_frames.py 768`, `backstairs.py bay` | light in the rooms, with the floor closed and opened, and on the window frames (long); the lobby behind the lift and the floor under the stairs, with their light |
@@ -57,13 +59,18 @@ Only some plants changed: `plants_pack.py light own <names>`, then `write`; a ne
 `NOT_SOLID` in `plants_light.py`, or it stands in its own light and turns black (`plants_pack.py light place` works out only
 the light where each plant stands). Only one side of the surroundings changed:
 `around.py site <names>` (names in `SITE`), then `write`.
+Only the sky changed: `sky.py`, `around.py hills`, `around.py clouds`. Its pictures are stored the same way as those of Mountain
+Courtyard (`tools/mockups/lib/skycode.py`, read by `sky()` in `src/hero/lighting.js`).
 
 ## Good to know
 
 - Axes in the scripts: x along the front from the left corner, y into the plot, z up, in metres. In the browser y is up
   and z points from the building to the road.
+- `unpack.mjs` reads one shape out of a published file, for the steps that build on what the page already shows (`walkmap.py`, `wood.py`).
 - The sun is live in the browser. All other light (sky, light thrown back by walls and ground, lamps) is worked out here
   and stored as the brightness of a white wall, so colours can change without a new light run.
+- In the approved model four of the tall palms stand on the paved drive, one of them in the side of a parked car. Here they stand on
+  the lawn next to it (`MOVED` in `tools/mockups/good-hope/house.py`).
 - The furnished floor exists once. The browser puts it on the floor that is visited; the other floors only have balcony
   furniture, and pictures of rooms behind their windows.
 - Inside, the browser only draws what the windows in view can show of the outside (`src/goodhope/outlook.js`). It takes the

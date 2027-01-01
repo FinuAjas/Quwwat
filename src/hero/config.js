@@ -1,5 +1,5 @@
 // Central tuning for the hero scene. World units are metres; site centre ≈ (15, 0, 0).
-import { getTier } from './tier.js';
+import { getTier, isLean } from './tier.js';
 import { LIVE } from './prefetch.js';
 
 // 'ultra' | 'high' | 'mid' | 'low' — chosen by a GPU benchmark before this file loads (see tier.js).
@@ -8,14 +8,16 @@ export const TIER = getTier();
 
 // ultra = strong desktop GPUs: smoother edges, finer shadows and ambient occlusion, a little more mist and traffic.
 // high = ordinary desktops. mid = office laptops and the fastest phones: the same pictures, no glow. low = phones and weak GPUs (no bloom / blur, small pictures).
-// Ultra used 8× MSAA and a 6144² shadow map (~150 MB of GPU memory); 4× and 4096² look the same from the aerial view.
+// shadowMapSize = dots of the picture that holds the sun's shadows. It covers the built part of the site, 201 × 88 m (lighting.js): one dot is 3 cm wide on ultra and high, 4 cm on mid, 6.5 cm on phones.
 // pixelRatio / maxPixels = the sharpest picture (pixels per page pixel / in all; performance.js makes it less sharp where that is too slow), calm = pictures per second while nobody moves the view, fine = people, cars and plants in full detail up close.
+// msaa = points per pixel for smooth edges, packed = half the memory for them (post.js), nearPeople = people nearer than this (metres) are in full detail, lawn = real blades of grass near the camera (lawn.js): [per square metre, all of them up to this many metres, none beyond, pieces of a blade], tufts = wild grass and ferns, nearTrees = trees nearer than this (metres) have real branches and leaves (treesLater: as soon as the scene is on screen), treePx = size of the photographs of the others.
 export const QUALITY = {
-  ultra: { pixelRatio: 2, maxPixels: 6.5e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [24, 64], shadowMapSize: 4096, cars: 7, tufts: 5200, nearTrees: 80, hillTrees: 1, fullPictures: true },
-  high: { pixelRatio: 2, maxPixels: 4.2e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [16, 48], shadowMapSize: 4096, cars: 5, tufts: 3600, nearTrees: 62, hillTrees: 0.8, fullPictures: true },
-  mid: { pixelRatio: 2, maxPixels: 2.6e6, calm: 30, msaa: 2, bloom: false, fine: true, shadows: true, softShadows: [8, 20], shadowMapSize: 3072, cars: 4, tufts: 2400, nearTrees: 44, hillTrees: 0.6, fullPictures: true },
-  low: { pixelRatio: 1.5, maxPixels: 1.8e6, calm: 30, msaa: 2, bloom: false, fine: false, shadows: true, shadowMapSize: 2048, cars: 3, tufts: 0, nearTrees: 0, hillTrees: 0.3, treePx: 64, fullPictures: false },
+  ultra: { pixelRatio: 2, maxPixels: 6.5e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [5, 3, 4], shadowMapSize: [6144, 2720], cars: 7, tufts: 5200, lawn: [2600, 7, 36, 2], nearPeople: 27, nearTrees: 330, hillTrees: 1, fullPictures: true },
+  high: { pixelRatio: 2, maxPixels: 4.2e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [5, 3, 3.5], shadowMapSize: [6144, 2720], cars: 5, tufts: 3600, lawn: [2200, 6, 32, 2], nearPeople: 27, nearTrees: 240, hillTrees: 0.8, fullPictures: true },
+  mid: { pixelRatio: 2, maxPixels: 2.6e6, calm: 30, msaa: 4, packed: true, bloom: false, fine: true, shadows: true, softShadows: [4, 2, 2.5], shadowMapSize: [4608, 2048], cars: 4, tufts: 2400, lawn: [1800, 5, 28, 1], nearPeople: 27, nearTrees: 130, hillTrees: 0.6, fullPictures: true },
+  low: { pixelRatio: 2.5, maxPixels: 2.6e6, calm: 30, msaa: 4, packed: true, bloom: false, fine: false, shadows: true, shadowMapSize: [3072, 1360], cars: 3, tufts: 0, lawn: [2000, 4.5, 24, 1], nearPeople: 13, nearTrees: 330, treesLater: true, hillTrees: 0.3, treePx: 64, fullPictures: false },
 }[TIER];
+if (isLean()) Object.assign(QUALITY, { pixelRatio: 1.5, maxPixels: 1.2e6, msaa: 2, nearPeople: 0, nearTrees: 0, treesLater: false, lawn: null });
 
 // ---------- light, sky and colour ----------
 // Late afternoon, as in the design pictures: low warm sun from the south-west behind the camera, blue sky with golden clouds.
@@ -43,8 +45,8 @@ const LIGHT = {
 // camera positions: each desktop preset sits 1 / DESKTOP_ZOOM of its distance from its target. Phones and portrait
 // screens use the presets' `mobile` positions, which are not changed.
 export const DESKTOP_ZOOM = 1.1;
-/** Same test the camera rig uses to pick the `mobile` presets. */
-export const isNarrowView = () => innerWidth <= 760 || innerHeight > innerWidth * 1.1;
+/** Same test the camera rig uses to pick the `mobile` presets. A phone held sideways has a small but wide picture. */
+export const isNarrowView = () => innerHeight > innerWidth * 1.1 || (innerWidth <= 760 && innerHeight > 480);
 function closer({ target, position, ...rest }) {
   return { target, position: position.map((v, i) => +(target[i] + (v - target[i]) / DESKTOP_ZOOM).toFixed(2)), ...rest };
 }
@@ -141,13 +143,14 @@ export const CONFIG = {
   // speed in m/s, size (1 = 1.1 m from wing tip to wing tip; a little larger than life so they still read from the aerial view).
   birds: { count: 7, centre: [-12, -14], radius: [92, 66], height: 38, speed: 9, size: 1.6 },
 
-  // Camera effects. bloom runs on the ultra / high tiers only (threshold is in scene brightness: only sun glints bloom; cap = the brightest a glint may count).
-  post: { bloom: { strength: 0.12, radius: 0.75, threshold: 0.6, cap: 2 }, vignette: 0.42, grain: 0.02, sharpen: 0.55 },
+  // Camera effects. squeeze = smooth edges between light and shade (see post.js; about the same number as `exposure`). bloom runs on the ultra / high tiers only (threshold is in scene brightness: only sun glints bloom; cap = the brightest a glint may count).
+  post: { squeeze: 13, bloom: { strength: 0.12, radius: 0.75, threshold: 0.6, cap: 2 }, vignette: 0.42, grain: 0.02, sharpen: 0.55 },
   // Path-traced light, computed offline (tools/live3d). `unit` turns its brightness scale into this scene's.
   unit: 1 / 8.861,
   // Ground: [west, south, east, north] edges in metres of the two baked pictures and the brightest value each can hold.
+  // sun, spread = how the colours of the light are stored (tools/live3d/light_code.py): relative to the sun's, and this many times stronger.
   // tops = model parts whose level surfaces take their light from the ground picture too (names start with ...).
-  ground: { site: [-96, -112, 128, 84], valley: [-700, -700, 700, 700], fine: { play: [-83, 23.8, -67, 39.8], stage: [-42.9, -18.5, -24.2, 0.2] }, brightest: 6, brightestValley: 3, tops: ['Amphi_', 'MainBuilding_Plinth', 'PrayerHall_Plinth', 'SecurityCabin_Plinth', 'Pool_Coping', 'Garden_Edging', 'Garden_Coping', 'Garden_Walls'] },
+  ground: { site: [-96, -112, 128, 84], valley: [-700, -700, 700, 700], fine: { play: [-83, 23.8, -67, 39.8], stage: [-42.9, -18.5, -24.2, 0.2] }, brightest: 6, sun: [1.0417, 0.9729, 0.875], spread: 3, brightestValley: 3, tops: ['Amphi_', 'MainBuilding_Plinth', 'PrayerHall_Plinth', 'SecurityCabin_Plinth', 'Pool_Coping', 'Garden_Edging', 'Garden_Coping', 'Garden_Walls'] },
   // Pool: depth of the water in metres; wall = the building's front beside it, for the mirror image ([normal x, normal z,
   // distance from the origin, height of its roof]); eye = where the mirrored panorama was taken [x, z].
   water: { depth: 1.55, ripple: 0.85, glitter: 0.5, wall: [-0.469, -0.883, 44.8, 15], eye: [-39.75, -36.75] },
@@ -164,17 +167,17 @@ export const CONFIG = {
     Pool_Coping: { kind: 'stone', color: [0.50, 0.56, 0.54], block: [0.6, 0.45, 0.006], joint: [0.10, 0.11, 0.10], saturation: 0.12, value: 1.2, roughness: 0.35 },
     Amphi_Seat: { kind: 'stone', photo: 'sandstone', color: [1.75, 1.70, 1.56], block: [1.2, 0.5, 0.008], joint: [0.22, 0.20, 0.16], saturation: 0.28, value: 0.78, roughness: 0.75 },
     Amphi_Stage: { kind: 'stone', photo: 'sandstone', color: [1.0, 0.95, 0.86], block: [0.9, 0.6, 0.008], joint: [0.16, 0.14, 0.11], saturation: 0.32, value: 0.80, roughness: 0.7 },
-    Timber_Frame: { kind: 'wood', color: [1.05, 0.95, 0.85], dirt: 0.3, roughness: 0.42 },
-    Timber_Pergola: { kind: 'wood', color: [2.0, 0.62, 0.42], value: 1.15, dirt: 0.35, roughness: 0.45 },
+    Timber_Frame: { kind: 'wood', color: [1.05, 0.95, 0.85], saturation: 0.8, dirt: 0.3, roughness: 0.42 }, // saturation = how much bare wood shows where the paint is worn
+    Timber_Pergola: { kind: 'wood', color: [2.0, 0.62, 0.42], saturation: 0.5, value: 1.15, dirt: 0.35, roughness: 0.45 },
     Glass: { kind: 'glass' },
     Metal: { kind: 'metal', color: [0.55, 0.56, 0.57], roughness: 0.28 },
-    Gate_Iron: { kind: 'paint', color: [0.018, 0.02, 0.022], dirt: 0.2, roughness: 0.4 },
+    Gate_Iron: { kind: 'paint', color: [0.018, 0.02, 0.022], dirt: 0.05, roughness: 0.4 },
     Shade_Canvas: { kind: 'paint', color: [0.42, 0.035, 0.02], dirt: 0.1, roughness: 0.8 },
     Site_Furniture: { kind: 'furniture' },
   },
-  // Sun shadows on the ultra / high tiers are sharp where an object meets the ground and blur with distance from it.
-  // softness = metres of blur per metre between the object and its shadow (the real sun is ~0.01; haze makes it look wider),
-  // maxBlur = widest blur in metres. Samples per tier: QUALITY.softShadows [blocker search, filter]. Phones keep plain soft shadows.
-  shadows: { softness: 0.045, maxBlur: 2.4 },
+  // Sun shadows on ultra, high and mid are sharp where an object meets the ground and blur with distance from it; on low they are equally soft everywhere.
+  // softness = metres of blur per metre between the object and its shadow (the real sun is ~0.01; haze makes it look wider), maxBlur = widest blur in metres,
+  // steepest = surfaces that lie more along the sun's rays than this count as this steep (lighting.js). QUALITY.softShadows = [half the side of the wide grid that looks for blockers, of the fine one, radius of the filter in dots].
+  shadows: { softness: 0.02, maxBlur: 1.2, steepest: 2 },
   ...LIGHT, // sky, sun, haze, forest, exposure, grade (see above)
 };

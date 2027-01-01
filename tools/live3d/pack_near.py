@@ -52,6 +52,19 @@ def fill(rec,P,F,pe,most=160):
         i=int((close[:,bare].sum(1)*bare).argmax()); o=rec[np.argsort(np.linalg.norm(c-q[i],axis=1)+2*np.abs(c[:,2]-q[i,2])+rn.random(len(c))*.3)[0]].copy()   # like one of its neighbours
         zz=nz(N[i]+[0,0,.35]+rn.normal(0,.22,3)); xx=nz(np.cross([0,0,1.],zz)+[1e-4,0,0]); m=q[i]+N[i]*.05; m[2]=max(m[2],.10); o['p']=np.round(m*U); o['x']=pack_dir(xx); o['z']=pack_dir(zz); o['l'][1:3]=o['l'][1:3]*(.72+.28*min(1,m[2]/.5)); new.append(o); bare&=~near(m[None,None],np.array([[max(pe[o['v']][:2]*o['s'][:2]/255*1.5)]]))[:,0]
     new=np.array(new,rec.dtype) if new else rec[:0]; out=np.concatenate([rec,new]); return out[rn.permutation(len(out))],len(new)
+def foot(P,N,U,F,L,seed):
+    """The foot of a trunk (the first tube): rings close together with three times as many sides, widening into roots near the ground and going on below it, so that
+    the lower side of a trunk on a slope does not hang in the air. `branches` leaves one ring on the ground and the next one metres above it: a trunk like a post."""
+    m=int(F[0,2])-2; k=3*m; rn=np.random.default_rng(seed); A,B=P[:m+1],P[m+1:2*m+2]; a,b=A[:m].mean(0),B[:m].mean(0); ra,rb=[np.linalg.norm(q[:m]-c,axis=1).mean() for q,c in((A,a),(B,b))]; r0=ra/1.9; ln=np.linalg.norm(b-a)
+    h=np.array([-.7,-.25,0,.1,.22,.38,.6,1.])*min(1,.85*ln); t=np.clip(h/ln,0,1)[:,None]; s=np.arange(k+1)/3; i=np.minimum(s.astype(int),m-1); f=(s-i)[:,None]; on=lambda q:q[i]*(1-f)+q[i+1]*f
+    th=s/m*2*np.pi; n_=int(rn.integers(4,6)); w=(.5+.5*np.cos(n_*th+rn.uniform(0,6.28)+.6*np.sin(th+rn.uniform(0,6.28))))**1.4; up=np.clip(h,0,None)   # four or five roots
+    R=(r0+(rb-r0)*t[:,0])*(1+.9*np.clip(1-up,0,1)**2+.8*np.clip(-h,0,None)); R=R[:,None]*(1+.42*np.exp(-up/.3)[:,None]*(w-.42)[None])
+    d=nz(nz(on(A-a))[None]*(1-t[...,None])+nz(on(B-b))[None]*t[...,None]); V=a+(b-a)*(h/ln)[:,None,None]+d*R[...,None]; V[:,-1]=V[:,0]
+    across=np.roll(V[:,:-1],-1,1)-np.roll(V[:,:-1],1,1); across=np.concatenate([across,across[:,:1]],1); along=np.gradient(V,axis=0); nn=nz(np.cross(across,along)); nn*=np.sign((nn*d).sum(-1,keepdims=True)); nn[-1]=d[-1]
+    l=on(L[:m+1])[None]*(1-t[...,None])+on(L[m+1:2*m+2])[None]*t[...,None]; l=l*np.array([1,0,1.])+l*np.array([0,1.,0])*np.clip(.55+.9*h,.5,1)[:,None,None]   # less sky between the roots
+    uv=np.stack(np.broadcast_arrays(s/m*U[m,0],(h*.8)[:,None]),-1); q=np.arange(k); G=[np.c_[c+q,c+q+1,c+q+k+2] for c in range(0,(len(h)-1)*(k+1),k+1)]+[np.c_[c+q,c+q+k+2,c+q+k+1] for c in range(0,(len(h)-1)*(k+1),k+1)]
+    o=len(h)*(k+1); j=np.arange(m); c=o-k-1+3*j; G+=[np.c_[c,c+1,o+j],np.c_[c+1,o+j+1,o+j],np.c_[c+1,c+2,o+j+1],np.c_[c+2,c+3,o+j+1]]; cat=lambda x,y:np.concatenate([x.reshape(-1,x.shape[-1]),y[m+1:]])
+    return cat(V,P),cat(nn,N),cat(uv,U),np.concatenate([*G,F[2*m:]+o-(m+1)]),cat(l,L)
 for name,kind in names.items():
     z=np.load(D+name+'.npz'); c=cells[kind]; ext=z['hi']-z['lo']; mid=(z['lo']+z['hi'])/2; m=z['m']+z['x']*mid[:,:1]+z['y']*mid[:,1:2]+z['z']*mid[:,2:3]; pe=np.array(c['ext']); n=len(m)
     # the best fitting of the photographed bunches (with a little chance, so neighbours differ), scaled to this bunch's size
@@ -62,12 +75,15 @@ for name,kind in names.items():
     P=z['BV']; F=z['BF']; assert len(P)<65535; rec=rec[order]; more=0
     if which!='trees': rec,more=fill(rec,P,F,pe); n+=more
     t=dict(kind=kind,H=round(float(z['H']),3),cards=[add(rec),n],**extra)
-    if which=='trees': t['solid']=dict(**verts(P,z['BN'],dict(uv=np.round(z['BU']*2000).clip(-32000,32000).astype('<i2'),light=np.stack([u8(z['Bsun']),u8(z['Bsky']),u8(z['Bbounce'][:,1],.03),np.zeros(len(P),'u1')],1))),index=[add(F.astype('<u2')),F.size])
+    if which=='trees': P,Q,uv,F,l=foot(P,z['BN'],z['BU'],F,np.stack([z['Bsun'],z['Bsky'],z['Bbounce'][:,1]],1),len(types)); t['solid']=dict(**verts(P,Q,dict(uv=np.round(uv*2000).clip(-32000,32000).astype('<i2'),light=np.stack([u8(l[:,0]),u8(l[:,1]),u8(l[:,2],.03),np.zeros(len(P),'u1')],1))),index=[add(F.astype('<u2')),F.size])
     else: nn=np.zeros_like(P); e=P[F]; fn=np.cross(e[:,1]-e[:,0],e[:,2]-e[:,0]); [np.add.at(nn,F[:,i],fn) for i in range(3)]; t['solid']=dict(**verts(P,nn,{}),index=[add(F.astype('<u2')),F.size])
     types[name]=t; print(name,'bunches',n,'of them on bare parts',more,'scale',sc.mean(0).round(2),'triangles',n*4+len(F))
 if which=='trees':
     for name in('cocoA','cocoB','cocoC','arecaA','arecaB'):
-        z=np.load(D+name+'.npz'); co=name[:4]=='coco'; st=z['strips']; s=st.reshape(-1,15); rp=COCO if co else ARECA; base=rp(np.array(.3)); K=z['K']; r=z['R']; col=np.zeros((len(K),3))
+        z=dict(np.load(D+name+'.npz')); co=name[:4]=='coco'; m=int(z['F'][0,2])-2; o=len(z['V']); i=np.arange(m)   # the trunk goes on below the ground: one more ring under its first one
+        for k in('V','N','U','K','R','sun','sky','bounce'): z[k]=np.concatenate([z[k],z[k][:m+1]])
+        z['V'][o:,2]-=.6; z['U'][o:,1]-=.6; z['F']=np.concatenate([z['F'],np.c_[o+i,o+i+1,i+1],np.c_[o+i,i+1,i]])
+        st=z['strips']; s=st.reshape(-1,15); rp=COCO if co else ARECA; base=rp(np.array(.3)); K=z['K']; r=z['R']; col=np.zeros((len(K),3))
         col[K==0]=(.17,.145,.115) if co else (.20,.19,.13); col[K==1]=(.23,.22,.05) if co else (.10,.19,.045); col[K==2]=NUT(r[K==2]); old=(K==1)&(r>.75); col[old]=(.20,.13,.05)
         t=dict(kind='frond_coco' if co else 'frond_areca',strips=dict(shape=list(st.shape[:3]),**verts(s[:,:3],s[:,3:6],dict(uv=np.stack([(np.clip(s[:,6],0,1)*255+.5).astype('u1'),(s[:,7]*255+.5).astype('u1')],1),tint=(np.clip(rp(s[:,8])/base/4,0,1)*255+.5).astype('u1'),light=np.stack([u8(s[:,9]),u8(s[:,10]),u8(s[:,11]),u8(s[:,13],.03)],1)))),tint=[round(float(q),3) for q in s[:,12:].mean(0)/s[:,13].mean()],bark=2 if co else 3)
         F=z['F']; t['solid']=dict(**verts(z['V'],z['N'],dict(uv=np.round(z['U']*2000).clip(-32000,32000).astype('<i2'),colour=np.c_[u8(col,.42),np.where(K==0,255,0).astype('u1')],light=np.stack([u8(z['sun']),u8(z['sky']),u8(z['bounce'][:,1],.03),np.zeros(len(K),'u1')],1))),index=[add(F.astype('<u2')),F.size]); types[name]=t; print(name,'triangles',len(F)+(st.shape[1]-1)*4*st.shape[0]//1)

@@ -129,7 +129,7 @@ export async function createGrass({ light, lights }) {
         void main() {
           vec2 away = -normalize(uSun.xz), across = vec2(-away.y, away.x); float reach = aSpot.z * 0.75 * length(uSun.xz) / uSun.y; vAt = aCorner;
           vec2 p = aSpot.xy + away * (reach * 0.5 + aCorner.y * (reach * 0.5 + 0.10)) + across * aCorner.x * (0.10 + aSpot.z * 0.45);
-          vStrong = mix(0.22, 0.46, groundLight(aSpot.xy).a); gl_Position = projectionMatrix * viewMatrix * vec4(p.x, 0.012, p.y, 1.0);
+          vStrong = mix(0.16, 0.34, groundLight(aSpot.xy).a) * (0.55 + 0.9 * fract(dot(aSpot.xy, vec2(3.17, 7.93)))); gl_Position = projectionMatrix * viewMatrix * vec4(p.x, 0.012, p.y, 1.0);
         }`,
       fragmentShader: /* glsl */`varying vec2 vAt; varying float vStrong; void main() { float d = dot(vAt, vAt); gl_FragColor = vec4(vec3(1.0 - vStrong * (1.0 - smoothstep(0.15, 1.0, d))), 1.0); }`,
     }));

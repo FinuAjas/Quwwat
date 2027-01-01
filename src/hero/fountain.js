@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG, QUALITY } from './config.js';
+import { SQUEEZE } from './post.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -44,7 +45,7 @@ export function createFountain(scene, site, sunDir) {
       void main() {
         float a = vA * (1.0 - smoothstep(0.35, 1.0, dot(vQ, vQ) * 0.8)); if (a < 0.01) discard;
         float towards = max(dot(normalize(vWay), uSun), 0.0); // drops shine when the sun is behind them
-        gl_FragColor = vec4(uLight * (0.15 + 0.7 * pow(towards, 6.0)) + vec3(0.045, 0.052, 0.062), a);
+        gl_FragColor = vec4(uLight * (0.15 + 0.7 * pow(towards, 6.0)) + vec3(0.045, 0.052, 0.062), a); ${SQUEEZE}
       }`,
   });
   const drops = new THREE.Mesh(geo, mat); drops.name = 'Fountain_Drops'; drops.renderOrder = 6; drops.layers.set(1);

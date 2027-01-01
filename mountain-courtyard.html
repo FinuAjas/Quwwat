@@ -44,16 +44,17 @@
   <script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
-  <section class="hero is-loading" id="hero">
+  <a class="skip" href="#details">Skip to content</a>
+  <section class="hero is-loading" id="hero" aria-label="3D model of Mountain Courtyard">
     <!-- WebGL canvas + CSS2D label layer are injected here -->
     <div class="hero__stage" id="stage" role="region" aria-label="Interactive 3D model of Mountain Courtyard"></div>
     <div class="hero__vignette" aria-hidden="true"></div>
 
-    <header class="nav">
+    <header class="nav nav--page">
       <a class="nav__brand" href="index.html" aria-label="Quwwat Group — Mountain Courtyard, home">
         <img src="./public/assets/logos/quwwat_group_logo_white.webp" width="136" height="32" alt="Quwwat Group" class="nav__logo nav__logo--group" />
         <span class="nav__divider" aria-hidden="true"></span>
-        <img src="./public/assets/logos/mountain_courtyard_logo_white.webp" width="135" height="64" alt="Mountain Courtyard" class="nav__logo nav__logo--project" />
+        <img src="./public/assets/logos/mountain_courtyard_logo_white.svg" width="135" height="64" alt="Mountain Courtyard" class="nav__logo nav__logo--project" />
       </a>
       <nav class="nav__links" id="nav-links" aria-label="Primary">
         <div class="nav__dropdown">
@@ -72,10 +73,12 @@
     </header>
 
     <div class="hero__copy">
-      <h1 class="hero__title"><img src="./public/assets/logos/mountain_courtyard_logo_white.webp" width="135" height="64" alt="Mountain Courtyard" class="hero__logo" /></h1>
+      <h1 class="hero__title"><img src="./public/assets/logos/mountain_courtyard_logo_white.svg" width="135" height="64" alt="Mountain Courtyard" class="hero__logo" /></h1>
     </div>
 
-    <section class="panel" id="panel-images" role="tabpanel" aria-labelledby="tab-images" hidden>
+    <a class="hero__down" href="#details" aria-label="Go to the page below the model"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9.5 6 6 6-6"/></svg></a>
+
+    <section class="panel" id="panel-images" role="region" aria-label="Photos" hidden>
       <figure class="panel__figure">
         <img id="gallery-img" src="./public/assets/images/site-render.webp" width="1600" height="1203" alt="" loading="lazy" />
         <figcaption id="gallery-caption"></figcaption>
@@ -116,7 +119,7 @@
     <!-- Poster: a still of the 3D scene, on screen from the first paint; it stays when the 3D cannot or should not load -->
     <div class="loader" id="loader">
       <picture class="loader__poster">
-        <source media="(max-width: 760px), (orientation: portrait)" srcset="./public/assets/images/hero-poster-mobile.webp" />
+        <source media="(orientation: portrait), (max-width: 760px) and (min-height: 481px)" srcset="./public/assets/images/hero-poster-mobile.webp" />
         <img src="./public/assets/images/hero-poster.webp" width="1920" height="1200" fetchpriority="high"
           alt="Aerial view of Mountain Courtyard: the convention centre, pool and amphitheatre in a forested valley" />
       </picture>
@@ -134,7 +137,7 @@
         <p class="eyebrow">The project</p>
         <h2>One hillside, planned for weddings</h2>
         <p>Mountain Courtyard is a destination wedding centre in a forested valley above Nellamkandi. The ceremony, the celebration and the gardens share one landscaped site, all a short walk apart.</p>
-        <p>The 3D model at the top of this page shows all of it. Drag to look around, and choose a label to read about that place.</p>
+        <p>The 3D model at the top of this page shows all of it. Drag to look around, and choose a label to go to that place.</p>
       </div>
       <dl class="facts reveal">
         <div><dt>Made for</dt><dd>Weddings, receptions, banquets and events</dd></div>
@@ -152,12 +155,12 @@
       <h2>What you will find on the site</h2>
     </div>
     <ul class="places">
-      <li class="place reveal"><img src="./public/assets/images/mountain-courtyard/convention-centre.webp" width="900" height="600" alt="The convention centre: a wide building with terracotta roofs and a columned porch" loading="lazy" decoding="async" /><h3>Convention Centre</h3><p>The main hall, for weddings, receptions and banquets. Lawns and visitor parking surround it.</p></li>
-      <li class="place reveal"><img src="./public/assets/images/mountain-courtyard/amphitheatre.webp" width="900" height="600" alt="A wedding ceremony in the amphitheatre: the couple on a stage hung with garlands, guests on the steps around it" loading="lazy" decoding="async" /><h3>Amphitheatre</h3><p>Tiered seating in the slope, facing an open-air stage for ceremonies, performances and community events.</p></li>
-      <li class="place reveal"><img src="./public/assets/images/mountain-courtyard/infinity-pool.webp" width="900" height="600" alt="The infinity pool with its fountain and pergola, behind the convention centre" loading="lazy" decoding="async" /><h3>Infinity pool</h3><p>An infinity-edge pool with a fountain at its centre and a shaded pergola walk beside it.</p></li>
-      <li class="place reveal"><img src="./public/assets/images/mountain-courtyard/lawns.webp" width="900" height="600" alt="Open lawns with trees along the access road" loading="lazy" decoding="async" /><h3>Lawns &amp; gardens</h3><p>Open lawns for ceremonies, photographs and evening gatherings.</p></li>
-      <li class="place reveal"><img src="./public/assets/images/mountain-courtyard/prayer-hall.webp" width="900" height="600" alt="The prayer hall above its garden, with paths and steps leading up to it" loading="lazy" decoding="async" /><h3>Prayer hall</h3><p>A quiet hall at the upper edge of the site, reached by garden paths from the courtyard.</p></li>
-      <li class="place reveal"><img src="./public/assets/images/mountain-courtyard/play-area.webp" width="900" height="600" alt="Children on the slides, swings, carousel and climbing frame in the play area" loading="lazy" decoding="async" /><h3>Children’s play area</h3><p>A slide, swings and play equipment on a soft surface, beside the gardens.</p></li>
+      <li class="place reveal"><img src="./public/assets/images/mountain-courtyard/convention-centre.webp" width="1080" height="720" alt="The convention centre: a wide building with terracotta roofs and a columned porch" loading="lazy" decoding="async" /><h3>Convention Centre</h3><p>The main hall, for weddings, receptions and banquets. Lawns and visitor parking surround it.</p></li>
+      <li class="place reveal"><img src="./public/assets/images/mountain-courtyard/amphitheatre.webp" width="1080" height="720" alt="A wedding ceremony in the amphitheatre: the couple on a stage hung with garlands, guests on the steps around it" loading="lazy" decoding="async" /><h3>Amphitheatre</h3><p>Tiered seating in the slope, facing an open-air stage for ceremonies, performances and community events.</p></li>
+      <li class="place reveal"><img src="./public/assets/images/mountain-courtyard/infinity-pool.webp" width="1080" height="720" alt="The infinity pool with its fountain and pergola, behind the convention centre" loading="lazy" decoding="async" /><h3>Infinity pool</h3><p>An infinity-edge pool with a fountain at its centre and a shaded pergola walk beside it.</p></li>
+      <li class="place reveal"><img src="./public/assets/images/mountain-courtyard/lawns.webp" width="1080" height="720" alt="Open lawns with trees along the access road" loading="lazy" decoding="async" /><h3>Lawns &amp; gardens</h3><p>Open lawns for ceremonies, photographs and evening gatherings.</p></li>
+      <li class="place reveal"><img src="./public/assets/images/mountain-courtyard/prayer-hall.webp" width="1080" height="720" alt="The prayer hall above its garden, with paths and steps leading up to it" loading="lazy" decoding="async" /><h3>Prayer hall</h3><p>A quiet hall at the upper edge of the site, reached by garden paths from the courtyard.</p></li>
+      <li class="place reveal"><img src="./public/assets/images/mountain-courtyard/play-area.webp" width="1080" height="720" alt="Children on the slides, swings, carousel and climbing frame in the play area" loading="lazy" decoding="async" /><h3>Children’s play area</h3><p>A slide, swings and play equipment on a soft surface, beside the gardens.</p></li>
     </ul>
   </div></section>
   <section class="section" id="site-plan"><div class="wrap">
@@ -174,9 +177,9 @@
       <h2>Two gates and parking on site</h2>
     </div>
     <ul class="places">
-      <li class="place reveal"><img src="./public/assets/images/mountain-courtyard/nellamkandi-gate.webp" width="900" height="600" alt="Nellamkandi Gate from above, with its security cabin and tiled roof" loading="lazy" decoding="async" /><h3>Nellamkandi Gate</h3><p>The main entrance, with a security cabin. A tree-lined road winds up the hillside from here.</p></li>
-      <li class="place reveal"><img src="./public/assets/images/mountain-courtyard/west-gate.webp" width="900" height="600" alt="West Pergola Gate, with a timber pergola over the road and the Mountain Courtyard sign" loading="lazy" decoding="async" /><h3>West Pergola Gate</h3><p>The second entrance, on the west side, marked by a timber pergola over the road.</p></li>
-      <li class="place reveal"><img src="./public/assets/images/mountain-courtyard/parking.webp" width="900" height="600" alt="Two rows of parking bays beside the pool, seen from above" loading="lazy" decoding="async" /><h3>Visitor parking</h3><p>Landscaped bays around the courtyard, with more along the access road.</p></li>
+      <li class="place reveal"><img src="./public/assets/images/mountain-courtyard/nellamkandi-gate.webp" width="1080" height="720" alt="Nellamkandi Gate from above, with its security cabin and tiled roof" loading="lazy" decoding="async" /><h3>Nellamkandi Gate</h3><p>The main entrance, with a security cabin. A tree-lined road winds up the hillside from here.</p></li>
+      <li class="place reveal"><img src="./public/assets/images/mountain-courtyard/west-gate.webp" width="1080" height="720" alt="West Pergola Gate, with a timber pergola over the road and the Mountain Courtyard sign" loading="lazy" decoding="async" /><h3>West Pergola Gate</h3><p>The second entrance, on the west side, marked by a timber pergola over the road.</p></li>
+      <li class="place reveal"><img src="./public/assets/images/mountain-courtyard/parking.webp" width="1080" height="720" alt="Two rows of parking bays beside the pool, seen from above" loading="lazy" decoding="async" /><h3>Visitor parking</h3><p>Landscaped bays around the courtyard, with more along the access road.</p></li>
     </ul>
   </div></section>
   <section class="section" id="location"><div class="wrap">
@@ -209,11 +212,11 @@
   <footer class="footer">
     <div class="footer__top">
       <div class="footer__brand">
-        <img src="./public/assets/logos/mountain_courtyard_logo_white.webp" width="135" height="64" alt="Mountain Courtyard" />
+        <img src="./public/assets/logos/mountain_courtyard_logo_white.svg" width="135" height="64" alt="Mountain Courtyard" />
         <p>A destination wedding centre in the hills of Nellamkandi.</p>
       </div>
       <div>
-        <h4>Explore</h4>
+        <h3>Explore</h3>
         <ul>
           <li><a href="mountain-courtyard.html">Mountain Courtyard</a></li>
           <li><a href="good-hope-flats.html">Good Hope Flats</a></li>
@@ -222,7 +225,7 @@
         </ul>
       </div>
       <div>
-        <h4>Visit</h4>
+        <h3>Visit</h3>
         <ul>
           <li>Nellamkandi</li>
           <li><a href="mountain-courtyard.html#location">Location map</a></li>

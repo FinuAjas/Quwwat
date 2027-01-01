@@ -7,6 +7,7 @@ import { NOISE_GLSL } from '../hero/ground.js';
 import { texture } from '../hero/assets.js';
 import { PLAN_GLSL, SIDES } from './plan.js';
 import { CASTERS } from './plants.js';
+import { TURF_GLSL } from './lawn.js';
 
 /**
  * The building, the walls and houses around it, and the ground, in the approved colours.
@@ -67,40 +68,31 @@ const WALLS = /* glsl */`
   else if (kind == ${GRANITE}) c = mix(base, vec3(0.05, 0.055, 0.06), smoothstep(0.62, 0.72, nC(q, 60.0)));
   else if (kind == ${PAINT}) c *= mix(0.96, 1.03, nB(q, 7.0));`;
 
-/** Smooth noise without a picture, for the finest detail of the grass. */
-const FINE_GLSL = /* glsl */`
-  float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + 1.0), f.x), f.y); }
-  float turf(vec2 q) { // short blades lying in all directions
-    vec2 a = q, b = vec2(q.x * 0.42 - q.y * 0.91, q.x * 0.91 + q.y * 0.42), c = vec2(q.x * -0.62 - q.y * 0.78, q.x * 0.78 - q.y * 0.62);
-    return max(vn(a * vec2(210.0, 34.0)), max(vn(b * vec2(230.0, 31.0) + 5.0), vn(c * vec2(190.0, 37.0) + 11.0))) - 0.72;
-  }`;
-
-/** Ground: herringbone pavers, asphalt, slabs, soil and short grass. */
+/** Ground: herringbone pavers, asphalt, slabs, soil and short grass. `grain` = height of the fine structure in `tDetail` (grass, leaves, grit), in metres; `soft` = over how many pixels its slopes are taken. */
 const LEVEL = /* glsl */`
   vec2 q = vec2(p.x, -p.z); float px = max(fwidth(q.x), fwidth(q.y));
-  vec3 d = texture2D(tDetail, q * 0.625).rgb - 0.5, e = texture2D(tDetail, vec2(q.x * 0.8 - q.y * 0.6, q.x * 0.6 + q.y * 0.8) * 0.17).rgb - 0.5;
+  vec3 d = texture2D(tDetail, q * 0.625).rgb - 0.5, e = texture2D(tDetail, middle(q)).rgb - 0.5;
   if (id == ID_ASPHALT || id == ID_LINE) {
     float big = nA(q, 0.16), mid = nB(q, 1.4), fin = nC(q, 24.0); vec3 road = texture2D(tRoad, q / 12.0).rgb;
     vec3 tar = vec3(0.0445, 0.0437, 0.0428) * exp2(d.b * 2.4) * mix(vec3(0.78, 0.78, 0.80), vec3(1.25, 1.21, 1.14), smoothstep(0.24, 0.76, big));
     tar = mix(tar, vec3(0.105, 0.088, 0.066), smoothstep(0.56, 0.86, mid) * 0.26); tar = mix(tar, vec3(0.013, 0.012, 0.011), road.r * 0.8); tar = mix(tar, vec3(0.016, 0.015, 0.014), road.g * 0.42);
-    c = tar; rough = mix(0.74, 0.93, fin); bump = d.b * 0.0035 - road.r * 0.003; spec = 0.85;
+    c = tar; rough = mix(0.74, 0.93, fin); bump = road.r * -0.003; grain.b = 0.0035; spec = 0.85;
     if (id == ID_LINE) { float worn = smoothstep(0.50, 0.72, fin * 0.42 + mid * 0.66); c = mix(mix(vec3(0.60, 0.59, 0.54), vec3(0.74, 0.73, 0.69), mid) * (1.0 + d.b * 0.2), tar, worn); rough = mix(0.55, rough, worn); }
   } else if (id == ID_DRIVE || id == ID_PAVING) { // herringbone, 105 x 210 mm
     vec2 u = q / 0.105, i = floor(u); float t = mod(i.x - i.y, 4.0); vec2 o = i, s = vec2(2.0, 1.0);
     if (t < 1.5) o.x -= floor(t + 0.5); else { s = vec2(1.0, 2.0); if (t < 2.5) o.y -= 1.0; }
     vec2 a = u - o, b = o + s - u; float edge = min(min(a.x, a.y), min(b.x, b.y)), w = px / 0.105, show = 1.0 - smoothstep(0.35, 1.3, w), stone = mix(0.80, smoothstep(0.035 - w * 0.5, 0.085 + w * 0.5, edge), show), r = mix(0.5, hash2(o), show), n = nB(q, 5.0), big = nA(q, 0.5);
     vec3 c1 = id == ID_DRIVE ? vec3(0.215, 0.200, 0.188) : vec3(0.20, 0.19, 0.17), c2 = id == ID_DRIVE ? vec3(0.325, 0.300, 0.280) : vec3(0.27, 0.26, 0.235);
-    c = mix(c1, c2, r) * mix(0.80, 1.16, rng(n, 0.25, 0.75)) * mix(0.83, 1.12, rng(big, 0.25, 0.75)) * exp2(d.b * 0.5); c = mix(vec3(0.075, 0.068, 0.058), c, stone); rough = 0.68 + 0.18 * n; bump = (stone + d.b * 0.25) * 0.0035 * show; spec = 0.8;
+    c = mix(c1, c2, r) * mix(0.80, 1.16, rng(n, 0.25, 0.75)) * mix(0.83, 1.12, rng(big, 0.25, 0.75)) * exp2(d.b * 0.5); c = mix(vec3(0.075, 0.068, 0.058), c, stone); rough = 0.68 + 0.18 * n; bump = stone * 0.0035 * show; grain.b = 0.0009 * show; spec = 0.8;
   } else if (id == ID_PATH) {
     vec2 k; float j = joints(q, vec2(0.6), 0.0, 0.010, k), r = hash2(k), n = nB(q, 3.5);
-    c = mix(vec3(0.36, 0.345, 0.32), vec3(0.43, 0.415, 0.385), r) * mix(0.80, 1.14, rng(n, 0.25, 0.75)) * exp2(d.b * 0.35); c = mix(c, vec3(0.12, 0.115, 0.10), j); rough = 0.77 + n * 0.14; bump = (1.0 - j) * 0.003 + d.b * 0.0006; spec = 0.75;
+    c = mix(vec3(0.36, 0.345, 0.32), vec3(0.43, 0.415, 0.385), r) * mix(0.80, 1.14, rng(n, 0.25, 0.75)) * exp2(d.b * 0.35); c = mix(c, vec3(0.12, 0.115, 0.10), j); rough = 0.77 + n * 0.14; bump = (1.0 - j) * 0.003; grain.b = 0.0006; spec = 0.75;
   } else if (id == ID_KERB) {
     float n = nB(q, 4.2); vec2 k; float j = joints(vec2(q.x, 0.3), vec2(1.0, 0.6), 0.0, 0.008, k); c = vec3(0.46, 0.45, 0.42) * mix(0.66, 1.0, rng(n, 0.25, 0.7)) * exp2(d.b * 0.4) * (1.0 - j * 0.6); rough = 0.85;
-  } else { // short grass and a little bare soil, under the drawn blades
-    float n = nB(q, 0.55), dry = nA(q, 0.9), fine = 1.0 - smoothstep(0.004, 0.02, px), l1 = fine > 0.0 ? turf(q) : 0.0, l2 = fine > 0.0 ? vn(q * 23.0) - 0.5 : 0.0, k = exp2(mix(d.r * 1.5, l1 * 2.6 + l2 * 0.7, fine) + e.r * 0.45 * (1.0 - 0.6 * fine)), soil = smoothstep(0.62, 0.80, dry) * (id == ID_VERGE ? 0.30 : 0.55);
-    float tone = mix(0.40 + 0.35 * (n - 0.5), smoothstep(0.35, 0.70, n), mix(0.25, 1.0, fine)); // from far the two greens blend
-    vec3 lawn = id == ID_VERGE ? mix(vec3(0.046, 0.092, 0.017), vec3(0.082, 0.114, 0.025), tone) : mix(vec3(0.056, 0.098, 0.022), vec3(0.095, 0.120, 0.034), tone);
-    c = mix(lawn * uLawn, vec3(0.140, 0.088, 0.050), soil) * vec3(k, k, k * 0.92); rough = 0.95; spec = 0.3; bump = mix((d.r * 0.6 + e.r) * 0.03, l1 * 0.012, fine);
+  } else { // short grass and a little bare soil, under the blades (lawn.js)
+    float verge = id == ID_VERGE ? 1.0 : 0.0, under = uBlades.y > 0.0 ? 1.0 - smoothstep(uBlades.x * 0.6, uBlades.y * 0.8, distance(cameraPosition, p)) : 0.0; // between the blades it is darker, and they are the relief
+    vec4 g = turf(q, verge, 1.0 - smoothstep(0.004, 0.02, px), d, e, texture2D(tDetail, wide(q)).rgb - 0.5); under *= 1.0 - g.a;
+    c = g.rgb * (1.0 - 0.42 * under); rough = 0.95; spec = 0.3; grain = vec3(0.026 * (1.0 - g.a) * (1.0 - under), 0.012 * g.a, 0.0); soft = 3.0;
   }`;
 
 export async function createShell({ file, balconies, light, lights }) {
@@ -141,8 +133,8 @@ export async function createShell({ file, balconies, light, lights }) {
           #define UNIT ${f(CONFIG.unit)}
           varying vec3 vPos, vNor; varying float vRnd, vId; ${kind === 'flat' ? 'centroid varying vec4 vLightUv; uniform sampler2D tLight, tTone;' : kind === 'corner' ? 'centroid varying vec3 vCorner;' : ''} varying vec2 vJs;
           uniform sampler2D tDetail, tWood, tRoad; uniform vec3 uSun, uLawn; uniform float uLamps, uCutLight; uniform vec2 uStorey;
-          ${NOISE_GLSL}${MOVING_GLSL}${level ? '' : PLAN_GLSL}${level ? GROUND_LIGHT_GLSL + FINE_GLSL : ''}${JOINTS_GLSL}
-          float rough = 0.7, metal = 0.0, spec = 1.0, bump = 0.0, sunlit = 1.0; vec2 beyond = vec2(1.0); vec3 glow = vec3(0.0), still = vec3(0.0);`)
+          ${NOISE_GLSL}${MOVING_GLSL}${level ? '' : PLAN_GLSL}${level ? `uniform vec3 uBlades; ${GROUND_LIGHT_GLSL}${TURF_GLSL}` : ''}${JOINTS_GLSL}
+          float rough = 0.7, metal = 0.0, spec = 1.0, bump = 0.0, sunlit = 1.0; vec2 beyond = vec2(1.0); vec3 glow = vec3(0.0), still = vec3(0.0);${level ? ' vec3 grain = vec3(0.0); float soft = 1.0;' : ''}`)
         .replace('void main() {', `${level ? IN_MAP_GLSL : ''}\nvoid main() {`)
         .replace('#include <color_fragment>', `${level ? '' : inside(`if (vPos.y > uStorey.x && vPos.y < uStorey.y) { vec4 f_ = inFlat(vPos); vec2 e_ = vec2(${LIVING('b', 1.622)}, ${LIVING('c', -2.972)}); if (f_.z < 3.5 && f_.x < e_.y && (f_.x > e_.x ? f_.y > 2.872 && f_.y < 7.878 : f_.x > e_.x - 1.47 && f_.y > 3.42 && f_.y < 5.56)) discard; } // the outer wall of the red tower would show in two living rooms and, on the top floor, in the passage beside them
             if (vPos.y > uStorey.y - 0.2 && vPos.y < uStorey.y + 0.15) { vec4 f_ = inFlat(vPos); bool lies = abs(vNor.y) > 0.9; if (roomAt(f_) < 8 && (f_.z < 3.5 ? lies || vPos.y > uStorey.y - 0.16 : lies && f_.y > 1.62 && f_.y < 14.69)) discard; } // the roof lies on the ceilings of the top floor, with its edges, and across the stairs
@@ -158,9 +150,12 @@ export async function createShell({ file, balconies, light, lights }) {
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rough, 0.03, 1.0);')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
         .replace('#include <normal_fragment_maps>', `
-          if (bump != 0.0) { // relief, from the height of the surface
-            vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
-            normal = normalize(abs(det) * normal - sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2) * (1.0 - smoothstep(0.012, 0.05, length(sx))));
+          { // relief, from the height of the surface
+            vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1), hx = dFdx(bump), hy = dFdy(bump);
+            ${level ? `// the slopes of the grain are looked up for this very pixel: the graphics card's own comparison of neighbours would show in blocks of four
+            vec2 at = vec2(vPos.x, -vPos.z) * 0.625, wx = dFdx(at) * soft, wy = dFdy(at) * soft; vec3 here = textureGrad(tDetail, at, wx, wy).rgb;
+            hx += dot(grain, textureGrad(tDetail, at + wx, wx, wy).rgb - here) / soft; hy += dot(grain, textureGrad(tDetail, at + wy, wx, wy).rgb - here) / soft;` : ''}
+            normal = normalize(abs(det) * normal - sign(det) * (hx * r1 + hy * r2) * (1.0 - smoothstep(0.012, 0.05, length(sx))));
           }`)
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = glow;')
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= mix(spec, 1.0, metal); material.specularF90 *= mix(min(spec, 1.0), 1.0, metal);')
@@ -195,5 +190,5 @@ export async function createShell({ file, balconies, light, lights }) {
   // The building is empty until its rooms are loaded. A wall through its middle, which only the sun sees, keeps the sunshine that comes in through the glass front from coming out behind the building.
   const middleWall = new THREE.Mesh(new THREE.PlaneGeometry(28.6, 16.4), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); middleWall.name = 'Middle_shade'; middleWall.position.set(14.5, 8.4, -7.95); middleWall.castShadow = true; middleWall.layers.set(CASTERS); group.add(middleWall);
   const furnish = (level, lobby = false) => { storeys.forEach((s, n) => { s.visible = n !== level && !(lobby && Math.abs(n - level) === 1); parts[`building.edges.${n}`].visible = n !== level || lobby; }); middleWall.visible = level === null; }; // the furnished floor has its own edges round windows and doors; in the lobby one does not see it, but the lobbies above and below are there too (rooms.js)
-  return { group, parts, cut, uniforms, materials: made, furnish, ready: Promise.all([picture.ready, tone.ready, road.ready]) };
+  return { group, parts, ids: Object.fromEntries(mats.map((m, i) => [m, i])), cut, uniforms, materials: made, furnish, ready: Promise.all([picture.ready, tone.ready, road.ready]) };
 }

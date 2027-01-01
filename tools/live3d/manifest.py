@@ -21,7 +21,7 @@ CODE = ROOT / 'src' / 'hero' / 'prefetch.js'
 
 FULL = re.compile(r'^(plants/(trees\.|bark)|ground-(light|valley)\.webp|sky/sky-horizon\.webp)')
 SMALL = re.compile(r'^(ground-(light|valley)|sky/sky-horizon)-small\.webp')
-LATER = re.compile(r'^(people-near\.|trees/128/|details-(play|stage)|surface/(prints(-small)?|blossoms)\.webp)')  # fetched once the scene is on screen (people.js, forest.js, details.js)
+LATER = re.compile(r'^(people-near\.|cars-near\.|trees/128/|details-(play|stage)|surface/(prints(-small)?|blossoms)\.webp)')  # fetched once the scene is on screen (people.js, forest.js, details.js, cars.js)
 IMPORT = re.compile(r"^\s*(?:import\s*(?:[^;'\"]*?\sfrom\s*)?|export\s*[^;'\"=]*?\sfrom\s*)['\"](\.[^'\"]+\.js)['\"]", re.M)
 MODEL = re.compile(r'\.(glb|bin)$')  # hosts compress .json themselves; pictures are compressed already
 

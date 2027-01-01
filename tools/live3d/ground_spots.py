@@ -1,9 +1,9 @@
 """Small corrections of the ground light: usage: ground_spots.py <spp> [+] x0,y0,x1,y1 ... (metres) -> raw/spots.npz (rows and columns of the 4096 px picture); with + the older ones stay"""
 from live_paths import *
-from ground_light import *; import gate_apply
+from ground_light import *; import gate_apply,cars_row
 K=4096/224
 if __name__=='__main__':
-    spp=int(sys.argv[1]); t=time.time(); bpy.ops.wm.open_mainfile(filepath=D+'world2.blend'); gate_apply.apply(); white(); more='+' in sys.argv; out=dict(np.load(D+'raw/spots.npz')) if more else {}; n0=len(out)//2
+    spp=int(sys.argv[1]); t=time.time(); bpy.ops.wm.open_mainfile(filepath=D+'world2.blend'); gate_apply.apply(); cars_row.apply(); white(); more='+' in sys.argv; out=dict(np.load(D+'raw/spots.npz')) if more else {}; n0=len(out)//2
     for o in bpy.data.objects:
         if o.type not in('MESH','CURVE'): continue
         o.visible_camera=isground(o)

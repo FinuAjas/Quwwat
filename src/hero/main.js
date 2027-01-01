@@ -1,5 +1,5 @@
 import { bindPage } from './page.js';
-import { hasWebGL2, pickTier } from './tier.js';
+import { hasWebGL2, markStart, pickTier, stepDown } from './tier.js';
 import { prefetchHero } from './prefetch.js';
 
 /**
@@ -38,20 +38,30 @@ function showStatic(message, action, run = start) {
   }
 }
 
+/** The browser has taken the graphics card away: phones do that to pages in the background, and computers when a picture takes far too long. */
+function lost() {
+  const again = () => location.reload();
+  if (document.hidden) document.addEventListener('visibilitychange', again, { once: true }); else stepDown(true);
+  loaderEl.classList.remove('is-done'); showStatic('The live 3D model was stopped by the device.', 'Show it again', again);
+}
+
 async function start() {
   hero.classList.remove('is-static');
   hero.classList.add('is-loading');
   text.textContent = 'Loading 3D model…';
-  let shown = 0; // the bar never goes back
+  let shown = 0, running = () => {}; // shown: the bar never goes back
   try {
     pickTier(); // already decided unless the visitor came through the poster-only page
+    running = markStart(); // only now: pickTier looks for the mark of the last try
     prefetchHero(); // model files + three.js download alongside app.js instead of after it
     const { startHero } = await import('./app.js');
     app = await startHero({
       hero, page,
       onProgress: (p) => { if (p > shown) fill.style.width = `${Math.round((shown = p) * 100)}%`; },
       onStatus: (msg) => { text.textContent = msg; },
+      onLost: () => { running(); lost(); },
     });
+    app.complete.then(() => setTimeout(running, 8000));
     const open = () => { hero.classList.remove('is-loading', 'is-static'); loaderEl.classList.add('is-done'); };
     if (app.slow && !asked) showStatic('The live 3D model is too slow on this device — showing a still image.', 'Show 3D anyway', () => { app.begin(); open(); });
     else { if (app.slow) app.begin(); open(); }
@@ -67,6 +77,6 @@ else if (want3d === 'off' || (saveData && want3d === null)) showStatic(saveData 
 else {
   const tier = pickTier();
   if (params.has('debug')) console.info('Quality tier', tier);
-  if (tier.tooSlow && want3d === null) showStatic('This device has no 3D graphics acceleration — showing a still image.', 'Load 3D anyway');
+  if (tier.tooSlow && want3d === null) showStatic(tier.weak ? 'The live 3D model is too much for this device — showing a still image.' : 'This device has no 3D graphics acceleration — showing a still image.', 'Load 3D anyway');
   else start();
 }

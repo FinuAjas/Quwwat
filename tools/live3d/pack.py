@@ -1,10 +1,10 @@
 """raw/<name>.npz with keys 'mesh|field' -> raw/<name>.bin + .json for the exporter (Z-up metres -> Y-up)"""
 from live_paths import *
-import sys,json,numpy as np
+import sys,json,land,numpy as np
 D=LIVE
 def pack(name):
     z=dict(np.load(D+f'raw/{name}.npz')); J={}; import os
-    for e in('fountain','fix','gate','gate2','garden','near'):
+    for e in('fountain','fix','gate','gate2','garden','banks','near'):
         if os.path.exists(D+f'raw/{name}_{e}.npz'): z.update(np.load(D+f'raw/{name}_{e}.npz'))
     b=open(D+f'raw/{name}.bin','wb'); at=0
     def put(a):
@@ -17,7 +17,7 @@ def pack(name):
     json.dump(J,open(D+f'raw/{name}.json','w')); print(name,len(J),'meshes',at//2**20,'MB')
 if __name__=='__main__':
     pack(sys.argv[1])
-    G=np.load(D+'raw/gate_road.npz'); b=open(D+'raw/gate_road.bin','wb'); J={}; at=0
+    G=land.gate(); b=open(D+'raw/gate_road.bin','wb'); J={}; at=0
     for k in('t','r','s','m','w'):
         V,F=G[k+'V'].astype('f8'),G[k+'F']; n=np.cross(V[F[:,1]]-V[F[:,0]],V[F[:,2]]-V[F[:,0]]); N=np.zeros_like(V)
         for i in range(3): np.add.at(N,F[:,i],n)
@@ -25,6 +25,6 @@ if __name__=='__main__':
         for q,a in(('pos',up(V)),('nor',up(N)),('col',np.round(np.clip(C,0,1)*255).astype('f4')),('idx',F.astype('u4'))): a=np.ascontiguousarray(a); r[q]=[at,a.size]; b.write(a.tobytes()); at+=a.nbytes
         J[k]=r
     J['heights']={}
-    for k in G.files:
+    for k in G:
         if k.startswith('zRoad_'): a=np.ascontiguousarray(G[k].astype('f4')); J['heights'][k[1:]]=[at,a.size]; b.write(a.tobytes()); at+=a.nbytes
     b.close(); json.dump(J,open(D+'raw/gate_road.json','w')); print('gate road',at//1024,'KB')
