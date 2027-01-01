@@ -26,7 +26,7 @@ const FILES = {
     'plants/low.bin': 52,
     'plants/low.json': 3,
     'plants/low.webp': 251,
-    'rocks.bin': 202,
+    'rocks.bin': 218,
     'rocks.json': 2,
     'site.glb': 1276,
     'sky/around.webp': 18,

@@ -23,10 +23,12 @@ export const BENCH = { desktop: [1.4, 4.5, 30], handheld: [0, 0, 4.5], slow: 16,
 const forced = new URLSearchParams(location.search).get('tier');
 const handheld = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 820;
 const fallback = handheld ? 'low' : 'mid';
-let chosen = TIERS.includes(forced) ? forced : null;
+let chosen = TIERS.includes(forced) ? forced : null, lean = new URLSearchParams(location.search).has('lean');
 
 /** The tier in use. Before `pickTier()` has run this is the forced tier or the screen-size rule. */
 export const getTier = () => chosen ?? fallback;
+/** The model has to do without what needs the most memory: this phone could not hold it (see `markStart`). Try it with ?tier=low&lean. */
+export const isLean = () => lean;
 
 export function hasWebGL2() {
   try {
@@ -98,8 +100,10 @@ export function benchmark() {
 export function pickTier() {
   if (chosen) return { tier: chosen, source: 'forced' };
   try {
-    const saved = JSON.parse(sessionStorage.getItem(STORE_KEY) ?? localStorage.getItem(STORE_KEY) ?? 'null');
-    if (TIERS.includes(saved?.tier)) { chosen = saved.tier; return { ...saved, source: 'remembered' }; }
+    const read = () => JSON.parse(sessionStorage.getItem(STORE_KEY) ?? localStorage.getItem(STORE_KEY) ?? 'null');
+    let saved = read();
+    if (sessionStorage.getItem(BUSY_KEY)) { sessionStorage.removeItem(BUSY_KEY); if (TIERS.includes(saved?.tier)) { chosen = saved.tier; lean = Boolean(saved.lean); } stepDown(true); saved = read(); }
+    if (TIERS.includes(saved?.tier)) { chosen = saved.tier; lean = Boolean(saved.lean); return { ...saved, source: 'remembered' }; }
   } catch { /* storage blocked or corrupt: measure again */ }
   const b = benchmark();
   if (!b) { chosen = fallback; return { tier: chosen, source: 'screen-size rule' }; }
@@ -111,9 +115,21 @@ export function pickTier() {
   return { ...result, source: 'benchmark' };
 }
 
-/** The model runs badly even with the fewest pixels: the next pages of this visit use a simpler one, or the pictures if there is none. */
-export function stepDown() {
+/** The model runs badly even with the fewest pixels, or it `crashed`: the next pages of this visit use a simpler one, or the pictures if there is none. */
+export function stepDown(crashed = false) {
   if (forced) return;
   const next = TIERS[TIERS.indexOf(getTier()) + 1];
-  try { sessionStorage.setItem(STORE_KEY, JSON.stringify(next ? { tier: next } : { tier: 'low', tooSlow: true })); } catch { /* private mode */ }
+  try { sessionStorage.setItem(STORE_KEY, JSON.stringify(next ? { tier: next } : crashed && !lean ? { tier: 'low', lean: true } : { tier: 'low', lean: true, tooSlow: true, weak: true })); } catch { /* private mode */ }
+}
+
+const BUSY_KEY = 'mc-hero-busy';
+/**
+ * A phone that runs out of memory closes the page and loads it again. So a mark is left while the model starts: if the next page
+ * still finds it, the last try ended that way, and `pickTier` takes something simpler. Call what this returns once the model has been running for a while.
+ */
+export function markStart() {
+  let busy = true; const mark = (on) => { try { if (on) sessionStorage.setItem(BUSY_KEY, '1'); else sessionStorage.removeItem(BUSY_KEY); } catch { /* private mode */ } };
+  const look = () => mark(busy && !document.hidden); look(); // pages in the background are closed for other reasons
+  document.addEventListener('visibilitychange', look); addEventListener('pagehide', () => mark(false));
+  return () => { busy = false; look(); };
 }

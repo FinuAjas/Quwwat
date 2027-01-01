@@ -1,5 +1,5 @@
 // Central tuning for the hero scene. World units are metres; site centre ≈ (15, 0, 0).
-import { getTier } from './tier.js';
+import { getTier, isLean } from './tier.js';
 import { LIVE } from './prefetch.js';
 
 // 'ultra' | 'high' | 'mid' | 'low' — chosen by a GPU benchmark before this file loads (see tier.js).
@@ -10,12 +10,14 @@ export const TIER = getTier();
 // high = ordinary desktops. mid = office laptops and the fastest phones: the same pictures, no glow. low = phones and weak GPUs (no bloom / blur, small pictures).
 // Ultra used 8× MSAA and a 6144² shadow map (~150 MB of GPU memory); 4× and 4096² look the same from the aerial view.
 // pixelRatio / maxPixels = the sharpest picture (pixels per page pixel / in all; performance.js makes it less sharp where that is too slow), calm = pictures per second while nobody moves the view, fine = people, cars and plants in full detail up close.
+// msaa = points per pixel for smooth edges, packed = half the memory for them (post.js), nearTrees = trees nearer than this (metres) have real branches and leaves (treesLater: as soon as the scene is on screen), treePx = size of the photographs of the others.
 export const QUALITY = {
-  ultra: { pixelRatio: 2, maxPixels: 6.5e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [24, 64], shadowMapSize: 4096, cars: 7, tufts: 5200, nearTrees: 80, hillTrees: 1, fullPictures: true },
-  high: { pixelRatio: 2, maxPixels: 4.2e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [16, 48], shadowMapSize: 4096, cars: 5, tufts: 3600, nearTrees: 62, hillTrees: 0.8, fullPictures: true },
-  mid: { pixelRatio: 2, maxPixels: 2.6e6, calm: 30, msaa: 2, bloom: false, fine: true, shadows: true, softShadows: [8, 20], shadowMapSize: 3072, cars: 4, tufts: 2400, nearTrees: 44, hillTrees: 0.6, fullPictures: true },
-  low: { pixelRatio: 1.5, maxPixels: 1.8e6, calm: 30, msaa: 2, bloom: false, fine: false, shadows: true, shadowMapSize: 2048, cars: 3, tufts: 0, nearTrees: 0, hillTrees: 0.3, treePx: 64, fullPictures: false },
+  ultra: { pixelRatio: 2, maxPixels: 6.5e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [24, 64], shadowMapSize: 4096, cars: 7, tufts: 5200, nearTrees: 330, hillTrees: 1, fullPictures: true },
+  high: { pixelRatio: 2, maxPixels: 4.2e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [16, 48], shadowMapSize: 4096, cars: 5, tufts: 3600, nearTrees: 240, hillTrees: 0.8, fullPictures: true },
+  mid: { pixelRatio: 2, maxPixels: 2.6e6, calm: 30, msaa: 4, packed: true, bloom: false, fine: true, shadows: true, softShadows: [8, 20], shadowMapSize: 3072, cars: 4, tufts: 2400, nearTrees: 130, hillTrees: 0.6, fullPictures: true },
+  low: { pixelRatio: 2.5, maxPixels: 2.6e6, calm: 30, msaa: 4, packed: true, bloom: false, fine: false, shadows: true, shadowMapSize: 2048, cars: 3, tufts: 0, nearTrees: 330, treesLater: true, hillTrees: 0.3, treePx: 64, fullPictures: false },
 }[TIER];
+if (isLean()) Object.assign(QUALITY, { pixelRatio: 1.5, maxPixels: 1.2e6, msaa: 2, nearTrees: 0, treesLater: false });
 
 // ---------- light, sky and colour ----------
 // Late afternoon, as in the design pictures: low warm sun from the south-west behind the camera, blue sky with golden clouds.
@@ -141,8 +143,8 @@ export const CONFIG = {
   // speed in m/s, size (1 = 1.1 m from wing tip to wing tip; a little larger than life so they still read from the aerial view).
   birds: { count: 7, centre: [-12, -14], radius: [92, 66], height: 38, speed: 9, size: 1.6 },
 
-  // Camera effects. bloom runs on the ultra / high tiers only (threshold is in scene brightness: only sun glints bloom; cap = the brightest a glint may count).
-  post: { bloom: { strength: 0.12, radius: 0.75, threshold: 0.6, cap: 2 }, vignette: 0.42, grain: 0.02, sharpen: 0.55 },
+  // Camera effects. squeeze = smooth edges between light and shade (see post.js; about the same number as `exposure`). bloom runs on the ultra / high tiers only (threshold is in scene brightness: only sun glints bloom; cap = the brightest a glint may count).
+  post: { squeeze: 13, bloom: { strength: 0.12, radius: 0.75, threshold: 0.6, cap: 2 }, vignette: 0.42, grain: 0.02, sharpen: 0.55 },
   // Path-traced light, computed offline (tools/live3d). `unit` turns its brightness scale into this scene's.
   unit: 1 / 8.861,
   // Ground: [west, south, east, north] edges in metres of the two baked pictures and the brightest value each can hold.

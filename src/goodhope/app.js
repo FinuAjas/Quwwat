@@ -34,9 +34,10 @@ function siteHeight() {
   return at;
 }
 
-export async function startGoodHope({ hero, dock = null, onProgress = () => {}, onStatus = () => {} }) {
+export async function startGoodHope({ hero, dock = null, onProgress = () => {}, onStatus = () => {}, onLost = () => {} }) {
   const stage = hero.querySelector('#stage');
   const { renderer, scene, camera, setShare, onResize } = createScene(stage);
+  renderer.domElement.addEventListener('webglcontextlost', () => { renderer.setAnimationLoop(null); onLost(); });
   onDownload((share) => onProgress(share * 0.85));
   const lights = setupLighting(scene, renderer); lights.sunLight = lights.sun.color.clone().multiplyScalar(lights.sun.intensity / Math.PI); // shared by plants, grass and people
   const post = createPost(renderer, scene, camera);
@@ -121,10 +122,10 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
   if (!still) app.slow = !(await perf.calibrate(() => draw(0, 0))); // the first pictures are drawn behind the loading screen
   /** What nobody needs for the first look follows while the model is on screen: large pictures of the trees, all leaves of plants close by, people in full detail. */
   async function finer() { for (const part of [forest, plants, people]) await part.finer(breathe).catch((err) => console.warn('A part for close views could not be loaded', err)); }
-  if (still) await finer(); onProgress(1);
+  if (still) await finer(); onProgress(1); app.complete = Promise.resolve();
   if (!still) {
     renderer.setAnimationLoop(frame); const saving = navigator.connection?.saveData; let touched = false; stage.addEventListener('pointerdown', () => { touched = true; }, { once: true });
-    finer().then(() => {
+    app.complete = finer(); app.complete.then(() => {
       if (saving) return; if (QUALITY.ahead) { setTimeout(() => loadRooms(false).catch(() => {}), 1500); return; }
       const fetchAhead = () => setTimeout(() => { if (!loading) prefetchRooms(); }, 800); if (touched) fetchAhead(); else stage.addEventListener('pointerdown', fetchAhead, { once: true }); // phones: only the files, and only for those who look around
     });

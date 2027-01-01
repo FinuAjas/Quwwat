@@ -22,10 +22,13 @@ export const NOISE_GLSL = /* glsl */`
   float nC(vec2 p, float s) { return texture2D(tNoise, p * s * 0.025).b; }
   float hash2(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }`;
 
+/** Never quite black: right under a boulder the picture holds no light at all, and a little of that darkness peeps out along its edge. */
+const DIM = 'sqrt(l * l + 0.0042)';
+
 /** Light falling on level ground at a point (x east, z south), as irradiance / pi in the offline renderer's units. */
 export const LIGHT_GLSL = /* glsl */`
   uniform sampler2D tLight; uniform vec4 uRect;
-  vec3 groundLight(vec2 p) { vec3 l = texture2D(tLight, (p - uRect.xy) * uRect.zw).rgb; return l * l * l * ${G.brightest.toFixed(1)}; }
+  vec3 groundLight(vec2 p) { vec3 l = texture2D(tLight, (p - uRect.xy) * uRect.zw).rgb; l *= l * l * ${G.brightest.toFixed(1)}; return ${DIM}; }
   float sunShare(vec3 l) { return clamp((l.r - 1.0) / 2.4, 0.0, 1.0); } // 1 in full sun, 0 in the shade`;
 
 /** The same for the play area and the amphitheatre, where a finer picture takes over as soon as it has arrived (details.js). */
@@ -34,7 +37,7 @@ export const FINE_LIGHT_GLSL = /* glsl */`
   vec3 groundLight(vec2 p) {
     vec3 l = texture2D(tLight, (p - uRect.xy) * uRect.zw).rgb;
     if (uFineOn > 0.0) { vec2 a = (p - uFine.xy) * uFine.zw, e = min(a, 1.0 - a); l = mix(l, texture2D(tFine, a).rgb, uFineOn * smoothstep(0.0, 0.05, min(e.x, e.y))); }
-    return l * l * l * ${G.brightest.toFixed(1)};
+    l *= l * l * ${G.brightest.toFixed(1)}; return ${DIM};
   }
   float sunShare(vec3 l) { return clamp((l.r - 1.0) / 2.4, 0.0, 1.0); }`;
 
@@ -121,13 +124,14 @@ const SURFACE = {
     { float near = 1.0 - smoothstep(0.006, 0.030, px); vec2 k = floor(g * 160.0); float r = hash2(k); c *= mix(1.0, r < 0.13 ? 0.50 : r > 0.90 ? 1.45 : 0.86 + r * 0.30, near * 0.8); } // the crumbs themselves
     h = d.b * 0.003 + (nC(g, 90.0) - 0.5) * 0.0016;`,
   Terrain: /* glsl */`
-    float share = vCol.g / (vCol.r + vCol.g + vCol.b + 1e-4) + (nB(g, 1.6) - 0.5) * 0.05, light = dot(vCol, vec3(0.2126, 0.7152, 0.0722)) * (0.8 + 0.4 * nB(g + 3.0, 1.1));
+    // The same grass and leaves at three sizes (wideDetail: the largest): from every distance one of them shows, so nothing looks like cloth. Patches have ragged edges, which follow that structure.
+    vec3 w = wideDetail(g); float share = vCol.g / (vCol.r + vCol.g + vCol.b + 1e-4) + (nB(g, 1.6) - 0.5) * 0.04 + (e.g + w.g) * 0.05, light = dot(vCol, vec3(0.2126, 0.7152, 0.0722)) * (0.8 + 0.4 * nB(g + 3.0, 1.1));
     float soil = 1.0 - smoothstep(0.46, 0.55, share), wood = (1.0 - smoothstep(0.055, 0.10, light)) * (1.0 - soil), n = nB(g, 0.9), dry = nA(g, 0.22);
-    vec3 lawn = vCol * vec3(0.46, 0.43, 0.33) * mix(0.72, 1.28, smoothstep(0.30, 0.70, nB(g + 31.0, 3.4))) * mix(0.86, 1.10, smoothstep(0.35, 0.65, nB(g + 17.0, 0.45))) * exp2(vec3(1.0, 0.92, 0.75) * (d.r * 1.9 + e.r)) * (1.0 + e.g * vec3(0.35, 0.10, -0.1));
-    lawn = mix(lawn, lawn * vec3(1.55, 1.12, 0.85), smoothstep(0.50, 0.75, dry) * 0.6);
-    vec3 earth = mix(vec3(0.120, 0.058, 0.030), vec3(0.200, 0.110, 0.060), n) * exp2(d.g * 1.7 + e.g * 0.9) * (1.0 - 0.25 * smoothstep(0.5, 0.75, nB(g + 21.0, 2.6)));
-    vec3 litter = mix(vec3(0.036, 0.027, 0.014), vec3(0.075, 0.052, 0.026), smoothstep(0.38, 0.62, n)) * exp2(d.g * 1.9 + e.g * 1.1);
-    litter = mix(litter, vec3(0.030, 0.050, 0.012) * exp2(d.r * 1.5), smoothstep(0.52, 0.72, nB(g + 9.0, 2.3)) * 0.55);
+    vec3 lawn = vCol * vec3(0.46, 0.43, 0.33) * mix(0.88, 1.12, nB(g + 17.0, 0.45)) * exp2(vec3(1.0, 0.92, 0.75) * (d.r * 1.9 + e.r * 1.5 + w.r * 1.3)) * (1.0 + (e.g + w.g) * vec3(0.30, 0.10, -0.1));
+    lawn = mix(lawn, lawn * vec3(1.42, 1.10, 0.86), smoothstep(0.42, 0.80, dry + e.g * 0.5 + w.g * 0.4) * 0.55);
+    vec3 earth = mix(vec3(0.120, 0.058, 0.030), vec3(0.200, 0.110, 0.060), n) * exp2(d.g * 1.7 + e.g * 1.2 + w.g * 0.8) * (1.0 - 0.18 * smoothstep(0.4, 0.8, nB(g + 21.0, 2.6)));
+    vec3 litter = mix(vec3(0.037, 0.0275, 0.0143), vec3(0.074, 0.0515, 0.0258), smoothstep(0.22, 0.78, n + (d.g + e.g) * 0.7 + w.g * 0.9)) * exp2(d.g * 1.9 + e.g * 1.5 + w.g * 1.0);
+    litter = mix(litter, vec3(0.036, 0.047, 0.014) * exp2(d.r * 1.7 + e.r * 1.4 + w.r), smoothstep(0.44, 0.84, nB(g + 9.0, 0.7) + (d.r + e.r) * 0.9 + w.r * 0.8) * 0.55);
     c = mix(mix(lawn, earth, soil), litter, wood * 0.85); d = texture2D(tDetail, g * 0.625, 1.6).rgb - 0.5; // softer: slopes from pixel to pixel would sparkle
     h = mix(mix(d.r * 0.030, d.g * 0.014, soil), d.g * 0.030, wood);`,
 };
@@ -149,21 +153,23 @@ const VERT = /* glsl */`
     vec4 mvPosition = viewMatrix * world; gl_Position = projectionMatrix * mvPosition;
     #include <fog_vertex>
   }`;
-const FRAG = (surface, fine) => /* glsl */`
+const FRAG = (surface, fine, wild) => /* glsl */`
   #include <common>
   #include <fog_pars_fragment>
   uniform sampler2D tValley, tDetail; uniform vec4 uValley; uniform float uHighlight; uniform vec3 uGlow, uSun;
   varying vec3 vN; varying vec3 vCol;
+  vec3 wideDetail(vec2 g) { return texture2D(tDetail, vec2(g.x * 0.28 + g.y * 0.96, g.y * 0.28 - g.x * 0.96) * 0.046).rgb - 0.5; } // the fine structure 22 m wide
   ${NOISE_GLSL}${fine ? FINE_LIGHT_GLSL : LIGHT_GLSL}${CAR_SHADE}${PAVING}
   void main() {
     vec2 g = vFogWorld.xz, b = (g - uValley.xy) * uValley.zw, a = (g - uRect.xy) * uRect.zw, edge = min(a, 1.0 - a);
-    float inside = smoothstep(0.0, 0.02, min(edge.x, edge.y)); vec3 radiance = vec3(0.0);
+    vec3 radiance = vec3(0.0); float inside = min(edge.x, edge.y);
+    ${wild ? 'inside = inside < 0.06 ? smoothstep(0.003, 0.030, inside + (nB(g, 0.35) - 0.5) * 0.04) : 1.0; // the forest floor of one picture turns into that of the other over some six metres, along a ragged line' : 'inside = smoothstep(0.0, 0.02, inside);'}
     if (inside < 1.0) { // the picture of the valley is coarse: leaves and twigs on top make up for it
       vec3 far = texture2D(tValley, b).rgb, d = texture2D(tDetail, g * 0.625).rgb - 0.5, e = texture2D(tDetail, vec2(g.x * 0.8 - g.y * 0.6, g.x * 0.6 + g.y * 0.8) * 0.17).rgb - 0.5;
-      radiance = far * far * far * ${G.brightestValley.toFixed(1)} * exp2(d.g * 1.9 + e.g * 1.6 + (nB(g, 0.9) - 0.5) * 1.5);
+      radiance = far * far * far * ${G.brightestValley.toFixed(1)} * exp2(d.g * 1.9 + e.g * 1.9 + wideDetail(g).g * 1.6 + (nB(g, 0.9) - 0.5) * 1.1);
     }
     if (inside > 0.0) {
-      vec3 n0 = normalize(vN), c = vec3(0.5); vec2 xz = g;
+      vec3 n0 = normalize(vN), c = vec3(0.5), shine = vec3(0.0); vec2 xz = g;
       if (abs(n0.y) < 0.5) g = vec2(dot(xz, normalize(vec2(-n0.z, n0.x))), vFogWorld.y); // upright faces: along the wall and up it
       vec3 e = texture2D(tDetail, vec2(g.x * 0.8 - g.y * 0.6, g.x * 0.6 + g.y * 0.8) * 0.17).rgb - 0.5, d = texture2D(tDetail, g * 0.625).rgb - 0.5; // once more turned and larger, against repetition
       float h = 0.0, wet = 0.0, px = length(fwidth(xz)); bool stairs = false;
@@ -175,9 +181,9 @@ const FRAG = (surface, fine) => /* glsl */`
         vec3 sx = dFdx(vFogWorld), sy = dFdy(vFogWorld), r1 = cross(sy, n0), r2 = cross(n0, sx); float det = dot(sx, r1);
         vec3 n = normalize(abs(det) * n0 - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2));
         l *= mix(1.0, clamp(dot(n, uSun) / max(dot(n0, uSun), 0.12), 0.25, 1.9), sun);
-        if (wet > 0.0) { vec3 v = normalize(cameraPosition - vFogWorld); radiance += pow(max(dot(normalize(v + uSun), n0), 0.0), 900.0) * wet * sun * vec3(26.0, 20.0, 14.0); }
+        if (wet > 0.0) { vec3 v = normalize(cameraPosition - vFogWorld); shine = vec3(26.0, 20.0, 14.0) * pow(max(dot(normalize(v + uSun), n0), 0.0), 900.0) * wet * sun; }
       }
-      radiance = mix(radiance, radiance + c * l, inside);
+      radiance = mix(radiance, c * l + shine, inside);
     }
     radiance *= ${CONFIG.unit.toFixed(6)};
     gl_FragColor = vec4(radiance * (1.0 + uGlow * uHighlight * 0.35) + uGlow * uHighlight * 0.010, 1.0);
@@ -200,7 +206,7 @@ export function createGround(sunDir) {
   const sharpen = (place, picture) => { fine[place].tFine.value = picture; fine[place].uFineOn.value = 1; };
   const made = new Map();
   function material(name, colours) {
-    const m = new THREE.ShaderMaterial({ name, fog: true, vertexColors: colours, vertexShader: VERT, fragmentShader: FRAG(SURFACE[name], name === 'Play_Surface'), uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...uniforms, ...(name === 'Play_Surface' && fine.play), uHighlight: { value: 0 } } });
+    const m = new THREE.ShaderMaterial({ name, fog: true, vertexColors: colours, vertexShader: VERT, fragmentShader: FRAG(SURFACE[name], name === 'Play_Surface', SURFACE[name] === SURFACE.Terrain), uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...uniforms, ...(name === 'Play_Surface' && fine.play), uHighlight: { value: 0 } } });
     m.zone = name === 'Pool_Deck' || name === 'Play_Surface'; // found in one hotspot only: lights up with it
     m.setHighlight = (v) => { m.uniforms.uHighlight.value = v; };
     return m;

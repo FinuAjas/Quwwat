@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CONFIG, QUALITY } from './config.js';
 import { texture } from './assets.js';
 import { LIVE } from './prefetch.js';
+import { SQUEEZE } from './post.js';
 
 const SKY = CONFIG.sky.path ?? `${LIVE}sky/`;
 
@@ -137,6 +138,9 @@ function createSky(sunDir) {
           ${CONFIG.sky.halo ? 'c += sun * (0.9 * pow(max(s, 0.0), 2600.0) + 0.16 * pow(max(s, 0.0), 260.0)); // its glow, where there is no bloom' : ''}
         #endif
         gl_FragColor = vec4(c, 1.0);
+        #ifndef ENVIRONMENT
+          ${SQUEEZE}
+        #endif
       }`,
   });
   const sphere = new THREE.SphereGeometry(1, 48, 24);
@@ -232,6 +236,8 @@ function installSoftShadows() {
 		// Depth slope of the surface being shaded, so a wide filter on a hillside does not shadow itself.
 		float det = dx.x * dy.y - dx.y * dy.x;
 		vec2 slope = abs( det ) > 1e-12 ? vec2( dy.y * dx.z - dx.y * dy.z, dx.x * dy.z - dy.x * dx.z ) / det : vec2( 0.0 );
+		// at most as steep as a surface that the sun meets at 14 degrees: facets of round things can lie along the rays, and with their endless slope they would see no shadow at all
+		slope *= min( 1.0, 2.5 / max( length( slope ), 1e-6 ) );
 		// room for the steps of the shadow map on surfaces the sun only grazes: they must not shade themselves
 		float margin = 0.0004 + ( abs( slope.x ) + abs( slope.y ) ) * texel;
 		float sum = 0.0, hits = 0.0;
@@ -243,7 +249,7 @@ function installSoftShadows() {
 		vec2 both = softShare( vec2( sum, hits ), cell ); sum = both.x; hits = both.y;
 		float lit = 1.0;
 		if ( hits > 0.1 ) {
-			float radius = clamp( ( coord.z - sum / hits ) * spread, texel * 1.25, maxR );
+			float radius = clamp( ( coord.z - sum / hits ) * spread, texel * 2.2, maxR ); // narrower than about two dots of the map on either side, the dots themselves would show as steps
 			lit = 0.0; // everything near is blocked: full shade, no need to look closer
 			if ( hits < ${blockers}.0 - 0.1 || radius > maxR * 0.6 ) {
 				for ( int i = 0; i < ${taps}; i ++ ) {
@@ -380,5 +386,6 @@ function installAtmosphere() {
   THREE.ShaderChunk.fog_fragment = /* glsl */`
     #ifdef USE_FOG
       gl_FragColor.rgb = haze(gl_FragColor.rgb, vFogWorld) * fogColor; // white, unless the outside is to look darker (Good Hope, seen from a room)
-    #endif`;
+    #endif
+    ${SQUEEZE}`;
 }

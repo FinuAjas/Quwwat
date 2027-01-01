@@ -2,6 +2,16 @@ import * as THREE from 'three';
 import { CONFIG, QUALITY } from './config.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * Smooth edges. The graphics card averages the few samples of a pixel (MSAA) before the film curve, and there something sunlit
+ * counts many times as much as the shade beside it: its edge would stay a staircase. So every material ends with SQUEEZE, which
+ * brings all brightness below 1, and the steps in this file read the picture through `wide`, which undoes it. Materials with
+ * the fog chunk get it by themselves (see lighting.js), others add it at their end. CONFIG.post.squeeze = 1 / medium brightness; none = off.
+ */
+const S = CONFIG.post.squeeze;
+export const SQUEEZE = S ? `gl_FragColor.rgb *= ${S.toFixed(1)} / (1.0 + ${S.toFixed(1)} * max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)));` : '';
+const WIDE = `vec3 wide(vec3 c) { ${S ? `return c / (${S.toFixed(1)} * max(1.0 - max(c.r, max(c.g, c.b)), 2e-3));` : 'return c;'} }`;
 const VERT = /* glsl */`varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
 /**
@@ -30,6 +40,8 @@ const GradeShader = {
       c = mix(vec3(dot(c, LUMA)), c, uSaturation);
       return clamp(outset * c, 0.0, 1.0);
     }
+    ${WIDE}
+    vec3 at(vec2 uv) { return wide(textureLod(tPicture, uv, 0.0).rgb); }
     float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
     void main() {
       #ifdef GLOW
@@ -37,10 +49,10 @@ const GradeShader = {
       #else
         const vec3 glow = vec3(0.0);
       #endif
-      vec3 c = film(textureLod(tPicture, vUv, 0.0).rgb + glow);
+      vec3 c = film(at(vUv) + glow);
       if (uSharpen > 0.0) {
         vec2 x = vec2(uStep.x, 0.0), y = vec2(0.0, uStep.y);
-        vec3 around = film(textureLod(tPicture, vUv + x, 0.0).rgb + glow) + film(textureLod(tPicture, vUv - x, 0.0).rgb + glow) + film(textureLod(tPicture, vUv + y, 0.0).rgb + glow) + film(textureLod(tPicture, vUv - y, 0.0).rgb + glow);
+        vec3 around = film(at(vUv + x) + glow) + film(at(vUv - x) + glow) + film(at(vUv + y) + glow) + film(at(vUv - y) + glow);
         c += clamp(c - around * 0.25, -0.05, 0.05) * uSharpen;
       }
       float l = dot(c, LUMA), dark = pow(clamp(1.0 - l * 2.2, 0.0, 1.0), 1.5), light = clamp(l * 1.7 - 0.7, 0.0, 1.0);
@@ -61,8 +73,8 @@ const BLUR = /* glsl */`
     gl_FragColor = vec4(sum / all, 1.0);
   }`;
 const BRIGHT = /* glsl */`
-  uniform sampler2D tFrom; uniform float uThreshold, uCap; varying vec2 vUv;
-  void main() { vec3 c = min(textureLod(tFrom, vUv, 0.0).rgb, uCap); gl_FragColor = vec4(c * smoothstep(uThreshold, uThreshold + 0.01, dot(c, vec3(0.2126, 0.7152, 0.0722))), 1.0); }`;
+  uniform sampler2D tFrom; uniform float uThreshold, uCap; varying vec2 vUv; ${WIDE}
+  void main() { vec3 c = min(wide(textureLod(tFrom, vUv, 0.0).rgb), uCap); gl_FragColor = vec4(c * smoothstep(uThreshold, uThreshold + 0.01, dot(c, vec3(0.2126, 0.7152, 0.0722))), 1.0); }`;
 const JOIN = /* glsl */`
   uniform sampler2D t0, t1, t2, t3, t4; uniform float uShare[5]; varying vec2 vUv;
   void main() { gl_FragColor = vec4(textureLod(t0, vUv, 0.0).rgb * uShare[0] + textureLod(t1, vUv, 0.0).rgb * uShare[1] + textureLod(t2, vUv, 0.0).rgb * uShare[2] + textureLod(t3, vUv, 0.0).rgb * uShare[3] + textureLod(t4, vUv, 0.0).rgb * uShare[4], 1.0); }`;
@@ -111,7 +123,8 @@ export function createPost(renderer, scene, camera) {
   }
 
   // one picture with every pixel of the canvas and one with fewer, so that going back and forth between them costs nothing
-  const pictures = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: QUALITY.msaa, resolveDepthBuffer: false })); let picture = pictures[0], sharpness = 1;
+  const slim = QUALITY.packed && S && renderer.extensions.has('EXT_color_buffer_float') ? { format: THREE.RGBFormat, internalFormat: 'R11F_G11F_B10F' } : {}; // half the memory per sample; enough once brightness is squeezed
+  const pictures = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: QUALITY.msaa, resolveDepthBuffer: false, ...slim })); let picture = pictures[0], sharpness = 1;
   const glow = QUALITY.bloom ? createGlow(pass, P.bloom) : null;
   const grade = pass('Grade', GradeShader.fragmentShader, GradeShader.uniforms, glow ? { GLOW: '' } : {}), u = grade.uniforms;
   u.uVignette.value = P.vignette; u.uGrain.value = P.grain; u.uSharpen.value = P.sharpen; u.tGlow.value = glow?.texture ?? null;

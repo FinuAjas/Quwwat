@@ -57,6 +57,7 @@ def live_files() -> dict:
         if path.suffix != ".gz" and manifest.LATER.match(name):
             for who in ("phone",) if "-small." in name else ("desktop", "phone") if "blossoms" in name else ("desktop",):
                 later[who][name] = copies.get(name, path.stat().st_size) / 1024
+    later["phone"].update({name: kb for name, kb in manifest.lists(copies)["full"].items() if name.startswith("plants/")})  # the trees with real leaves (app.js)
     return {**manifest.lists(copies), **{f"later {who}": files for who, files in later.items()}}
 
 
@@ -142,7 +143,7 @@ def report() -> bool:
         ok &= good
         print(f"{'PASS' if good else 'OVER'}  {who:8} {total:7.0f} KB  (budget {BUDGET[who]} KB), about {total * 8 / 9000:.0f} s at 9 Mbit/s (typical 4G), {total * 8 / 50000:.1f} s at 50 Mbit/s")
     print(f"      later, for close views: desktops {sum(live['later desktop'].values()):.0f} KB (trees, people, play area, amphitheatre), "
-          f"phones {sum(live['later phone'].values()):.0f} KB (play area and amphitheatre, once the camera comes near)")
+          f"phones {sum(live['later phone'].values()):.0f} KB (trees; play area and amphitheatre, once the camera comes near)")
     return ok
 
 

@@ -189,7 +189,7 @@ export async function createGarden({ renderer, forest, heightAt, sunDir }) {
   for (const name of places.types) {
     const n = items.filter((q) => q.type === name).length; if (!n) continue;
     if (name.startsWith('rock')) { const r = rocks.rocks[+name.slice(4)]; sets.set(name, r.levels.map((l, k) => { const m = add(boulder(rocks, rockData, l), stone, n, `Rock_${name}_${k}`); m.castShadow = false; return m; })); continue; }
-    sets.set(name, [[1, true], [0.42, false], [0.13, false]].map(([share, second], k) => { const b = createBuilder(low, lowData); b.cards(low.types[name], share, second); b.solid(low.types[name], false); return add(stand(b.build()), leaves, n, `Garden_${name}_${k}`); }));
+    sets.set(name, [[1, true], [0.42, false], [0.13, false]].map(([share, both], k) => { const b = createBuilder(low, lowData); b.cards(low.types[name], share, { both }); b.solid(low.types[name], false); return add(stand(b.build()), leaves, n, `Garden_${name}_${k}`); }));
   }
   const wild = ['wildA', 'wildB', 'wildC', 'fernA', 'fernB'].map((n) => add(tuft(low, n), leaves, spots.length || 1, `Garden_${n}`)), spin = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
   for (const s of spots) s.matrix = new THREE.Matrix4().compose(v.set(s.x, s.y, s.z), q.setFromAxisAngle(up, s.yaw), sc.setScalar(s.s));

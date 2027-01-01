@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG, QUALITY } from './config.js';
+import { SQUEEZE } from './post.js';
 import { container, unpack } from './packed.js';
 
 /**
@@ -85,7 +86,7 @@ function lights({ glow, wires }) {
       fragmentShader: `uniform vec3 uColor; varying vec3 vN, vV; varying float vUp; void main() {
         float face = max(dot(normalize(vN), normalize(vV)), 0.0), close = 1.0 - smoothstep(9.0, 26.0, length(vV)); // from afar: a plain bright dot
         vec3 c = ${flame ? 'uColor * mix(vec3(0.75, 0.32, 0.10), vec3(1.05, 1.15, 1.6), smoothstep(0.35, 0.95, face) * (1.0 - 0.45 * smoothstep(0.0, 1.0, vUp)))' : 'uColor * mix(vec3(0.16, 0.10, 0.05), vec3(1.5, 1.6, 1.7), pow(face, 5.0))'};
-        gl_FragColor = vec4(mix(uColor, c, close), 1.0); }`,
+        gl_FragColor = vec4(mix(uColor, c, close), 1.0); ${SQUEEZE} }`,
     }), at.length);
     at.forEach(([x, y, z], i) => mesh.setMatrixAt(i, m.makeScale(r, r * (flame ? 2.3 : 1.5), r).setPosition(x, z, -y))); mesh.name = 'Lights'; mesh.computeBoundingSphere(); group.add(mesh);
   }
@@ -94,7 +95,7 @@ function lights({ glow, wires }) {
   const line = new THREE.LineSegments(g, new THREE.ShaderMaterial({
     name: 'Wires', transparent: true, depthWrite: false,
     vertexShader: 'varying float vThin; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; vThin = clamp(9.0 / -p.z, 0.0, 0.85); }',
-    fragmentShader: 'varying float vThin; void main() { gl_FragColor = vec4(vec3(0.002), vThin); }',
+    fragmentShader: `varying float vThin; void main() { gl_FragColor = vec4(vec3(0.002), vThin); ${SQUEEZE} }`,
   })); line.name = 'Wires'; line.renderOrder = 3; group.add(line);
   group.traverse((o) => { o.matrixAutoUpdate = false; });
   return group;
