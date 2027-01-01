@@ -63,7 +63,7 @@ const FILES = {
     'trees/trees.bin': 186,
   },
   full: {
-    'ground-light.webp': 607,
+    'ground-light.webp': 612,
     'ground-valley.webp': 347,
     'plants/bark.webp': 13,
     'plants/trees.bin': 570,

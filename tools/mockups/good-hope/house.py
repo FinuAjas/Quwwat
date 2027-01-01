@@ -34,6 +34,8 @@ PLANTS = dict(
     croton=(['crotonS'], .88), green1=(['green'], .92), green2=(['green', 'shrubA'], .95), duranta=(['duranta'], .78), hedge=(['boxhedge'], .92), fountain=(['fountain'], 1.25),
     lily=(['lily'], .85), dracaena=(['dracaena'], .88), ficus=(['fiddle'], .92), banana1=(['bananaA'], 1.05), banana2=(['bananaA'], .86),
     tuft1=(['wildB'], 1.0), tuft2=(['wildC'], 1.1), tuft3=(['wildA'], 1.1))
+# In the approved model four palms stand on the paved drive, one of them in the side of a parked car: (x, y) there -> here, on the lawn beside it
+MOVED = {(-11.2, -3.6): (-10.6, -.7), (-5.6, -4.2): (-6.4, -.6), (35.0, -4.6): (35.45, -7.35), (32.2, 1.5): (37.9, 1.2)}
 
 
 def F(n):
@@ -240,6 +242,8 @@ class GoodHope(World):
                 continue
             m = np.array(it['M']).reshape(3, 4)
             A, p = C @ m[:, :3] @ C.T, C @ m[:, 3]
+            if what == 'royal':
+                p[:2] = next((new for old, new in MOVED.items() if np.hypot(p[0] - old[0], p[1] - old[1]) < .1), p[:2])
             dist = np.hypot(*(p[:2] - s.cam[:2]))
             if (cut is not None and p[2] > cut - .3) or dist > far or any((p[0] - x) ** 2 + (p[1] - y) ** 2 < q * q for x, y, q in clear):
                 continue

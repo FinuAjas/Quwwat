@@ -68,6 +68,8 @@ Courtyard (`tools/mockups/lib/skycode.py`, read by `sky()` in `src/hero/lighting
   and z points from the building to the road.
 - The sun is live in the browser. All other light (sky, light thrown back by walls and ground, lamps) is worked out here
   and stored as the brightness of a white wall, so colours can change without a new light run.
+- In the approved model four of the tall palms stand on the paved drive, one of them in the side of a parked car. Here they stand on
+  the lawn next to it (`MOVED` in `tools/mockups/good-hope/house.py`).
 - The furnished floor exists once. The browser puts it on the floor that is visited; the other floors only have balcony
   furniture, and pictures of rooms behind their windows.
 - Inside, the browser only draws what the windows in view can show of the outside (`src/goodhope/outlook.js`). It takes the

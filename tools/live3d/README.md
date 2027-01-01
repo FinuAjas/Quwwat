@@ -51,6 +51,17 @@ Flats is in `tools/mockups/lib/tidy.py`. Under clothes that reach the ground, fe
 the hem. Whoever stands is lifted by the thickness of the soles; `people_bake.py` lifts them in its
 scene, too, or chins and sleeves would turn black.
 
+## Cars
+
+The bodies come from the library of the mockup pictures (`tools/mockups/lib/cars.py`). `cars_live.py` turns them into models for the
+browser, `cars_split.py` takes out what nobody can see, `cars_lod.mjs` thins them out, `cars_ao.py` adds the shade a car throws on itself.
+
+- `cars.glb` holds each car in three finenesses for the distance. `cars-near.glb` (the same steps with `near`) is the one for close
+  views: open lamps, seats and dashboard, brake discs, finer wheels. The browser loads it when somebody comes within 34 m of a car;
+  `CLOSE`, `MANY` and `FETCH` in `src/hero/cars.js` say from where on it is used and for how many cars at once.
+- `cars_row.py` keeps parked neighbours apart. The bays of the curved rows are narrow, and with real mirrors some cars stood in each
+  other. So one car stands in another bay than in the model, a few are turned round, and some give way by up to a hand's breadth.
+
 ## Roads, kerbs and banks
 
 The roads of the model are separate sheets, and its land runs on below and beside them. These steps make them meet:
@@ -116,6 +127,8 @@ are the scripts that made those files, but they were not repeated from here from
 | Only the clean-up or the colours of people (`people_prep.py`) | `people_prep`, `people_lod`, `people_bake`, `people_pack`, both `encode_…` steps, `publish` |
 | The road outside the south gate, kerbs, banks | parts `gate`, `buildings`, `rocks`, `ground` |
 | Height of a road where two roads meet (`road_joints.py`) | `gate_road`, `ground_kind`, `pack_structures`, `export_site`, `add_pots`, `pack_kind`, `ground_spots`, `pack_light`, `publish` |
+| Shape of the cars | `cars_live`, `cars_split`, `cars_lod`, `cars_ao`, the four `cars_near…` steps, `export_cars`, `export_cars_near`, `publish` |
+| Where the cars park (`cars_row.py`) | `cars_place`, `ground_spots` with rectangles around them (the shade under a car is in the picture of the ground's light), `pack_light`, `publish` |
 | The way the cars drive | nothing: change `traffic` in `src/hero/config.js` |
 | A file in `public/live3d/` replaced by hand | `python tools/live3d/manifest.py` |
 
@@ -134,6 +147,8 @@ prayer hall, `src/model/gardens.js`) were added this way.
 5. `python tools/live3d/changes.py keep .cache/live3d_old` puts the old light back wherever nothing changed nearby.
 6. `ground_spots` with rectangles around the change (they are in `build.py`), then all steps that pack, export or encode something,
    and `publish`.
+7. `python tools/live3d/light_check.py bake` bakes the whole ground once more, small, and lists the places where the published picture
+   of its light does not fit the scene any more: shadows that are missing, or left over from something that is gone.
 
 `data/gate_trees.json` lists the trees next to the south gate that were removed or made smaller by hand.
 `data/leaf_match.json` makes close-up trees as bright as their photographs from afar (`match.py`).
