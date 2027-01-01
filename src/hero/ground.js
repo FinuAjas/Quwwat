@@ -109,7 +109,7 @@ const SURFACE = {
     c = mix(vec3(0.40, 0.355, 0.285), vec3(0.50, 0.45, 0.365), hash2(stoneId)) * mix(0.74, 1.20, smoothstep(0.3, 0.7, n)) * exp2(d.b * 0.6);
     c = mix(c, vec3(0.05, 0.048, 0.028), smoothstep(0.54, 0.72, nA(g, 0.6)) * 0.30); c = mix(c, vec3(0.16, 0.14, 0.11), j); h = -j * 0.004; grain.b = 0.0015; stairs = true;`,
   Pool_Deck: /* glsl */`
-    vec2 u = mat2(0.8829, -0.4695, 0.4695, 0.8829) * g; float j = joints(u, vec2(0.6), 0.0, 0.013), n = nB(g, 5.5);
+    vec2 u = abs(n0.y) < 0.5 ? g : mat2(0.8829, -0.4695, 0.4695, 0.8829) * g; float j = joints(u, vec2(0.6), 0.0, 0.013), n = nB(g, 5.5);
     c = mix(vec3(0.44, 0.375, 0.285), vec3(0.64, 0.57, 0.45), hash2(stoneId)) * mix(0.88, 1.08, smoothstep(0.3, 0.7, n)) * exp2(d.b * 0.45);
     c = mix(c, vec3(0.20, 0.17, 0.12), smoothstep(0.55, 0.78, nA(g, 0.6)) * 0.30); c = mix(c, vec3(0.19, 0.16, 0.125), j);
     wet = smoothstep(0.54, 0.70, nA(g + 5.0, 0.45)) * 0.8; c *= mix(1.0, 0.58, wet); h = -j * 0.004; grain.b = 0.001 * (1.0 - wet);`,
@@ -231,7 +231,7 @@ export function createGround(sunDir) {
   const sharpen = (place, picture) => { fine[place].tFine.value = picture; fine[place].uFineOn.value = 1; };
   const made = new Map();
   function material(name, colours) {
-    const m = new THREE.ShaderMaterial({ name, fog: true, vertexColors: colours, vertexShader: VERT, fragmentShader: FRAG(SURFACE[name], name === 'Play_Surface', /^(Terrain|Ground_Shoulder)$/.test(name)), alphaToCoverage: name === 'Ground_Shoulder', uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...uniforms, ...(name === 'Play_Surface' && fine.play), uHighlight: { value: 0 } } });
+    const m = new THREE.ShaderMaterial({ name, fog: true, vertexColors: colours, vertexShader: VERT, fragmentShader: FRAG(SURFACE[name], name === 'Play_Surface', /^(Terrain|Ground_Shoulder)$/.test(name)), alphaToCoverage: name === 'Ground_Shoulder', polygonOffset: name === 'Road_Marking', polygonOffsetFactor: -1, polygonOffsetUnits: -4, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...uniforms, ...(name === 'Play_Surface' && fine.play), uHighlight: { value: 0 } } });
     m.zone = name === 'Pool_Deck' || name === 'Play_Surface'; // found in one hotspot only: lights up with it
     m.setHighlight = (v) => { m.uniforms.uHighlight.value = v; };
     return m;

@@ -174,10 +174,10 @@ def tuck(pos, nor, tri, kind, seen, depth=.006, reach=.02):
     return (pos - nor * (move * depth)[:, None]).astype(pos.dtype)
 
 
-def prepare(b, pos, nor, tri, mat, lab, ao, alpha, C, cuff=None, layers=2):
+def prepare(b, pos, nor, tri, mat, lab, ao, alpha, C, cuff=None, layers=2, depth=.006):
     """b: name of the body; mat: number of the part per triangle, lab: names of the parts; ao: how open every point is (0 to 1);
     alpha: how solid (hair); C: list of colours, one per outfit (changed in place). cuff: which points of a trouser leg lie on the shoe;
-    layers: 2 = draped cloth has an inner copy behind it, and prints; 1 = it has neither. Returns a dict: pos, nor, kind per point, tri,
+    layers: 2 = draped cloth has an inner copy behind it, and prints; 1 = it has neither. depth: how far skin moves in under clothes. Returns a dict: pos, nor, kind per point, tri,
     eyes0 and eyes1 = triangles of the fine and of the simple eyes, colours, source = the old point (for new ones the nearest) and part of each point"""
     lab = [str(l) for l in lab]
     kind = np.array([SKIN_KINDS.get(l, 6) for l in lab])[mat]
@@ -288,7 +288,7 @@ def prepare(b, pos, nor, tri, mat, lab, ao, alpha, C, cuff=None, layers=2):
         inside = np.unique(t[n[w[t[:, 0]]] < n.max() * .2])
         seen[inside] = False
         tri, kind, mat = (a[~np.isin(tri, inside).any(1) | (kind != 0)] for a in (tri, kind, mat))
-    pos = tuck(pos, nor, tri, kind, seen)
+    pos = tuck(pos, nor, tri, kind, seen, depth)
     # the blouse under the loose end of a saree; the depths of narrow folds, where cloth has only one layer
     under = np.isin(mat, [q for q, l in enumerate(lab) if l.startswith('silk')]) | ((layers < 2) & (kind == 6))
     for k in range(9):

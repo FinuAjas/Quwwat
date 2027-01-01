@@ -14,14 +14,20 @@ import lightbake
 import shots_gh
 
 
-def stage(name='outside'):
-    """the empty mockup scene for one of the approved shots"""
+def stage(name='outside', model=True):
+    """the empty mockup scene for one of the approved shots; model=False: only its sun and its sky, without plants and surfaces"""
     sh = shots_gh.get(name)
     sh['dir'] = os.path.join(WORK, 'stage_' + name)
     os.makedirs(sh['dir'], exist_ok=True)
     for f in ('sky.exr', 'sky.npz'):
         shutil.copy(os.path.join(LIBRARY, 'out', 'gh_' + name, f), sh['dir'])
-    return house.GoodHope(sh)
+    if model:
+        return house.GoodHope(sh)
+    house.reset()
+    w = object.__new__(house.World)
+    w.shot, w.dir = sh, sh['dir']
+    w.sun = w.sunvec()
+    return w
 
 
 def white_world():

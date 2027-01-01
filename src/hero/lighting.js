@@ -17,7 +17,7 @@ const SKY = CONFIG.sky.path ?? `${LIVE}sky/`;
 export function setupLighting(scene, renderer) {
   installAtmosphere(); // must run before any material is compiled
   if (QUALITY.shadows) installSunCheck();
-  if (QUALITY.shadows && QUALITY.softShadows) installSoftShadows();
+  if (QUALITY.shadows) (QUALITY.softShadows ? installSoftShadows : installRoundShadows)();
   const center = new THREE.Vector3().fromArray(CONFIG.siteCenter);
 
   const s = CONFIG.sun;
@@ -27,8 +27,8 @@ export function setupLighting(scene, renderer) {
   sun.target.position.copy(center);
   if (QUALITY.shadows) {
     sun.castShadow = true;
-    const mapSize = Math.min(QUALITY.shadowMapSize, renderer.capabilities.maxTextureSize);
-    sun.shadow.mapSize.set(mapSize, mapSize);
+    const [wide, high = wide] = [QUALITY.shadowMapSize].flat().map((n) => Math.min(n, renderer.capabilities.maxTextureSize));
+    sun.shadow.mapSize.set(wide, high);
     const e = s.shadowExtent;
     Object.assign(sun.shadow.camera, { left: -e, right: e, top: e, bottom: -e, near: 20, far: s.shadowFar });
     sun.shadow.bias = -0.0003;
@@ -56,32 +56,32 @@ export function setupLighting(scene, renderer) {
   const ready = sky.load().then((loaded) => { if (loaded) bakeEnvironment(); });
 
   /**
-   * Tighten the shadow camera around the given objects (in light space) so the whole shadow map
-   * is spent on the site instead of on empty forest. Call once after the model is added.
+   * Fits the sun's shadow map to what stands on the site, point by point and seen from the sun: every dot of the map goes to the
+   * plot, none to empty forest. What throws a shadow onto the plot from outside lies on the same rays, so `margin` (metres) is only
+   * there for cars, people and lamps beside the last wall. Call once after the model is added.
    */
-  function fitShadows(objects, margin = 22) {
+  function fitShadows(objects, margin = 3) {
     if (!sun.castShadow) return;
-    const box = new THREE.Box3();
-    objects.filter(Boolean).forEach((o) => box.expandByObject(o));
-    if (box.isEmpty()) return;
-    box.expandByScalar(margin);
     sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
-    const cam = sun.shadow.camera;
+    const cam = sun.shadow.camera, b = new THREE.Box3(), p = new THREE.Vector3(), m = new THREE.Matrix4();
     const view = new THREE.Matrix4().lookAt(sun.position, sun.target.position, cam.up).setPosition(sun.position).invert();
-    const p = new THREE.Vector3(), b = new THREE.Box3();
-    for (let i = 0; i < 8; i++) {
-      p.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(view);
-      b.expandByPoint(p);
+    for (const o of objects) {
+      o?.traverse((mesh) => {
+        const at = mesh.isMesh && mesh.geometry.attributes.position; if (!at) return;
+        mesh.updateWorldMatrix(true, false); m.multiplyMatrices(view, mesh.matrixWorld);
+        for (let i = 0; i < at.count; i++) b.expandByPoint(p.fromBufferAttribute(at, i).applyMatrix4(m));
+      });
     }
-    cam.left = b.min.x; cam.right = b.max.x; cam.bottom = b.min.y; cam.top = b.max.y;
+    if (b.isEmpty()) return;
+    cam.left = b.min.x - margin; cam.right = b.max.x + margin; cam.bottom = b.min.y - margin; cam.top = b.max.y + margin;
     cam.near = Math.max(1, -b.max.z - 260); // keep tall trees between the sun and the site as casters
     cam.far = -b.min.z + 40;
     cam.updateProjectionMatrix();
-    const texel = Math.max(b.max.x - b.min.x, b.max.y - b.min.y) / sun.shadow.mapSize.x;
+    const width = cam.right - cam.left, height = cam.top - cam.bottom, texel = Math.max(width / sun.shadow.mapSize.x, height / sun.shadow.mapSize.y);
     sun.shadow.normalBias = THREE.MathUtils.clamp(texel * 4, 0.12, 0.5);
     setSoftness(sun);
     renderer.shadowMap.needsUpdate = true;
-    return { width: b.max.x - b.min.x, height: b.max.y - b.min.y, texel };
+    return { width, height, depth: cam.far - cam.near, texel };
   }
 
   return { sun, sunDir, sky, ready, fitShadows };
@@ -90,12 +90,14 @@ export function setupLighting(scene, renderer) {
 /** A colour given as 0xrrggbb, or as linear [r, g, b] (which may go above 1). */
 export const colour = (c) => (Array.isArray(c) ? new THREE.Color().setRGB(...c) : new THREE.Color(c));
 
+const SKY_CODE = { dark: 0.08, high: 24, vivid: 2 }; // the same numbers as in skycode.py
 /**
  * The sky. Two pictures, both the full circle of compass bearings wide (left edge = north): `sky-dome` covers horizon to
- * zenith at low resolution, `sky-horizon` is a sharp strip from 1 degree below the horizon to 24 above (or CONFIG.sky.strip). Brightness is
- * stored as a cube root (1 = 36), so the dark blue and the bright cloud edges both keep fine steps.
+ * zenith at low resolution, `sky-horizon` is a sharp strip from 1 degree below the horizon to 24 above (or CONFIG.sky.strip). They hold the
+ * logarithm of the brightness and colours twice as strong as they are: a picture file has few steps, and with a cube root the
+ * squares of its compression showed as pink and violet tiles in the blue (written by tools/mockups/lib/skycode.py).
  * What cars, windows and water mirror is a third picture, `around`: the full panorama seen from the middle of the site,
- * with the buildings and trees in it.
+ * with the buildings and trees in it; its brightness is a cube root (1 = 36).
  * Until they arrive it is a plain gradient with a glow around the sun.
  */
 function createSky(sunDir) {
@@ -115,6 +117,7 @@ function createSky(sunDir) {
     fragmentShader: /* glsl */`
       uniform vec3 top, horizon, ground, sunDir, sun; uniform float gain, unit; uniform sampler2D tDome, tHorizon, tAround; varying vec3 vDir;
       vec3 decode(vec4 c) { return c.rgb * c.rgb * c.rgb * 36.0; }
+      vec3 sky(vec4 c) { float grey = dot(c.rgb, vec3(0.299, 0.587, 0.114)); return max(${SKY_CODE.dark.toFixed(3)} * (exp2((grey + (c.rgb - grey) / ${SKY_CODE.vivid.toFixed(2)}) * ${Math.log2(SKY_CODE.high / SKY_CODE.dark + 1).toFixed(5)}) - 1.0), 0.0); }
       void main() {
         vec3 d = normalize(vDir); float el = degrees(asin(clamp(d.y, -1.0, 1.0))), s = max(dot(d, sunDir), 0.0);
         #if defined( ENVIRONMENT ) && defined( AROUND )
@@ -122,9 +125,9 @@ function createSky(sunDir) {
         #endif
         #ifdef PICTURE
           float u = atan(d.x, -d.z) / 6.2831853;
-          vec3 c = decode(textureLod(tDome, vec2(u, clamp(1.0 - el / 90.0, 0.002, 0.998)), 0.0));
+          vec3 c = sky(textureLod(tDome, vec2(u, clamp(1.0 - el / 90.0, 0.002, 0.998)), 0.0));
           #ifndef ENVIRONMENT
-            vec3 low = decode(textureLod(tHorizon, vec2(u, clamp((${high} - el) / (${high} - (${low})), 0.004, 0.99)), 0.0));
+            vec3 low = sky(textureLod(tHorizon, vec2(u, clamp((${high} - el) / (${high} - (${low})), 0.004, 0.99)), 0.0));
             c = mix(low, c, smoothstep(${high} - 6.0, ${high} - 1.0, el));
           #endif
         #else
@@ -234,10 +237,10 @@ function installSoftShadows() {
 		// Depth slope of the surface being shaded, so a wide filter on a hillside does not shadow itself.
 		float det = dx.x * dy.y - dx.y * dy.x;
 		vec2 slope = abs( det ) > 1e-12 ? vec2( dy.y * dx.z - dx.y * dy.z, dx.x * dy.z - dy.x * dx.z ) / det : vec2( 0.0 );
-		// at most as steep as a surface that the sun meets at 14 degrees: facets of round things can lie along the rays, and with their endless slope they would see no shadow at all
-		slope *= min( 1.0, 2.5 / max( length( slope ), 1e-6 ) ) / mapSize;
+		// but not steeper than shadows.steepest in the config (2 = the sun meets it at 27 degrees): facets of round things can lie along the rays, and with their endless slope they would see no shadow at all
+		slope *= min( 1.0, ${(CONFIG.shadows.steepest ?? 2.5).toFixed(2)} / max( length( slope * mapSize.x / mapSize ), 1e-6 ) ) / mapSize;
 		// room for the steps of the shadow map on surfaces the sun only grazes: they must not shade themselves
-		float margin = ${gap} + abs( slope.x ) + abs( slope.y ), pixel = min( sqrt( max( dot( dx.xy, dx.xy ), dot( dy.xy, dy.xy ) ) ) * mapSize.x, 12.0 );
+		float margin = ${gap} + abs( slope.x ) + abs( slope.y ), pixel = min( sqrt( max( dot( dx.xy * mapSize, dx.xy * mapSize ), dot( dy.xy * mapSize, dy.xy * mapSize ) ) ), 12.0 );
 		// What stands between this place and the sun: a wide grid, and a fine one in the middle for thin things close by. It comes in two layers, which
 		// share the light: near things (their blur would be narrower than some dots of the map) and far ones, like leaves. The map only knows the topmost thing at every dot, so
 		// what the near layer does behind a leaf is taken from the dots around it.
@@ -290,10 +293,31 @@ function installSoftShadows() {
  */
 export function setSoftness(sun, sh = CONFIG.shadows) {
   if (!QUALITY.softShadows) return;
-  const cam = sun.shadow.camera;
-  const width = ((cam.right - cam.left) + (cam.top - cam.bottom)) / 2;
+  const cam = sun.shadow.camera, size = sun.shadow.mapSize;
+  const width = ((cam.right - cam.left) / size.x + (cam.top - cam.bottom) / size.y) / 2 * size.x; // metres per dot of the map, times its dots from left to right
   const spread = Math.min(0.999, ((cam.far - cam.near) * sh.softness) / width);
   sun.shadow.radius = Math.max(1, Math.round((sh.maxBlur / width) * 16384)) + spread;
+}
+
+/**
+ * Phones: a plain filter of sixteen dots of the map, but with smooth weights (a cubic curve both ways). three.js' own takes as many and
+ * weighs them nearly alike, so every dot of the map showed as a step along the shadow of an eave.
+ */
+function installRoundShadows() {
+  const C = THREE.ShaderChunk, name = 'shadowmap_pars_fragment', from = C[name].indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )'), to = C[name].indexOf('#elif defined( SHADOWMAP_TYPE_VSM )', from);
+  if (from < 0 || to < 0) { console.warn('Shadows keep the filter of three.js: this version has a different shadow shader.'); return; }
+  C[name] = `${C[name].slice(0, from)}#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
+
+			vec2 at = shadowCoord.xy * shadowMapSize - 0.5, first = floor( at ), t = at - first, s = 1.0 - t;
+			vec4 wx = vec4( s.x * s.x * s.x, 4.0 + t.x * t.x * ( 3.0 * t.x - 6.0 ), 4.0 + s.x * s.x * ( 3.0 * s.x - 6.0 ), t.x * t.x * t.x ) / 6.0;
+			vec4 wy = vec4( s.y * s.y * s.y, 4.0 + t.y * t.y * ( 3.0 * t.y - 6.0 ), 4.0 + s.y * s.y * ( 3.0 * s.y - 6.0 ), t.y * t.y * t.y ) / 6.0;
+			shadow = 0.0;
+			for ( int j = 0; j < 4; j ++ ) {
+				vec4 row; for ( int i = 0; i < 4; i ++ ) row[ i ] = texture2DCompare( shadowMap, ( first + vec2( float( i ), float( j ) ) - 0.5 ) / shadowMapSize, shadowCoord.z );
+				shadow += dot( row, wx ) * wy[ j ];
+			}
+
+		${C[name].slice(to)}`;
 }
 
 let atmosphereInstalled = false;

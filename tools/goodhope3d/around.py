@@ -4,8 +4,9 @@
     python around.py hills        forested hills on all sides
     python around.py site         what windows, glass and cars mirror: the whole scene as a panorama
     python around.py write        public/goodhope3d/sky/*.webp, for phones in sky/small
+    python around.py clouds       only the sky with its hills (sky-dome and sky-horizon), without the panorama of `site`
 
-All of them are full circles, left edge = north (+y in Blender, -z in three.js), and store brightness as a cube root (1 = 36).
+All of them are full circles, left edge = north (+y in Blender, -z in three.js). `around` stores brightness as a cube root (1 = 36).
 """
 import sys
 
@@ -53,8 +54,7 @@ def hills():
     from scipy.ndimage import gaussian_filter
     from shell import stage
     import gh_mats
-    w = stage()
-    w.light()
+    stage(model=False).light()
     r = np.random.default_rng(12)
     na, nr = 2200, 170
     ang = np.linspace(0, 2 * np.pi, na, endpoint=False)
@@ -129,7 +129,10 @@ def store(c, name, quality):
     log(name, c.shape, os.path.getsize(path) // 1024, 'KB')
 
 
-def write():
+def clouds():
+    """the sky itself is stored with finer steps than what it is mirrored in: see mockups/lib/skycode.py"""
+    import skycode
+    keep = lambda c, name, quality: log(name, c.shape, skycode.store(c, os.path.join(PUBLIC, 'sky', name + '.webp'), quality), 'KB')
     dome, strip = load('sky_dome'), load('sky_strip')
     sky, lo, hi = strip['sky'].astype('f4'), float(strip['lo']), float(strip['hi'])
     H, W = sky.shape[:2]
@@ -143,12 +146,16 @@ def write():
     if r0 + n < H:
         sky[r0 + n:] = sky[r0 + n - 1]
     save('sky_full', sky=sky.astype('f2'))
-    store(sky, 'sky-horizon', 88)
-    store(resize(sky, 4096, round(H * 4096 / W)), 'small/sky-horizon', 88)  # 4096 = the widest picture every phone takes
+    keep(sky, 'sky-horizon', 82)
+    keep(resize(sky, 4096, round(H * 4096 / W)), 'small/sky-horizon', 80)  # 4096 = the widest picture every phone takes
     dm = dome['sky'].astype('f4')
-    store(dm, 'sky-dome', 88)
-    store(resize(dm, 2048, 512), 'small/sky-dome', 88)
-    # ---- the panorama
+    keep(dm, 'sky-dome', 82)
+    keep(resize(dm, 2048, 512), 'small/sky-dome', 80)
+    return sky, dm, lo, hi, strip
+
+
+def write():
+    sky, dm, lo, hi, strip = clouds()
     W, H = SITE_WIDTH, SITE_WIDTH // 2
     whole = np.zeros((H, W, 3), 'f4')
     el = 90 - (np.arange(H) + .5) / H * 180
@@ -182,4 +189,4 @@ def write():
 
 
 if __name__ == '__main__':
-    dict(hills=hills, site=site, write=write)[sys.argv[1]]()
+    dict(hills=hills, site=site, write=write, clouds=clouds)[sys.argv[1]]()

@@ -17,7 +17,8 @@ Blender's Cycles engine, and the result is stored:
 | Ground, roads, lawns, valley floor | a picture of the light seen from above (`ground-light*.webp`, `ground-valley*.webp`) |
 | Trees in the distance | photographs of each tree from 64 directions (`trees/`), on cards cut along the outline of the tree (`tree_outlines.py`) |
 | Trees close by, palms, shrubs, grass | modelled branches with photographed leaves (`plants/`) |
-| Paint, glass and water | a panorama from the middle of the site (`sky/`) |
+| Paint, glass and water | a panorama from the middle of the site (`sky/around.webp`) |
+| The sky itself | two pictures (`sky/sky-dome.webp`, `sky/sky-horizon*.webp`); `tools/mockups/lib/skycode.py` stores them so that the compression leaves no coloured tiles in the blue |
 | The play equipment and the wedding stage | sky light, bounced light and the share of the sun per point; what one stands on takes its light from the picture of the ground, which is three times as fine there (`details-*-light*.webp`) |
 
 All of it belongs to **one moment: a late afternoon, sun 20° above the horizon in the west-south-west**. Another time of
@@ -46,17 +47,23 @@ Everybody is dressed once by a cloth simulation (`tools/mockups/lib/drape.py`), 
 behind would show from close by, so `people_prep.py` tidies up before anything is simplified: small dents and crumples are smoothed
 away, doubled cloth becomes one layer, borders of sarees and dresses get points of their own (so they stay sharp lines), wide trousers
 end in a straight hem above the shoe, hair ends in a clean line, and shoes have a sole. What it shares with the people of Good Hope
-Flats is in `tools/mockups/lib/tidy.py`. Whoever stands is lifted by the thickness of the soles; `people_bake.py` lifts them in its
+Flats is in `tools/mockups/lib/tidy.py`. Under clothes that reach the ground, feet and trouser legs are left out: they came through
+the hem. Whoever stands is lifted by the thickness of the soles; `people_bake.py` lifts them in its
 scene, too, or chins and sleeves would turn black.
 
 ## Roads, kerbs and banks
 
-The roads of the model are separate sheets, and its land runs on below and beside them. Three steps make them meet:
+The roads of the model are separate sheets, and its land runs on below and beside them. These steps make them meet:
 
 - `road_joints.py`, `road_ramps.mjs`: roads that meet lie at the same height, and where one ends a little above another, a smooth
   slope leads down.
 - `kerb_ends.py`: kerbs go on at junctions until they close.
 - `road_banks.py` (with `land.py`): where earth lay on a kerb or a lane, it is cut back, and a low stone wall holds the bank.
+
+- `repairs.mjs` (used by `export_site.mjs`) mends small things of the model while it is written for the browser: the veranda gets its
+  foundation down to the ground, sills that lay inside a roof go, the barrier at Nellamkandi Gate gets its post, strips of earth lie
+  on the land and end at the walls, and painted lines lie flat on the road.
+- `pack_light.py` takes the thin dark lines beside the painted ones out of the picture of the ground's light.
 
 The roadsides themselves (`src/hero/ground.js`) and the blades of grass on the lawns (`src/hero/lawn.js`) are made in the browser.
 

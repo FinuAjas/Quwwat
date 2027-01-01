@@ -23,6 +23,12 @@ def folds(E,v,k):
     i=np.nonzero(k>=6)[0]
     if len(i)<32: return E
     d,n=cKDTree(v[i]).query(v[i],k=32,distance_upper_bound=.09); ok=np.isfinite(d); g=np.where(ok[...,None],E[i][np.where(ok,n,0)],0).sum(1)/ok.sum(1)[:,None]; E=E.copy(); E[i]=np.maximum(E[i],.22*g); return E
+def visible(E,v,k):
+    """weights for the simpler levels: points under a hem or a sleeve, black because nothing reaches them, must not darken the cloth or skin beside them"""
+    y=E.mean(1); w=np.ones(len(v))
+    for h in np.unique(k):
+        i=np.nonzero(k==h)[0]; d,n=cKDTree(v[i]).query(v[i],k=min(24,len(i)),distance_upper_bound=.05); ok=np.isfinite(d); w[i]=np.clip(y[i]/(.4*np.where(ok,y[i][np.where(ok,n,0)],0).max(1)+1e-6),.02,1)
+    return w
 def group(q):
     """about ten people per mesh, so each mesh can choose its own detail"""
     p=np.array(q['M'])[:2,3]; z=q['zone']
@@ -47,11 +53,12 @@ for b in use:
 for i,q in enumerate(L):
     b=q['body']
     j=J[b]; v=f4(j['pos']); nr=f4(j['nor']); out={o['name']:o for o in j['outfits']}; a=f4(out[q['mesh']]['col']).copy(); t=u4(j['idx'][0]).reshape(-1,3); s0,s1=start[i],start[i+1]; so=smooth(soft_[s0:s1],t,nr,4); su=smooth(sun_[s0:s1],t,nr,1); k=u4(j['kind']); E=folds(so+su,v,k)
-    c=a*E; mean.append(c.mean(0)); M=np.array(q['M'])[:3]; p=dict(body=b,M=[round(float(x),5) for x in M.ravel()],group=group(q)); e=dict(col=near.put(col(c),'v')); p['col']=[]
+    c=a*E; lit=visible(E,v,k); mean.append(c.mean(0)); M=np.array(q['M'])[:3]; p=dict(body=b,M=[round(float(x),5) for x in M.ravel()],group=group(q)); e=dict(col=near.put(col(c),'v')); p['col']=[]
     for lv in(1,2):
         m=j['verts'][lv]; w=np.zeros(len(v),int)   # mean colour of the points around, of the same kind: skin under the hair must not lighten it
         for h in np.unique(k): i=np.nonzero(k==h)[0]; g=i[i<m]; w[i]=g[cKDTree(v[g]).query(v[i])[1]] if len(g) else m
-        p['col'].append(mid.put(col(np.stack([np.bincount(w,c[:,h],m+1) for h in range(3)],1)[:m]/np.maximum(np.bincount(w,minlength=m+1)[:m],1)[:,None]),'v'))
+        n=np.bincount(w,lit,m+1); around=np.stack([np.bincount(w,c[:,h]*lit,m+1) for h in range(3)],1)/np.maximum(n,1e-9)[:,None]; at=w[:m]; own=at<m   # two points at the same place share one mean: counted alone, the second would have no colour and stay black
+        p['col'].append(mid.put(col(np.where(own[:,None],around[np.minimum(at,m-1)],c[:m])),'v'))
     if q.get('clap') is not None:
         mv=moves(b)(v); m=np.zeros((len(v),4),'i1'); m[:,:3]=np.clip(np.round(mv/MOVE*127),-127,127); p['clap']=round(q['clap'],3); p['move']=mid.put(m[:j['verts'][1]],'v'); e['move']=near.put(m,'v')
     people.append(p); np_.append(e)

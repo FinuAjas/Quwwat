@@ -25,6 +25,7 @@ SHOES = dict(m_shirt=((.050, .028, .016), .022), m_stripe=((.090, .045, .022), .
              **{b: (c, .016) for b, c in dict(girl=ROSE, k_swing_g=WHITE, k_ride_g=ROSE, k_run_g=WHITE, k_sit_g=(.17, .060, .20), k_cheer_g=RED).items()})
 CRUMPLED = ('m_old', 'groom')  # their trousers
 HEM = .080  # wide trousers end here, where they would touch the shoe
+LONG = ('bride', 'f_abaya2', 'f_abaya_walk', 'f_saree1', 'f_saree2', 'm_mundu')  # they stand in clothes that reach the ground: nobody can see their feet, which only came through the hem
 
 files = sorted(f[:-4] for f in os.listdir(P) if f.endswith('.npz'))
 bases = [f for f in files if '.' not in f]
@@ -161,6 +162,21 @@ for b in bases:
             m = np.array([pos[i][:, 0].mean(), pos[i][:, 1].max() - .02, .045])
             pos[i] = m + (pos[i] - m) * [.62, .55, .62]
         print('  shoe points outside the skirt', was, '->', outside(pos[sh], pos[ids], o.q['nor'][ids]))
+    if b in LONG:
+        cloth = o.parts('lehe', 'ab', 'silk', 'mundu')[0]
+        if shoe:
+            lift = max(0, -float(pos[o.points(shoe[0]), 2].min()))
+            o.put(shoe[0], np.zeros((0, 3), int))
+        skin = o.parts('skin')[0]
+        t = o.tri[o.mat == skin]
+        o.put(skin, t[(pos[t][..., 2] > .55).any(1)])
+        t = np.sort(o.tri[o.mat == cloth], 1)
+        e, n = np.unique(np.r_[t[:, :2], t[:, 1:], t[:, ::2]], axis=0, return_counts=True)
+        low = pos[np.unique(e[n == 1]), 2]
+        low = low[low < .3]
+        lift = min(lift, max(0, -float(np.percentile(low, 98)) - .002))  # the hem stays on the ground all round
+        print('  long clothes: feet left out, hem', low.min().round(3), 'to', low.max().round(3), 'lift', round(lift, 3))
+        shoe = []
     o.hems((lambda p: np.where(p[:, 1] < -.15, .135, .100)) if b == 'w_push' else None)
     if shoe and b in SHOES:
         i = o.points(shoe[0])
@@ -168,11 +184,13 @@ for b in bases:
     for name, (colour, lower, width) in {**BORDER, **({'ku': (TRIM[b], .035, .016), 'frock': (TRIM[b], .026, .014)} if b in TRIM else {})}.items():
         for part in o.parts(name):
             o.border(part, colour, lower, width)
-    if shoe and b.startswith(STANDING):  # made with bare feet on the ground: with shoes everybody is a little taller
+    if b in LONG:
+        o.q['pos'][:, 2] += lift
+    elif shoe and b.startswith(STANDING):  # made with bare feet on the ground: with shoes everybody is a little taller
         lift = max(0, -float(o.q['pos'][o.points(shoe[0]), 2].min()))
         o.q['pos'][:, 2] += lift
     q = o.q
-    p = prepare(b, q['pos'], q['nor'], o.tri, o.mat, o.lab, q['ao'][:, 0], q['alpha'][:, 0], [q[f'c{i}'] for i in range(o.colours)], layers=1)
+    p = prepare(b, q['pos'], q['nor'], o.tri, o.mat, o.lab, q['ao'][:, 0], q['alpha'][:, 0], [q[f'c{i}'] for i in range(o.colours)], layers=1, depth=.010)
     p['kind'] = np.where(p['kind'] == 6, 6 + p['part'], p['kind']).astype('u4')  # 6 and more: pieces of clothing, each with a number of its own, so that their colours stay apart
     J[b] = {**store.body(p, outfits), 'lift': lift}  # people_bake.py lifts them in its scene as well
     print(b, 'tris', len(o.tri), '->', len(p['tri']), 'verts', len(p['pos']), 'outfits', len(outfits), {int(k): int((p['kind'] == k).sum()) for k in np.unique(p['kind'])}, flush=True)

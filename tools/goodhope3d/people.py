@@ -486,7 +486,8 @@ def spread(P, group, m, *values):
         g = i[i < m]
         w[i] = g[cKDTree(P[g]).query(P[i])[1]] if len(g) else m
     n = np.maximum(np.bincount(w, minlength=m + 1)[:m], 1)
-    return [np.stack([np.bincount(w, v[:, c], m + 1)[:m] / n for c in range(v.shape[1])], 1) for v in values]
+    at = w[:m]  # two points at the same place share one mean: counted alone, the second would have no colour and stay black
+    return [np.stack([np.bincount(w, v[:, c], m + 1)[:m] / n for c in range(v.shape[1])], 1)[at] for v in values]
 
 
 def main(names):

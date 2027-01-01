@@ -25,10 +25,22 @@ function lightTexture(rows) {
   return t;
 }
 const AROUND_GLSL = /* glsl */`
-  uniform sampler2D tAround; varying float vRow;
+  uniform sampler2D tAround, tFlecks; varying float vRow; // whole part = row of the small texture, rest = the crowns overhead (see stored)
   vec3 around(vec3 n) { // z south, x east, y up
     vec3 w = n * n; int row = int(vRow + 0.5); return w.z * texelFetch(tAround, ivec2(n.z > 0.0 ? 0 : 1, row), 0).rgb + w.x * texelFetch(tAround, ivec2(n.x > 0.0 ? 3 : 2, row), 0).rgb + w.y * texelFetch(tAround, ivec2(n.y > 0.0 ? 4 : 5, row), 0).rgb;
   }`;
+/** The sun's shadow map ends with the plot. Beyond it the crowns overhead decide how much sun comes down, in flecks. */
+const WILD_SUN_GLSL = /* glsl */`
+  float wildSun(vec3 p, vec3 toSun) {
+    #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+      vec4 c = vDirectionalShadowCoord[0]; vec2 e = min(c.xy, 1.0 - c.xy); float away = 1.0 - smoothstep(0.0, 0.01, min(e.x, e.y)), cover = (vRow - floor(vRow + 0.5)) * 2.5; if (away <= 0.0 || cover <= 0.0) return 1.0;
+      vec3 x = normalize(vec3(toSun.z, 0.0, -toSun.x)), y = cross(toSun, x); float fleck = textureLod(tFlecks, vec2(dot(p, x), dot(p, y)) * 0.31, 0.0).r;
+      return 1.0 - away * (1.0 - smoothstep(cover * 1.1 - 0.15, cover * 1.1 + 0.15, fleck));
+    #else
+      return 1.0;
+    #endif
+  }`;
+const stored = (row, cover) => row + 0.4 * Math.min(Math.max(cover, 0), 1);
 
 /** Leaf material: colour, outline and leaf directions from the picture sheet, sunlight on and through the leaves. */
 function leafMaterial(uniforms) {
@@ -47,7 +59,7 @@ function leafMaterial(uniforms) {
         vPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D tLeaf, tFacing, tFlecks; uniform vec2 uSheet; uniform float uColour; uniform vec3 uSunWay; varying vec3 vN, vT, vB, vPos; varying vec2 vLeaf, vOpen; varying float vPart; vec3 leafThrough, leafN; float leafSun, near = 0.0, shine = 0.7;
+        uniform sampler2D tLeaf, tFacing; uniform vec2 uSheet; uniform float uColour; uniform vec3 uSunWay; varying vec3 vN, vT, vB, vPos; varying vec2 vLeaf, vOpen; varying float vPart; vec3 leafThrough, leafN; float leafSun, near = 0.0, shine = 0.7;
         ${AROUND_GLSL} ${COVER_GLSL}`)
       .replace('#include <map_fragment>', `
         int vKind = int(vPart + 0.5); vec3 N = normalize(vN); leafN = N; leafThrough = vec3(0.0); float facing = dot(N, normalize(cameraPosition - vPos)), spot = 0.0, front = facing < 0.0 ? -1.0 : 1.0, open = front > 0.0 ? vOpen.x : vOpen.y;
@@ -73,19 +85,21 @@ function leafMaterial(uniforms) {
         material.specularColor *= shine; material.specularF90 *= shine;`)
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(leafN, 0.0)).xyz);')
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
+        float wildSun(vec3 p, vec3 toSun);
         void RE_Direct_Leaf(const in IncidentLight light, const in vec3 p, const in vec3 n, const in vec3 v, const in vec3 cn, const in PhysicalMaterial material, inout ReflectedLight r) {
-          IncidentLight l = light; l.color *= leafSun; RE_Direct_Physical(l, p, n, v, cn, material, r);
+          IncidentLight l = light; l.color *= leafSun * wildSun(vPos, uSunWay); RE_Direct_Physical(l, p, n, v, cn, material, r);
           r.directDiffuse += max(-dot(n, l.direction), 0.0) * l.color * RECIPROCAL_PI * leafThrough;
         }
         #undef RE_Direct
         #define RE_Direct RE_Direct_Leaf
         #define LIGHT_THROUGH`)
+      .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${WILD_SUN_GLSL}`)
       .replace('#include <lights_fragment_maps>', `
         vec3 skyFront = around(normalize(leafN + N * front * 0.6)), skyBack = around(-normalize(leafN + N * front * 0.6)); float shut = clamp(open * 2.4, 0.0, 1.0);
         irradiance += skyFront * shut * ${(Math.PI * K).toFixed(6)}; reflectedLight.indirectDiffuse += leafThrough * skyBack * shut * ${K.toFixed(6)};
         radiance += skyFront * shut * 0.5 * ${K.toFixed(6)};`);
   };
-  m.customProgramCacheKey = () => 'garden-leaves-6';
+  m.customProgramCacheKey = () => 'garden-leaves-7';
   return m;
 }
 
@@ -95,11 +109,11 @@ function rockMaterial(uniforms) {
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aPaint; attribute float aRow; varying vec4 vPaint; varying vec3 vP, vNo; varying mat3 vTurn; varying float vRow;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaint = aPaint; vP = position; vNo = normal; vTurn = mat3(modelMatrix) * mat3(instanceMatrix); vRow = aRow;');
+      .replace('#include <common>', '#include <common>\nattribute vec4 aPaint; attribute float aRow; varying vec4 vPaint; varying vec3 vP, vNo, vPos; varying mat3 vTurn; varying float vRow;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaint = aPaint; vP = position; vNo = normal; vTurn = mat3(modelMatrix) * mat3(instanceMatrix); vRow = aRow; vPos = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D tRock, tRockNormal; varying vec4 vPaint; varying vec3 vP, vNo; varying mat3 vTurn; vec3 rockN;
+        uniform sampler2D tRock, tRockNormal; uniform vec3 uSunWay; varying vec4 vPaint; varying vec3 vP, vNo, vPos; varying mat3 vTurn; vec3 rockN;
         ${AROUND_GLSL}`)
       .replace('#include <color_fragment>', `
         vec3 no = normalize(vNo), w = pow(abs(no), vec3(4.0)); w /= w.x + w.y + w.z; vec3 q = vP * 0.62; vec2 qx = vec2(q.z, -q.y), qy = vec2(q.x, -q.z), qz = vec2(q.x, -q.y); // the picture is 1.6 m wide
@@ -109,9 +123,11 @@ function rockMaterial(uniforms) {
         vec3 a = texture2D(tRockNormal, qx).xyz * 2.0 - 1.0, b = texture2D(tRockNormal, qy).xyz * 2.0 - 1.0, c = texture2D(tRockNormal, qz).xyz * 2.0 - 1.0;
         rockN = normalize(vTurn * normalize(no + (vec3(0.0, a.y, a.x) * w.x + vec3(b.x, 0.0, b.y) * w.y + vec3(c.x, c.y, 0.0) * w.z) * mix(1.0, 0.5, moss)));`)
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(rockN, 0.0)).xyz);')
+      .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${WILD_SUN_GLSL}`)
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= wildSun(vPos, uSunWay);'))
       .replace('#include <lights_fragment_maps>', `irradiance += around(rockN) * min(vPaint.a * 1.5, 1.0) * ${(Math.PI * K).toFixed(6)};`);
   };
-  m.customProgramCacheKey = () => 'garden-rocks-1';
+  m.customProgramCacheKey = () => 'garden-rocks-2';
   return m;
 }
 
@@ -230,9 +246,11 @@ export async function createGarden({ renderer, forest, heightAt, sunDir }) {
   const siteAt = forest.siteAt, spots = QUALITY.tufts ? await scatter({ heightAt, siteAt, count: QUALITY.tufts }) : [];
   for (const s of spots) { s.row = rows.length; const k = 1 - s.cover * 0.82; rows.push(open.map((v) => v * k)); }
 
-  const around = { value: lightTexture(rows) }, repeat = (f) => texture(`${DIR}surface/${f}.webp`, { repeat: true, anisotropy: 4 });
-  const leaves = leafMaterial({ tAround: around, tLeaf: { value: colour }, tFacing: { value: facing }, tFlecks: { value: createFlecks() }, uSheet: { value: new THREE.Vector2(...low.size) }, uColour: { value: low.colour }, uSunWay: { value: sunDir }, uWind: wind });
-  const stone = rockMaterial({ tAround: around, tRock: { value: repeat('rock') }, tRockNormal: { value: repeat('rock-normal') } });
+  for (const i of items) i.row = stored(i.row, siteAt(i.at.x, i.at.z).cover); for (const s of spots) s.row = stored(s.row, s.cover);
+
+  const around = { value: lightTexture(rows) }, flecks = { value: createFlecks() }, repeat = (f) => texture(`${DIR}surface/${f}.webp`, { repeat: true, anisotropy: 4 });
+  const leaves = leafMaterial({ tAround: around, tLeaf: { value: colour }, tFacing: { value: facing }, tFlecks: flecks, uSheet: { value: new THREE.Vector2(...low.size) }, uColour: { value: low.colour }, uSunWay: { value: sunDir }, uWind: wind });
+  const stone = rockMaterial({ tAround: around, tFlecks: flecks, uSunWay: { value: sunDir }, tRock: { value: repeat('rock') }, tRockNormal: { value: repeat('rock-normal') } });
 
   const group = new THREE.Group(); group.name = 'Garden';
   const sets = new Map();
