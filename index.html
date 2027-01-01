@@ -76,6 +76,8 @@
       <h1 class="hero__title"><img src="./public/assets/logos/mountain_courtyard_logo_white.svg" width="135" height="64" alt="Mountain Courtyard" class="hero__logo" /></h1>
     </div>
 
+    <a class="hero__down" href="#venue" aria-label="Go to the page below the model"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9.5 6 6 6-6"/></svg></a>
+
     <section class="panel" id="panel-images" role="region" aria-label="Photos" hidden>
       <figure class="panel__figure">
         <img id="gallery-img" src="./public/assets/images/site-render.webp" width="1600" height="1203" alt="" loading="lazy" />
@@ -117,7 +119,7 @@
     <!-- Poster: a still of the 3D scene, on screen from the first paint; it stays when the 3D cannot or should not load -->
     <div class="loader" id="loader">
       <picture class="loader__poster">
-        <source media="(max-width: 760px), (orientation: portrait)" srcset="./public/assets/images/hero-poster-mobile.webp" />
+        <source media="(orientation: portrait), (max-width: 760px) and (min-height: 481px)" srcset="./public/assets/images/hero-poster-mobile.webp" />
         <img src="./public/assets/images/hero-poster.webp" width="1920" height="1200" fetchpriority="high"
           alt="Aerial view of Mountain Courtyard: the convention centre, pool and amphitheatre in a forested valley" />
       </picture>

@@ -75,8 +75,8 @@ export function createLabels({ scene, camera, stage, hero, hotspots, onResize })
   });
   applyToggle();
 
-  // ---------- what already covers the picture: the menu, the map buttons, the logo and the small pictures ----------
-  const covers = [document.querySelector('.nav'), ...hero.querySelectorAll('.map-controls, .shots, .hero__logo')].filter(Boolean);
+  // ---------- what already covers the picture: the menu, the map buttons, the logo, the arrow and the small pictures ----------
+  const covers = [document.querySelector('.nav'), ...hero.querySelectorAll('.map-controls, .shots, .hero__logo, .hero__down')].filter(Boolean);
   let taken = [], top = 0, measured = 0; // top: where the menu ends
   function measure() { // now and then, because the page may still be arranging itself
     const o = stage.getBoundingClientRect(); measured = performance.now();

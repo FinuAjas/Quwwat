@@ -134,7 +134,18 @@ button { font: inherit; color: inherit; }
 @media (min-width: 761px) and (min-height: 481px) and (max-height: 620px) { /* very low: a little smaller, or the last ones would lie under the pictures */
   .map-controls { gap: 6px; } .compass { width: 40px; height: 40px; margin-bottom: 2px; } .ctl { width: 36px; height: 36px; }
 }
-@media (min-width: 561px) and (max-height: 480px) { .hero:not(.hero--flats) .ctl-group { display: none; } } /* a phone held sideways: two fingers do that */
+@media (min-width: 561px) and (max-height: 480px) { /* a phone held sideways: the model is as high as the screen, and everything on it stays within reach (Good Hope Flats: flats.css) */
+  .hero:not(.hero--flats) { min-height: 0; }
+  .hero:not(.hero--flats) .ctl-group, .hero:not(.hero--flats) .hero__copy { display: none; } /* two fingers do that; the header shows the same logo */
+  .hero:not(.hero--flats) .map-controls { top: 84px; gap: 6px; } .hero:not(.hero--flats) .compass { margin-bottom: 0; }
+  .hero:not(.hero--flats) .shots { right: calc(var(--gutter) + 52px); bottom: 12px; gap: 8px; padding: 8px; } /* beside the buttons */
+  .hero:not(.hero--flats) .shots__track { gap: 8px; max-width: calc(4 * 104px + 3 * 8px + 4px); }
+  .hero:not(.hero--flats) .shot { width: 104px; height: 60px; } .hero:not(.hero--flats) .shots__arrow { width: 30px; height: 30px; }
+  .hero:not(.hero--flats) .shot span { left: 7px; right: 0; bottom: 5px; font-size: 11px; letter-spacing: -.01em; text-align: left; white-space: nowrap; }
+  .hero:not(.hero--flats) .loader__status { margin-right: 52px; } /* beside WhatsApp */
+  .hero:not(.hero--flats) .intro-skip { left: 50%; right: auto; top: auto; bottom: 20px; transform: translateX(-50%); }
+}
+@media (min-width: 761px) and (max-height: 480px) { .hero:not(.hero--flats) .intro-skip { bottom: 102px; } } /* above the small pictures, which smaller phones do not have */
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 /* ---------- controls feedback ---------- */
@@ -153,8 +164,17 @@ button { font: inherit; color: inherit; }
   .loader__status { right: auto; bottom: auto; left: 50%; top: 104px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 2 * var(--gutter)); }
   .intro-skip { right: auto; bottom: auto; left: 50%; top: 104px; transform: translateX(-50%); }
 }
+/* On a phone the model fills the screen and a finger on it turns the view, so this leads to the page below (elsewhere the wheel does, or a finger on the small pictures) */
+.hero__down { display: none; place-items: center; position: absolute; z-index: 2; left: calc(50% - 23px); bottom: 30px; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--line); background: var(--glass-strong); color: var(--ink); }
+.hero__down svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; animation: nudge 2.4s ease-in-out infinite; }
+.hero__down:focus-visible { outline: 2px solid var(--sand); outline-offset: 2px; }
+@media (max-width: 760px), (max-height: 480px) { .hero__down { display: grid; } }
+@media (min-width: 561px) and (max-height: 480px) { .hero__down { left: var(--gutter); bottom: 20px; } }
+@media (prefers-reduced-motion: reduce) { .hero__down svg { animation: none; } }
+@keyframes nudge { 50% { transform: translateY(3px); } }
 .compass { cursor: pointer; }
 .compass i { transition: none; }
+.hero:fullscreen .hero__down { display: none; }
 .hero:fullscreen .nav, .hero:fullscreen .hero__copy { opacity: .0; pointer-events: none; }
 
 /* ---------- hotspot labels (CSS2D) ---------- */

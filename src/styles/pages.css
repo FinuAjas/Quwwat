@@ -14,6 +14,7 @@
   --max: 1160px;
 }
 html { scroll-behavior: smooth; height: auto; scrollbar-width: thin; }
+main { scroll-margin-top: 28px; } /* jumped to (arrow on the model, "Skip to content"): its first line stays clear of the header */
 body { height: auto; min-height: 100%; background: var(--paper); color: var(--text); line-height: 1.65; }
 a { color: inherit; }
 img { max-width: 100%; }

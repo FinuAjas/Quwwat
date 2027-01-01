@@ -45,8 +45,8 @@ const LIGHT = {
 // camera positions: each desktop preset sits 1 / DESKTOP_ZOOM of its distance from its target. Phones and portrait
 // screens use the presets' `mobile` positions, which are not changed.
 export const DESKTOP_ZOOM = 1.1;
-/** Same test the camera rig uses to pick the `mobile` presets. */
-export const isNarrowView = () => innerWidth <= 760 || innerHeight > innerWidth * 1.1;
+/** Same test the camera rig uses to pick the `mobile` presets. A phone held sideways has a small but wide picture. */
+export const isNarrowView = () => innerHeight > innerWidth * 1.1 || (innerWidth <= 760 && innerHeight > 480);
 function closer({ target, position, ...rest }) {
   return { target, position: position.map((v, i) => +(target[i] + (v - target[i]) / DESKTOP_ZOOM).toFixed(2)), ...rest };
 }
