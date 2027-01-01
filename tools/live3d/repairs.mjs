@@ -1,4 +1,5 @@
 // Small corrections of the project's model that need no new light. Used by export_site.mjs. Metres; x east, y up, z south.
+import { heights } from './road_ramps.mjs';
 
 /** Corners of all triangles of a part, one after the other, as `heights` in road_ramps.mjs wants them. */
 export const cornersOf = (pos, idx) => { const out = new Float64Array(idx.length * 3); idx.forEach((i, k) => out.set(pos.subarray(i * 3, i * 3 + 3), k * 3)); return out; };
@@ -78,4 +79,79 @@ export function barrier({ at: [X, Y, Z], light, tilt = 74 }) {
   beam(on(-0.46), on(-0.16), across, deep, [0.10, 0.045], [0.10, 0.045], DARK); beam(on(-0.17), on(0), across, deep, half(0), half(0), WHITE);
   for (let k = 0; k < N; k++) beam(on(LONG * k / N), on(LONG * (k + 1) / N), across, deep, half(LONG * k / N), half(LONG * (k + 1) / N), k % 2 ? WHITE : RED);
   return { n: out.pos.length / 3, pos: new Float32Array(out.pos), nor: new Float32Array(out.nor), uv: new Float32Array(out.uv), col: new Float32Array(out.col), light: new Float32Array(out.light), rnd: new Float32Array(out.pos.length / 3).fill(0.5), idx: new Uint32Array(out.idx) };
+}
+
+/**
+ * The sheets of asphalt do not quite meet everywhere: through a gap as wide as a finger, or under an edge that lies a little higher, the red earth below showed as
+ * a bright line. Narrow strips just under the two edges close such gaps. `road` = corners of all its triangles. Returns { p, n, f } and `lines`, along which two sheets meet (pack_light.py).
+ */
+export function closeGaps(road, { widest = 0.06, step = 0.08, every = 0.1, under = 0.004 } = {}) {
+  const height = heights(road), name = (p) => p.map((v) => Math.round(v * 500)).join(), edges = new Map(), out = { p: [], n: [], f: [], lines: [], length: 0 };
+  for (let t = 0; t < road.length; t += 9) {
+    const c = [0, 3, 6].map((k) => [road[t + k], road[t + k + 1], road[t + k + 2]]);
+    for (const [i, j, o] of [[0, 1, 2], [1, 2, 0], [2, 0, 1]]) { const k = [name(c[i]), name(c[j])].sort().join('|'); edges.set(k, edges.has(k) ? null : [c[i], c[j], c[o]]); }
+  }
+  const face = (a, b, c) => { const [A, B, C] = [a, b, c].map((i) => out.p[i]), up = (B[2] - A[2]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[2] - A[2]); out.f.push(up > 0 ? [a, b, c] : [a, c, b]); };
+  for (const e of edges.values()) {
+    if (!e) continue; const [a, b, o] = e, l = Math.hypot(b[0] - a[0], b[2] - a[2]); if (l < 0.02) continue;
+    let w = [(b[2] - a[2]) / l, -(b[0] - a[0]) / l]; if (w[0] * (o[0] - a[0]) + w[1] * (o[2] - a[2]) > 0) w = [-w[0], -w[1]]; // away from the sheet
+    const n = Math.max(1, Math.ceil(l / every)), row = Array.from({ length: n + 1 }, (_, i) => {
+      const p = a.map((v, k) => v + (b[k] - v) * i / n); let gap = 0;
+      for (let d = 0.003; d <= widest; d += 0.003) { const y = height(p[0] + w[0] * d, p[2] + w[1] * d); if (y === null) gap = d; else return Math.abs(y - p[1]) < step ? { p, y, gap: gap || (p[1] - y > 0.006 ? d : 0) } : { p }; }
+      return { p };
+    });
+    for (let i = 0; i <= n; i++) {
+      if (!row[i].gap) continue; let j = i; while (j < n && row[j + 1].gap) j++; // from here to there one can see between the two
+      const wide = Math.max(...row.slice(i, j + 1).map((r) => r.gap)) + 0.025, k0 = Math.max(0, i - 1), k1 = Math.min(n, j + 1), at = out.p.length; out.length += (k1 - k0) * l / n;
+      for (let k = k0; k <= k1; k++) { const { p, y = p[1] } = row[k]; out.p.push([p[0] - w[0] * 0.02, p[1] - under, p[2] - w[1] * 0.02], [p[0] + w[0] * wide, y - under, p[2] + w[1] * wide]); out.n.push([0, 1, 0], [0, 1, 0]); }
+      for (let k = 0; k < k1 - k0; k++) { const q = at + k * 2; face(q, q + 1, q + 2); face(q + 1, q + 3, q + 2); }
+      i = j;
+    }
+    if (row.filter((r) => r.y !== undefined).length > 1) out.lines.push([a, b].map((p) => p.map((v) => +v.toFixed(3))));
+  }
+  return out;
+}
+
+/**
+ * Where one long edge of a mesh meets two short ones, rounding moves the point in the middle off the long edge, and daylight shines through the slit. Such points
+ * become corners of the long edge's triangle as well. `pos` = points, `idx` = corners of the triangles; returns the new corners.
+ */
+export function stitch(pos, idx, reach = 0.05) {
+  const at = (i) => pos.subarray(i * 3, i * 3 + 3), name = (i) => Array.from(at(i), (v) => Math.round(v * 1000)).join(); let I = [...idx], joined = 0;
+  for (let round = 0; round < 6; round++) {
+    const edges = new Map(), spots = new Map(), cell = (x, z) => `${Math.floor(x / 2)},${Math.floor(z / 2)}`, seen = new Set(), more = [], gone = new Set();
+    for (let t = 0; t < I.length; t += 3) for (let k = 0; k < 3; k++) { const a = I[t + k], b = I[t + (k + 1) % 3], q = [name(a), name(b)].sort().join('|'); edges.set(q, edges.has(q) ? null : { a, b, c: I[t + (k + 2) % 3], t }); }
+    const free = [...edges.values()].filter(Boolean);
+    for (const e of free) for (const i of [e.a, e.b]) if (!seen.has(name(i))) { seen.add(name(i)); const [x, , z] = at(i), c = cell(x, z); (spots.get(c) ?? spots.set(c, []).get(c)).push(i); }
+    for (const { a, b, c, t } of free) {
+      if (gone.has(t)) continue; const A = at(a), B = at(b), d = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], l2 = d[0] ** 2 + d[1] ** 2 + d[2] ** 2, on = [];
+      for (let x = Math.floor((Math.min(A[0], B[0]) - reach) / 2); x <= Math.floor((Math.max(A[0], B[0]) + reach) / 2); x++) for (let z = Math.floor((Math.min(A[2], B[2]) - reach) / 2); z <= Math.floor((Math.max(A[2], B[2]) + reach) / 2); z++)
+        for (const i of spots.get(`${x},${z}`) ?? []) {
+          const P = at(i), s = ((P[0] - A[0]) * d[0] + (P[1] - A[1]) * d[1] + (P[2] - A[2]) * d[2]) / l2; if (s < 0.001 || s > 0.999) continue;
+          const far = Math.hypot(...d.map((v, k) => A[k] + v * s - P[k])); if (far < reach && far * far < l2 * 0.02) on.push([s, i]);
+        }
+      if (!on.length) continue; gone.add(t); joined += on.length; const line = [a, ...on.sort((p, q) => p[0] - q[0]).map((p) => p[1]), b];
+      for (let k = 0; k + 1 < line.length; k++) more.push(line[k], line[k + 1], c);
+    }
+    if (!more.length) break; const keep = []; for (let t = 0; t < I.length; t += 3) if (!gone.has(t)) keep.push(I[t], I[t + 1], I[t + 2]); I = keep.concat(more);
+  }
+  return { idx: I, joined };
+}
+
+/** What colour the land has at a place: `pos` = points, `col` = their colours, `idx` = corners of the triangles. */
+export function colourOf(pos, col, idx, size = 2) {
+  const cells = new Map(), corner = (i) => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
+  for (let t = 0; t < idx.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => corner(idx[t + k])), x = [a[0], b[0], c[0]].map((v) => Math.floor(v / size)), z = [a[2], b[2], c[2]].map((v) => Math.floor(v / size)); if (Math.max(...x) - Math.min(...x) > 60) continue;
+    for (let i = Math.min(...x); i <= Math.max(...x); i++) for (let j = Math.min(...z); j <= Math.max(...z); j++) { const k = `${i},${j}`; (cells.get(k) ?? cells.set(k, []).get(k)).push(t); }
+  }
+  return (x, y, z) => {
+    let best = null, off = 2; // metres up or down
+    for (const t of cells.get(`${Math.floor(x / size)},${Math.floor(z / size)}`) ?? []) {
+      const [a, b, c] = [0, 1, 2].map((k) => corner(idx[t + k])), d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]); if (Math.abs(d) < 1e-12) continue;
+      const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / d, v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / d, w = 1 - u - v; if (Math.min(u, v, w) < -1e-5) continue;
+      const far = Math.abs(a[1] * u + b[1] * v + c[1] * w - y); if (far < off) { off = far; best = [0, 1, 2].map((k) => col[idx[t] * 3 + k] * u + col[idx[t + 1] * 3 + k] * v + col[idx[t + 2] * 3 + k] * w); }
+    }
+    return best;
+  };
 }

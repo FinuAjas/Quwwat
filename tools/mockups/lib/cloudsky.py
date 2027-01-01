@@ -166,8 +166,23 @@ class Sky:
         s.V=vol_base(128,int(seed[0])%1000+11); s.D=vol_detail(64,5); s.P=np.array([base,top,cover,scale,dens_,seed[0]*977.,seed[1]*1313.,erode,cirrus,cluster],float); n=200; z=(np.arange(n)+.5)/n; p=np.arange(n)*2.39996; d=np.c_[np.sqrt(1-z*z)*np.cos(p),np.sqrt(1-z*z)*np.sin(p),z]; s.amb=np.mean([atmos(x,s.sun,s.lut,s.ms,mie,g,1e9,1500.)[0] for x in d],0); s.T=trans(float(h0),s.sun[2],mie)
     def rad(s,d,steps=90,disc=0.):
         sh=d.shape[:-1]; d=d.reshape(-1,3).astype('f8'); d/=np.linalg.norm(d,axis=1,keepdims=True); return render(d,s.sun,s.lut,s.ms,s.mie,s.g,s.V,s.D,s.P,float(s.h0),s.amb,steps,disc).reshape(sh+(3,))*s.E
+    def plain(s,d):
+        """the same sky without its low clouds"""
+        P=s.P.copy(); s.P[2]=-9.; x=s.rad(d,1); s.P=P; return x
     def equirect(s,W=4096,steps=70,ground=(.05,.065,.035)):
         """Blender's equirectangular layout: centre column looks along -Y... u=.5 -> +Y? handled by rotation in the world shader"""
         H=W//2; th=(np.arange(W)+.5)/W*2*np.pi-np.pi; ph=np.pi/2-(np.arange(H)+.5)/H*np.pi; c=np.cos(ph)[:,None]; d=np.stack([c*np.cos(-th),c*np.sin(-th),np.repeat(np.sin(ph)[:,None],W,1)],-1); up=d[...,2]>-.02; o=np.zeros((H,W,3),'f4'); o[up]=s.rad(d[up],steps); hz=o[int(H*.49):int(H*.5)].mean(0); lo=~up; E_=(s.T*s.sun[2]*s.E+s.amb*np.pi*s.E)/np.pi*np.array(ground); o[lo]=(E_+0*o[lo]); return o
+def tidy(x,plain,hi,lo,smallest=14.,dome=None,shared=6.):
+    """Leaves out the crumbs of cloud: alone in the sky and lit from behind, pieces of a few degrees look like bits of paper.
+    x, plain: the same full circle of sky (rows from hi to lo degrees) with and without low clouds; smallest: in square degrees. Returns the sky and what was taken out of it.
+    dome: what was taken out of the picture up to the zenith. It decides about the pieces in the topmost degrees of a strip, where the page blends the two."""
+    from scipy.ndimage import label,gaussian_filter,binary_dilation
+    H,W=x.shape[:2]; el=hi-(np.arange(H)+.5)/H*(hi-lo); L,n=label((np.abs(x-plain)>.004*plain.max(-1,keepdims=True)).any(-1),np.ones((3,3)))
+    for a,b in zip(L[:,0],L[:,-1]):   # left and right edge are the same bearing
+        if a and b and a!=b: L[L==b]=a; L[:,-1][L[:,-1]==b]=a
+    area=np.bincount(L.ravel(),np.repeat(np.cos(np.radians(el))*(360/W)*((hi-lo)/H),W),n+1); out=area<smallest
+    if dome is not None:
+        h,w=dome.shape; up=el>hi-shared; l=L[up]; yy,xx=np.nonzero(l); gone=dome[np.clip(((90-el[up][yy])/90*h).astype(int),0,h-1),((xx+.5)/W*w).astype(int)]; k=l[yy,xx]; seen=np.bincount(k,None,n+1); out=np.where(seen>0,np.bincount(k,gone,n+1)>.5*seen,out)
+    out[0]=False; gone=out[L]; u=gaussian_filter(binary_dilation(gone,iterations=3).astype('f4'),1.,mode=('nearest','wrap'))*((L==0)|gone); return x*(1-u[...,None])+plain*u[...,None],gone
 def persp(campos,target,lens,w,h,sensor=36.,shift=(0,0)):
     f=np.array(target,float)-campos; f/=np.linalg.norm(f); r=np.cross(f,[0,0,1]); r/=np.linalg.norm(r); u=np.cross(r,f); x=((np.arange(w)+.5)/w-.5+shift[0])*sensor/lens; y=-((np.arange(h)+.5)/h-.5)*sensor/lens*h/w+shift[1]*sensor/lens; X,Y=np.meshgrid(x,y); return f+X[...,None]*r+Y[...,None]*u

@@ -75,7 +75,7 @@ export async function saveThumbs(names, capture) {
 // Desktop frame = the aerial preset as the page opens; mobile = the portrait aerial preset, with as many pixels as phones have.
 const POSTERS = [
   { file: 'hero-poster.webp', size: [1920, 1200], quality: 0.45, preset: (p) => p },
-  { file: 'hero-poster-mobile.webp', size: [1170, 2080], quality: 0.36, preset: (p) => p.mobile ?? p },
+  { file: 'hero-poster-mobile.webp', size: [1170, 2080], quality: 0.32, preset: (p) => p.mobile ?? p },
 ];
 
 /**

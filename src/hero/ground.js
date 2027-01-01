@@ -94,7 +94,7 @@ const ASPHALT = /* glsl */`
 const SURFACE = {
   Paving_Road: `${ASPHALT} c = tar;`,
   Road_Marking: `${ASPHALT}
-    float worn = smoothstep(0.46, 0.76, nC(g, 24.0) * 0.42 + mid * 0.68);
+    float worn = smoothstep(0.56, 0.84, nC(g, 24.0) * 0.42 + mid * 0.68);
     c = mix(mix(vec3(0.60, 0.59, 0.54), vec3(0.72, 0.71, 0.67), mid) * (1.0 + d.b * 0.25), tar, worn);`,
   Paving_Kerb: /* glsl */`
     float along = atan(-vFogWorld.z - 24.0, vFogWorld.x + 27.0) * 38.0, j = joints(vec2(along, 0.3), vec2(0.6), 0.0, 0.016), n = nB(g, 5.5);
@@ -136,7 +136,7 @@ const SURFACE = {
   Terrain: /* glsl */`
     // The same grass and leaves at three sizes (wideDetail: the largest): from every distance one of them shows, so nothing looks like cloth. Patches have ragged edges, which follow that structure.
     vec3 w = wideDetail(g); float share = vCol.g / (vCol.r + vCol.g + vCol.b + 1e-4) + (nB(g, 1.6) - 0.5) * 0.04 + (e.g + w.g) * 0.05, light = dot(vCol, vec3(0.2126, 0.7152, 0.0722)) * (0.8 + 0.4 * nB(g + 3.0, 1.1));
-    float soil = 1.0 - smoothstep(0.46, 0.55, share), wood = (1.0 - smoothstep(0.055, 0.10, light)) * (1.0 - soil), n = nB(g, 0.9), dry = nA(g, 0.22);
+    float soil = max(1.0 - smoothstep(0.46, 0.55, share), BARE), wood = (1.0 - smoothstep(0.055, 0.10, light)) * (1.0 - soil), n = nB(g, 0.9), dry = nA(g, 0.22);
     vec3 lawn = lawnColour(vCol, nB(g + 17.0, 0.45), dry, d, e, w);
     float under = uLawn.y > 0.0 ? (1.0 - soil) * (1.0 - wood) * (1.0 - smoothstep(uLawn.x * 0.6, uLawn.y * 0.8, distance(cameraPosition, vFogWorld))) : 0.0; lawn *= 1.0 - 0.42 * under; // between the blades (lawn.js) it is darker, and they are the relief
     vec3 earth = mix(vec3(0.120, 0.058, 0.030), vec3(0.200, 0.110, 0.060), n) * exp2(d.g * 1.7 + e.g * 1.2 + w.g * 0.8) * (1.0 - 0.18 * smoothstep(0.4, 0.8, nB(g + 21.0, 2.6)));
@@ -145,10 +145,11 @@ const SURFACE = {
     c = mix(mix(lawn, earth, soil), litter, wood * 0.85); soft = 3.0;
     grain = vec3(0.030 * (1.0 - soil) * (1.0 - wood) * (1.0 - under), mix(0.014 * soil, 0.030, wood), 0.0);`,
 };
-/** Bare earth along the roads: a strip over the lawn that frays towards its edges. */
+/** Bare earth along the roads: a strip over the land which shows that land at its edge and turns into earth, along a ragged line, towards the road. */
 SURFACE.Ground_Shoulder = /* glsl */`
-    cover = (vCover + (nB(g, 1.3) - 0.5) * 0.55 + (d.g + e.g) * 0.45 - 0.42) / max(fwidth(vCover) + px * 0.5, 0.02) + 0.5; if (cover <= 0.0) discard;
-    ${SURFACE.Terrain}`;
+    float rim = vCover + ((nB(g, 1.3) - 0.5) * 0.55 + (d.g + e.g) * 0.45) * smoothstep(0.0, 0.35, vCover), bare = smoothstep(0.24, 0.62, rim); if (rim < 0.20) discard;
+    ${SURFACE.Terrain.replace('BARE', 'bare')}`;
+SURFACE.Terrain = SURFACE.Terrain.replace('BARE', '0.0');
 
 const VERT = /* glsl */`
   #include <common>
@@ -176,7 +177,7 @@ const FRAG = (surface, fine, wild) => /* glsl */`
   ${NOISE_GLSL}${fine ? FINE_LIGHT_GLSL : LIGHT_GLSL}${CAR_SHADE}${PAVING}${wild ? LAWN_GLSL : ''}
   void main() {
     vec2 g = vFogWorld.xz, b = (g - uValley.xy) * uValley.zw, a = (g - uRect.xy) * uRect.zw, edge = min(a, 1.0 - a);
-    vec3 radiance = vec3(0.0); float inside = min(edge.x, edge.y), cover = 1.0;
+    vec3 radiance = vec3(0.0); float inside = min(edge.x, edge.y);
     ${wild ? 'inside = inside < 0.06 ? smoothstep(0.003, 0.030, inside + (nB(g, 0.35) - 0.5) * 0.04) : 1.0; // the forest floor of one picture turns into that of the other over some six metres, along a ragged line' : 'inside = smoothstep(0.0, 0.02, inside);'}
     if (inside < 1.0) { // the picture of the valley is coarse: leaves and twigs on top make up for it
       vec3 far = texture2D(tValley, b).rgb, d = texture2D(tDetail, g * 0.625).rgb - 0.5, e = texture2D(tDetail, vec2(g.x * 0.8 - g.y * 0.6, g.x * 0.6 + g.y * 0.8) * 0.17).rgb - 0.5;
@@ -190,7 +191,7 @@ const FRAG = (surface, fine, wild) => /* glsl */`
       ${surface}
       vec3 l = carShade(groundLight(xz + n0.xz * 0.05), vFogWorld); // the side of a kerb takes the light of the ground at its foot
       if (stairs && abs(n0.y) < 0.5) { vec3 sky = min(l, vec3(0.80, 0.76, 0.72)); l = sky * 0.55 + (l - sky) * max(dot(n0, uSun), 0.0) / uSun.y; } // the front of a step: half of the sky, and the sun only if it faces it
-      float sun = sunShare(l) * (1.0 - smoothstep(0.02, 0.10, px));
+      float sun = sunShare(l) * (1.0 - smoothstep(0.02, 0.10, px)); if (abs(n0.y) < 0.5) sun *= smoothstep(0.03, 0.30, dot(n0, uSun)); // on an upright face that the sun only grazes, relief would be nothing but noise
       if (sun > 0.0) { // the low sun picks out every bump
         vec3 sx = dFdx(vFogWorld), sy = dFdy(vFogWorld), r1 = cross(sy, n0), r2 = cross(n0, sx); float det = dot(sx, r1);
         // the slopes of the grain are looked up for this very pixel: the graphics card's own comparison of neighbours would show in blocks of four
@@ -203,7 +204,7 @@ const FRAG = (surface, fine, wild) => /* glsl */`
       radiance = mix(radiance, c * l + shine, inside);
     }
     radiance *= ${CONFIG.unit.toFixed(6)};
-    gl_FragColor = vec4(radiance * (1.0 + uGlow * uHighlight * 0.35) + uGlow * uHighlight * 0.010, min(cover, 1.0));
+    gl_FragColor = vec4(radiance * (1.0 + uGlow * uHighlight * 0.35) + uGlow * uHighlight * 0.010, 1.0);
     #include <fog_fragment>
   }`;
 
@@ -231,7 +232,7 @@ export function createGround(sunDir) {
   const sharpen = (place, picture) => { fine[place].tFine.value = picture; fine[place].uFineOn.value = 1; };
   const made = new Map();
   function material(name, colours) {
-    const m = new THREE.ShaderMaterial({ name, fog: true, vertexColors: colours, vertexShader: VERT, fragmentShader: FRAG(SURFACE[name], name === 'Play_Surface', /^(Terrain|Ground_Shoulder)$/.test(name)), alphaToCoverage: name === 'Ground_Shoulder', polygonOffset: name === 'Road_Marking', polygonOffsetFactor: -1, polygonOffsetUnits: -4, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...uniforms, ...(name === 'Play_Surface' && fine.play), uHighlight: { value: 0 } } });
+    const m = new THREE.ShaderMaterial({ name, fog: true, vertexColors: colours, vertexShader: VERT, fragmentShader: FRAG(SURFACE[name], name === 'Play_Surface', /^(Terrain|Ground_Shoulder)$/.test(name)), polygonOffset: name === 'Road_Marking', polygonOffsetFactor: -1, polygonOffsetUnits: -4, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...uniforms, ...(name === 'Play_Surface' && fine.play), uHighlight: { value: 0 } } });
     m.zone = name === 'Pool_Deck' || name === 'Play_Surface'; // found in one hotspot only: lights up with it
     m.setHighlight = (v) => { m.uniforms.uHighlight.value = v; };
     return m;

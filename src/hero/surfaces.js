@@ -33,9 +33,10 @@ const RECIPE = {
     c = mix(c, vec3(0.28, 0.19, 0.12), low * 0.30 * uDirt);
     c = mix(c, vec3(0.42, 0.36, 0.27), smoothstep(0.62, 0.8, mid) * 0.16 * uDirt);
     #ifdef ALGAE
-      float damp = nB(q, 0.9) * 0.5 + nA(q * vec2(1.0, 0.45) + 7.0, 1.6) * 0.5; // monsoon stains: soft-edged, denser towards the top and the foot
-      c = mix(c, vec3(0.060, 0.060, 0.042), smoothstep(0.44, 0.70, damp * 0.8 + streak * 0.22) * uAlgae);
-      c = mix(c, vec3(0.13, 0.135, 0.065), smoothstep(0.42, 0.72, mid) * uAlgae * 0.45);
+      // what the rain leaves on an old white wall: soft grey-green runs, drawn out downwards, here and there; most of the wall stays clean
+      float run = nA(q * vec2(2.6, 0.30) + 7.0, 1.6) * 0.55 + nB(q * vec2(1.0, 0.5), 0.9) * 0.45, damp = smoothstep(0.47, 0.82, run * 0.85 + streak * 0.15);
+      c = mix(c, c * vec3(0.36, 0.38, 0.31), damp * uAlgae);
+      c = mix(c, c * vec3(0.72, 0.75, 0.62), smoothstep(0.42, 0.72, mid) * uAlgae * 0.35);
     #endif
     rough = mix(0.72, 0.9, mid); bump = (fine * 0.35 + mid * 0.65) * 0.004;`,
   roof: /* glsl */`
@@ -74,7 +75,8 @@ const RECIPE = {
     vec3 t = pow(texture2D(tStone, q * 0.55).rgb, vec3(2.2)); float l = dot(t, vec3(0.2126, 0.7152, 0.0722));
     t = mix(vec3(max(t.r, max(t.g, t.b))), t, uStone.x) * uStone.y;
     c = t * uColor * mix(0.70, 1.35, r); c = mix(c, uJoint, joint);
-    c = mix(c, vec3(0.055, 0.06, 0.03), smoothstep(0.52, 0.72, nA(q + 9.0, 1.4)) * 0.45);
+    float mark = nB(q + 9.0, 0.9) * 0.45 + nA(q * vec2(1.0, mix(1.0, 0.35, 1.0 - abs(gn.y))) + 9.0, 1.7) * 0.55; // rain marks: soft, and drawn out down a wall
+    c = mix(c, vec3(0.055, 0.06, 0.03), smoothstep(0.42, 0.74, mark) * 0.42);
     rough = uStone.z; bump = l * 0.010; occ = 1.0 - joint * 0.35;
     // the edges of the blocks slope into the joints; worked out here, because from the difference between neighbouring pixels such a narrow edge looks like stairs
     float inner = uBrick.z - w * 0.5, wide = max(0.008, w * 2.5), k = clamp((d - inner) / wide, 0.0, 1.0); vec2 toEdge = vec2(min(f.x, uBrick.x - f.x), min(f.y, uBrick.y - f.y));
@@ -182,7 +184,7 @@ export function createSurfaces(sunDir, ground) {
           radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * mix(open, 1.0, ${k === 'glass' ? '0.6' : '0.0'});`
           : '#include <lights_fragment_maps>');
     };
-    m.customProgramCacheKey = () => `surface-12-${k}-${baked}-${tops}-${!!recipe.algae}`;
+    m.customProgramCacheKey = () => `surface-13-${k}-${baked}-${tops}-${!!recipe.algae}`;
     made.set(key, m);
     return m;
   }

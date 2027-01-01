@@ -6,7 +6,7 @@ import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extension
 import { prune, dedup, quantize, reorder, mergeDocuments, unpartition } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
 import { heights, overLand, roadRamps } from './road_ramps.mjs';
-import { barrier, cornersOf, crossing, footDown, sunkenSills } from './repairs.mjs';
+import { barrier, closeGaps, colourOf, cornersOf, crossing, footDown, stitch, sunkenSills } from './repairs.mjs';
 import fs from 'node:fs';
 const D = LIVE, LMAX = 3;
 await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready]);
@@ -79,14 +79,14 @@ console.log('structures: triangles', before, '->', after);
   const J2 = GATE, A2 = GA;
   const F2 = (k, f, T = Float32Array) => new T(A2, J2[k][f][0], J2[k][f][1]), acc = (arr, type, norm = false) => doc.createAccessor().setBuffer(buffer).setArray(arr).setType(type).setNormalized(norm);
   const index = (k) => { const i = F2(k, 'idx', Uint32Array); return acc(J2[k].pos[1] / 3 > 65535 ? new Uint32Array(i) : new Uint16Array(i), 'SCALAR'); };
-  const t = nodes.get('Terrain'), W = t.getWorldMatrix(), P = new Float32Array(F2('t', 'pos')), { r, t: o } = inv(W);
+  const t = nodes.get('Terrain'), W = t.getWorldMatrix(), P = new Float32Array(F2('t', 'pos')), { r, t: o } = inv(W), land = stitch(P, F2('t', 'idx', Uint32Array)); console.log('land: open joints closed', land.joined);
   for (let i = 0; i < P.length; i += 3) { const [x, y, z] = P.subarray(i, i + 3); P.set([r[0] * x + r[3] * y + r[6] * z + o[0], r[1] * x + r[4] * y + r[7] * z + o[1], r[2] * x + r[5] * y + r[8] * z + o[2]], i); }
-  const prim = t.getMesh().listPrimitives()[0]; prim.setIndices(index('t')).setAttribute('POSITION', acc(P, 'VEC3')).setAttribute('COLOR_0', acc(new Uint8Array(F2('t', 'col')), 'VEC3', true)); if (prim.getAttribute('NORMAL')) prim.setAttribute('NORMAL', acc(new Float32Array(F2('t', 'nor')), 'VEC3'));
+  const prim = t.getMesh().listPrimitives()[0]; prim.setIndices(acc(P.length / 3 > 65535 ? new Uint32Array(land.idx) : new Uint16Array(land.idx), 'SCALAR')).setAttribute('POSITION', acc(P, 'VEC3')).setAttribute('COLOR_0', acc(new Uint8Array(F2('t', 'col')), 'VEC3', true)); if (prim.getAttribute('NORMAL')) prim.setAttribute('NORMAL', acc(new Float32Array(F2('t', 'nor')), 'VEC3'));
   const group = doc.createNode('Roads_Outside'); t.getParentNode().addChild(group);
   for (const [k, name, mat] of [['r', 'Road_Outside', 'Paving_Road'], ['s', 'Road_Outside_Shoulders', 'Ground_Shoulder'], ['m', 'Road_Outside_Markings', 'Road_Marking'], ['w', 'Road_Wedge', 'Paving_Road']]) {
     const p2 = doc.createPrimitive().setMaterial(material(mat)).setIndices(index(k)).setAttribute('POSITION', acc(new Float32Array(F2(k, 'pos')), 'VEC3')).setAttribute('NORMAL', acc(new Float32Array(F2(k, 'nor')), 'VEC3'));
     if (k === 's') p2.setAttribute('COLOR_0', acc(new Uint8Array(F2(k, 'col')), 'VEC3', true));
-    group.addChild(doc.createNode(name).setMesh(doc.createMesh(name).addPrimitive(p2)).setExtras({ receiveShadow: true }));
+    nodes.set(name, doc.createNode(name).setMesh(doc.createMesh(name).addPrimitive(p2)).setExtras({ receiveShadow: true })); group.addChild(nodes.get(name));
   }
   for (const [name, [at, n]] of Object.entries(J2.heights)) { // the roads inside, level with each other where they meet
     const h = new Float32Array(A2, at, n), node = nodes.get(name), M = node.getWorldMatrix(), { r: q, t: c } = inv(M), part = node.getMesh().listPrimitives()[0], from = part.getAttribute('POSITION'), V = new Float32Array(n * 3), e = [];
@@ -106,12 +106,13 @@ console.log('structures: triangles', before, '->', after);
     const i = idx ? idx.getScalar(t + a) : t + a, j = idx ? idx.getScalar(t + b) : t + b; if (Math.min(C[i][3], C[j][3]) < most * 0.75) continue;
     for (const [p, q] of [[i, j], [j, i]]) (along.get(key(P[p])) ?? along.set(key(P[p]), { at: P[p], to: new Map() }).get(key(P[p]))).to.set(key(P[q]), P[q]);
   }
-  const M = nodes.get('Road_Shoulders').getWorldMatrix(), fence = J.PlotBoundary, stop = crossing(new Float32Array(AB, ...fence.pos), new Uint32Array(AB, ...fence.idx)), ground = (x, z) => [M[0] * x + M[8] * z + M[12], M[2] * x + M[10] * z + M[14]];
+  const M = nodes.get('Road_Shoulders').getWorldMatrix(), stands = ['PlotBoundary', 'Amphi_Stage', 'Amphi_Seats', 'Amphi_Wall'].map((name) => crossing(new Float32Array(AB, ...J[name].pos), new Uint32Array(AB, ...J[name].idx))), ground = (x, z) => [M[0] * x + M[8] * z + M[12], M[2] * x + M[10] * z + M[14]];
+  const stop = (a, b) => stands.map((first) => first(a, b)).filter(Boolean).sort((p, q) => Math.hypot(p[0] - a[0], p[1] - a[1]) - Math.hypot(q[0] - a[0], q[1] - a[1]))[0] ?? null; // the first wall on the way
   const at3 = P.map((p) => [0, 1, 2].map((k) => M[k] * p[0] + M[4 + k] * p[1] + M[8 + k] * p[2] + M[12 + k])); // where the points are in the world
   let ends = 0, through = 0;
   for (const { at, to } of along.values()) {
     if (to.size !== 1) continue; ends++; const [q] = to.values(), A = ground(at[0], at[2]), B = ground(q[0], q[2]), l = Math.hypot(B[0] - A[0], B[1] - A[1]), u = [(B[0] - A[0]) / l, (B[1] - A[1]) / l]; let back = 0;
-    for (let side = -2; side <= 2; side += 0.25) { const a = [A[0] - u[1] * side, A[1] + u[0] * side], from = [a[0] + u[0] * l, a[1] + u[1] * l], hit = stop(from, a); if (hit) back = Math.max(back, Math.hypot(hit[0] - a[0], hit[1] - a[1]) + 0.08); } // a strip whose last piece comes through the boundary wall ends inside the wall
+    for (let side = -2; side <= 2; side += 0.25) { const a = [A[0] - u[1] * side, A[1] + u[0] * side], from = [a[0] + u[0] * l, a[1] + u[1] * l], hit = stop(from, a); if (hit) back = Math.max(back, Math.hypot(hit[0] - a[0], hit[1] - a[1]) + 0.08); } // a strip whose last piece comes through a wall ends inside the wall
     if (back) through++;
     for (let i = 0; i < n; i++) { const d = [at3[i][0] - A[0], at3[i][2] - A[1]]; if (Math.abs(d[0] * u[0] + d[1] * u[1]) < 0.28 && Math.hypot(...d) < 2.3 && Math.abs(P[i][1] - at[1]) < 2) { C[i][3] = 0; if (back) { at3[i][0] += u[0] * back; at3[i][2] += u[1] * back; } } }
   }
@@ -121,16 +122,22 @@ console.log('structures: triangles', before, '->', after);
   const { r, t } = inv(M), V = new Float32Array(n * 3), full = at3.filter((_, i) => col.getElement(i, [])[3] > most * 0.9); let down = 0, behind = 0;
   for (let i = 0; i < n; i++) {
     let [x, y, z] = at3[i]; const share = col.getElement(i, [])[3] / most;
-    if (share < 0.9) { // no earth comes out at the far side of the boundary wall: the strip ends at its foot
+    if (share < 0.9) { // no earth comes out at the far side of a wall: the strip ends at its foot
       let near = null, best = 3.5; for (const f of full) { const d = Math.hypot(f[0] - x, f[2] - z); if (d < best && Math.abs(f[1] - y) < 2) { best = d; near = f; } }
       const hit = near && stop([near[0], near[2]], [x, z]); if (hit) { [x, z] = hit; C[i][3] = 0; behind++; }
     }
     const g = land(x, z); let h = y; if (share < 0.9 && g !== null && y > g + 0.012 + share * 0.05) { h = g + 0.012 + share * 0.05; down++; }
     V.set([r[0] * x + r[3] * h + r[6] * z + t[0], r[1] * x + r[4] * h + r[7] * z + t[1], r[2] * x + r[5] * h + r[8] * z + t[2]], i * 3);
   }
-  part.setAttribute('POSITION', doc.createAccessor().setBuffer(buffer).setArray(V).setType('VEC3')); console.log('strips of earth laid on the land, points', down, 'pulled back to the boundary wall', behind);
+  { // it knows the colour of the land below and shows it at its edge (Ground_Shoulder in src/hero/ground.js)
+    const T = nodes.get('Terrain'), W = T.getWorldMatrix(), tp = T.getMesh().listPrimitives()[0], tv = tp.getAttribute('POSITION'), tc = tp.getAttribute('COLOR_0'), N = tv.getCount(), tP = new Float32Array(N * 3), tC = new Float32Array(N * 3), e = [], f = [];
+    for (let i = 0; i < N; i++) { tv.getElement(i, e); tc.getElement(i, f); tP.set([0, 1, 2].map((k) => W[k] * e[0] + W[4 + k] * e[1] + W[8 + k] * e[2] + W[12 + k]), i * 3); tC.set(f.slice(0, 3), i * 3); }
+    const under = colourOf(tP, tC, tp.getIndices().getArray());
+    for (let i = 0; i < n; i++) { const c = under(...at3[i]); if (c) for (let k = 0; k < 3; k++) C[i][k] = c[k]; }
+  }
+  part.setAttribute('POSITION', doc.createAccessor().setBuffer(buffer).setArray(V).setType('VEC3')); console.log('strips of earth laid on the land, points', down, 'pulled back to a wall', behind);
   const out = new Uint16Array(n * 4); C.forEach((c, i) => out.set(c.map((v) => Math.round(v * 65535)), i * 4));
-  part.setAttribute('COLOR_0', doc.createAccessor().setBuffer(buffer).setArray(out).setType('VEC4').setNormalized(true)); console.log('strips of earth: ends', ends, 'of them through the boundary wall', through, 'points at walls', gone, 'of', n);
+  part.setAttribute('COLOR_0', doc.createAccessor().setBuffer(buffer).setArray(out).setType('VEC4').setNormalized(true)); console.log('strips of earth: ends', ends, 'of them through a wall', through, 'points at walls', gone, 'of', n);
 }
 { // kerbs that stop short at junctions go on until they meet (kerb_ends.py); slopes where one road ends above another (road_ramps.mjs)
   const E = JSON.parse(fs.readFileSync(D + 'raw/kerb_ends.json')), acc = (arr, type) => doc.createAccessor().setBuffer(buffer).setArray(arr).setType(type);
@@ -141,12 +148,15 @@ console.log('structures: triangles', before, '->', after);
   };
   const land = corners('Terrain'), ramps = roadRamps([...corners('Road_Surface'), ...corners('TurningHead_Surface')], land, [...corners('Road_Kerbs'), ...E.kerb.f.flat().flatMap((i) => E.kerb.p[i])]), caps = overLand(E.road, land), n0 = caps.p.length; console.log('roads: slopes between them', Math.round(ramps.length), 'm', ramps.f.length, 'triangles; asphalt added', caps.f.length, 'kerbs', E.kerb.f.length);
   E.road = { p: [...caps.p, ...ramps.p], n: [...caps.n, ...ramps.n], f: [...caps.f, ...ramps.f.map((t) => t.map((i) => i + n0))] };
-  for (const [name, kind] of [['Road_Kerbs', 'kerb'], ['Road_Surface', 'road']]) { // added to what is there
+  const add = (name, more) => { // to what is there
     const node = nodes.get(name), { r, t } = inv(node.getWorldMatrix()), part = node.getMesh().listPrimitives()[0], P = [], N = [], from = part.getAttribute('POSITION'), dir = part.getAttribute('NORMAL'), idx = part.getIndices(), n = from.getCount();
     for (let i = 0; i < n; i++) { P.push(...from.getElement(i, [])); N.push(...dir.getElement(i, [])); }
-    const I = idx ? [...idx.getArray()] : Array.from({ length: n }, (_, i) => i); I.push(...E[kind].f.flat().map((i) => i + n)); P.push(...moved(E[kind].p, r, t).flat()); N.push(...moved(E[kind].n, r).flat());
+    const I = idx ? [...idx.getArray()] : Array.from({ length: n }, (_, i) => i); I.push(...more.f.flat().map((i) => i + n)); P.push(...moved(more.p, r, t).flat()); N.push(...moved(more.n, r).flat());
     part.setIndices(acc(P.length / 3 > 65535 ? new Uint32Array(I) : new Uint16Array(I), 'SCALAR')).setAttribute('POSITION', acc(new Float32Array(P), 'VEC3')).setAttribute('NORMAL', acc(new Float32Array(N), 'VEC3'));
-  }
+  };
+  add('Road_Kerbs', E.kerb); add('Road_Surface', E.road);
+  const gaps = closeGaps(['Road_Surface', 'TurningHead_Surface', 'Road_Outside', 'Road_Wedge'].flatMap((name) => [...corners(name)])); add('Road_Surface', gaps); console.log('roads: gaps between them closed', gaps.length.toFixed(1), 'm');
+  fs.writeFileSync(D + 'raw/road_seams.json', JSON.stringify(gaps.lines)); // for pack_light.py
 }
 for (const n of root.listNodes()) if (/^(Rocks_|People_|Cars_)/.test(n.getName()) && n.getMesh()) n.dispose(); // delivered separately
 for (const n of root.listNodes()) { // the play equipment too (export_details.mjs); what moves stays as an empty node that turns, for the detailed parts to hang on
