@@ -177,7 +177,8 @@ export function createHotspots({ camera, dom, hero, site, rig, heightAt, treeTop
     if (fly) {
       const focus = spot.sphere.center.clone();
       focus.y = heightAt(focus.x, focus.z) + Math.min(6, spot.box.max.y - spot.box.min.y) * 0.4;
-      const distance = (!isNarrowView() && CONFIG.fronts?.[spot.id]?.distance) || THREE.MathUtils.clamp(spot.sphere.radius * 2.9, 30, 150);
+      const room = innerHeight <= 480 ? 1.4 : 1; // on a phone held sideways the header and the small pictures leave half the height for the place and its label
+      const distance = room * ((!isNarrowView() && CONFIG.fronts?.[spot.id]?.distance) || THREE.MathUtils.clamp(spot.sphere.radius * 2.9, 30, 150));
       // whoever is already there, and closer, stays where they are
       if (camera.position.distanceTo(focus) > distance || rig.controls.target.distanceTo(focus) > spot.sphere.radius * 1.2) rig.focus(focus, distance, clearView(spot, focus, distance));
     }

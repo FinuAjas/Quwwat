@@ -18,7 +18,7 @@ const PLACES = {
 const FAR = { 1: 520, 2: 230 }; // label visible below this camera distance, by priority (authored camera distances)
 const FADE = 60;                // metres over which labels fade out
 const NEAR = [10, 16];          // and nearer than this they go away: one is already there
-const PILL = 34, EDGE = 8, GAP = 6, GIVE = 30; // pixels: height of a pill with some air, distance to the edge of the screen and between two pills, how far one makes room for a less important one
+const PILL = 34, EDGE = 8, GAP = 6, GIVE = 30, OVER = 46; // pixels: height of a pill with some air, distance to the edge of the screen and between two pills, how far one makes room for a less important one, how far that of the chosen place goes on below its dot
 // Desktop presets sit DESKTOP_ZOOM times closer than authored (config.js): scale the distances the same way, so the
 // same labels show at each preset as on the authored framing.
 
@@ -108,7 +108,8 @@ export function createLabels({ scene, camera, stage, hero, hotspots, onResize })
       tmp.project(camera);
       const at = l.at = (tmp.x + 1) / 2 * w, tip = (1 - tmp.y) / 2 * h - l.tall;
       // below the menu, at the edge of the screen and beside the map buttons the pill moves in while its stem stays on the place; a place that is itself this near the edge has no label
-      l.y = tip + (l.dy = Math.round(clamp(top - tip, 0, l.tall - PILL)));
+      // (only the chosen one still has: its pill goes on over its dot, which then disappears)
+      const stem = l.tall - PILL; l.y = tip + (l.dy = Math.round(clamp(top - tip, 0, l.spot.id === chosen ? stem + OVER : stem)));
       let right = w - EDGE; for (const r of taken) if (r.x > w / 2 && r.h > r.w && l.y < r.y + r.h && l.y + PILL > r.y) right = Math.min(right, r.x - EDGE);
       l.least = Math.min(Math.max(EDGE, at - l.w + 12), at - 12); l.most = Math.max(Math.min(right, at + l.w - 12), at + 12) - l.w;
       l.x = clamp(at - l.w / 2, l.least, l.most);
@@ -120,7 +121,7 @@ export function createLabels({ scene, camera, stage, hero, hotspots, onResize })
       const dx = Math.round(l.x - l.at + l.w / 2), s = l.el.style, pill = l.el.firstElementChild.style, move = `${dx}px ${l.dy}px`;
       if (move !== l.move) { l.move = move; pill.setProperty('--dx', `${dx}px`); pill.setProperty('--dy', `${l.dy}px`); }
       s.opacity = l.shown.toFixed(2);
-      l.el.classList.toggle('is-hidden', !l.shown);
+      l.el.classList.toggle('is-hidden', !l.shown); l.el.classList.toggle('is-over', l.dy > l.tall - PILL);
       l.el.tabIndex = l.shown ? 0 : -1;
     }
     css.render(scene, camera);

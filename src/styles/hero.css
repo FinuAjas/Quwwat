@@ -189,6 +189,7 @@ button { font: inherit; color: inherit; }
 .pin__dot { width: 10px; height: 10px; border-radius: 50%; background: var(--sand); box-shadow: 0 0 0 4px rgba(232, 201, 165, .35); animation: pin-pulse 2.4s ease-in-out infinite; }
 .pin:focus-visible .pin__label, .pin.is-selected .pin__label { background: var(--sand); color: var(--sand-ink); transform: translate(var(--dx, 0px), calc(var(--dy, 0px) - 2px)); }
 @media (hover: hover) { .pin:hover .pin__label { background: var(--sand); color: var(--sand-ink); transform: translate(var(--dx, 0px), calc(var(--dy, 0px) - 2px)); } } /* a touch screen would keep this after a tap */
+.pin.is-over .pin__stem, .pin.is-over .pin__dot { visibility: hidden; } /* right under the menu: see labels.js */
 .pin:focus-visible { outline: none; }
 .pin:focus-visible .pin__label { outline: 2px solid #fff; outline-offset: 2px; }
 @keyframes pin-pulse { 50% { box-shadow: 0 0 0 9px rgba(232, 201, 165, 0); } }
