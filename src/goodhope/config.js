@@ -9,9 +9,9 @@ export const TIER = getTier();
 // pixelRatio / maxPixels = the sharpest picture (pixels per page pixel / in all; performance.js makes it less sharp where that is too slow), calm = pictures per second while nobody moves the view, msaa = points per pixel for smooth edges, nearTrees = trees up to this many metres are real branches and leaves, beyond they are photographs, fine = people and cars in full detail up close,
 // plants = share of the leaves that are drawn, grass = blades of long grass near the camera, lawn = blades of short grass near the camera: [per square metre, all of them up to this many metres, none beyond, pieces of a blade], tufts = share of the tufts of wild grass, moving = size of the shadow map for cars and people, ahead = the rooms are loaded while the visitor looks at the outside.
 export const QUALITY = {
-  ultra: { pixelRatio: 2, maxPixels: 6.5e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [14, 22], shadowMapSize: 6144, nearTrees: 260, fullPictures: true, ahead: true, plants: 1, grass: 90000, lawn: [2400, 6, 34, 2], tufts: 1, moving: 2048, reach: 330 },
-  high: { pixelRatio: 2, maxPixels: 4.2e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [10, 14], shadowMapSize: 4096, nearTrees: 240, fullPictures: true, ahead: true, plants: 0.7, grass: 50000, lawn: [2100, 5.5, 30, 2], tufts: 1, moving: 1536, reach: 330 },
-  mid: { pixelRatio: 2, maxPixels: 2.6e6, calm: 30, msaa: 4, bloom: false, fine: true, shadows: true, softShadows: [6, 8], shadowMapSize: 3072, nearTrees: 200, fullPictures: true, ahead: true, plants: 0.5, grass: 24000, lawn: [1800, 5, 27, 1], tufts: 1, moving: 1024, reach: 300 },
+  ultra: { pixelRatio: 2, maxPixels: 6.5e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [5, 3, 4], shadowMapSize: 6144, nearTrees: 260, fullPictures: true, ahead: true, plants: 1, grass: 90000, lawn: [2400, 6, 34, 2], tufts: 1, moving: 2048, reach: 330 },
+  high: { pixelRatio: 2, maxPixels: 4.2e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [5, 3, 3.5], shadowMapSize: 4096, nearTrees: 240, fullPictures: true, ahead: true, plants: 0.7, grass: 50000, lawn: [2100, 5.5, 30, 2], tufts: 1, moving: 1536, reach: 330 },
+  mid: { pixelRatio: 2, maxPixels: 2.6e6, calm: 30, msaa: 4, bloom: false, fine: true, shadows: true, softShadows: [4, 2, 2.5], shadowMapSize: 3072, nearTrees: 200, fullPictures: true, ahead: true, plants: 0.5, grass: 24000, lawn: [1800, 5, 27, 1], tufts: 1, moving: 1024, reach: 300 },
   low: { pixelRatio: 2.25, maxPixels: 2.2e6, calm: 30, msaa: 4, bloom: false, fine: false, shadows: true, shadowMapSize: 2048, nearTrees: 220, treePx: 64, fullPictures: false, plants: 0.36, grass: 12000, lawn: [1900, 4.5, 23, 1], tufts: 1, moving: 768, reach: 240 },
 }[TIER];
 // for phones that could not hold the model in their memory (see `markStart` in src/hero/tier.js): blurrier, and only the nearest trees are real
@@ -60,7 +60,7 @@ export const CONFIG = {
     kitchen: { ev: 2.65 }, bedroom: { ev: 2.22, dim: 0.17 }, bath: { ev: 2.6 }, lobby: { ev: 1.75 },
   },
   dust: 0.07, // on the lower parts of the cars
-  shadows: { softness: 0.014, maxBlur: 0.8, gap: 0.00022, steady: true }, roomShadows: { softness: 0.01, maxBlur: 0.35 },
+  shadows: { softness: 0.014, maxBlur: 0.8, gap: 0.00022 }, roomShadows: { softness: 0.01, maxBlur: 0.35 },
 
   // light on the trees; turn = angle in degrees by which the tree pictures (lit from 238 degrees) are turned towards this sun (214)
   // tooClose: visitors on foot stand right next to trees, so these never dissolve

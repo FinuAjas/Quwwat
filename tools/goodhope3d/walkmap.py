@@ -2,9 +2,15 @@
 
 Red = height of the floor (0 to 2.55 m in steps of 1 cm), green = 255 where one can stand. The furnished floor also gets a
 table of the windows and doors one can look out of from every spot (src/goodhope/outlook.js).
+
+    python walkmap.py            outside (after shell_pack.py: the heights are those of the published ground)
+    python walkmap.py heights    outside, only the heights
+    python walkmap.py rooms      the furnished floor
 """
 import base64
+import subprocess
 import sys
+import tempfile
 
 import numpy as np
 from PIL import Image
@@ -30,6 +36,40 @@ def samples(P, step):
     return np.concatenate(out)
 
 
+def drawn_ground(rect, s):
+    """height of the ground that the browser draws (shell.bin), or of a step on it, under the middle of every pixel"""
+    import bpy  # noqa: F401  (mathutils needs it)
+    from mathutils.bvhtree import BVHTree
+    shell, V, T, n = os.path.join(PUBLIC, 'shell'), [], [], 0
+    with tempfile.TemporaryDirectory() as tmp:
+        for m in json.load(open(shell + '.json'))['meshes']:
+            if m.get('kind') == 'glass' or not m.get('indices'):
+                continue
+            to = os.path.join(tmp, 'mesh.json')
+            subprocess.run(['node', os.path.join(HERE, 'unpack.mjs'), shell, m['name'], to], check=True)
+            d = json.load(open(to))
+            p = np.array(d['position'], 'f8').reshape(-1, 4)[:, :3] * m['scale'] + m['middle']
+            t = np.array(d['index']).reshape(-1, 3)
+            k = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+            t = t[np.abs(k[:, 1]) > .85 * np.linalg.norm(k, axis=1)]
+            V.append(p)
+            T.append(t + n)
+            n += len(p)
+    tree = BVHTree.FromPolygons(np.concatenate(V).tolist(), np.concatenate(T).tolist())
+    x0, y0, x1, y1 = rect
+    out = np.zeros((round((y1 - y0) / s), round((x1 - x0) / s)), 'f4')
+    for j in range(out.shape[0]):
+        for i in range(out.shape[1]):
+            hit = tree.ray_cast((x0 + (i + .5) * s, .75, (j + .5) * s - y1), (0, -1, 0), 1.)[0]
+            out[j, i] = max(hit[1], 0) if hit else 0
+    return out
+
+
+def heights():
+    d, im = json.load(open(os.path.join(PUBLIC, 'walk.json'))), np.array(Image.open(os.path.join(PUBLIC, 'walk.png')))
+    write('walk', im[..., 1] > 0, drawn_ground(d['rect'], d['step']), d['rect'], d['step'])
+
+
 def outside():
     x0, y0, x1, y1, s = -16., -11.0, 38., 27.5, .1
     W, H = round((x1 - x0) / s), round((y1 - y0) / s)
@@ -38,12 +78,7 @@ def outside():
     P = np.concatenate([load('shell_building')['P'], load('shell_ground')['P']])
     P = P[(P[..., 2].min(1) < 2.4)]
     n, a = face_normals(P)
-    ground = np.zeros((H, W), 'f4')
-    up = samples(P[(n[:, 2] > .85)], s / 2)
-    up = up[inside(up) & (up[:, 2] < .75) & (up[:, 2] > -.2)]
-    order = np.argsort(up[:, 2])
-    j, i = cell(up[order])
-    ground[j, i] = np.maximum(up[order, 2], 0)
+    ground = drawn_ground((x0, y0, x1, y1), s)
     side = samples(P[n[:, 2] < .85], s / 2.5)
     side = side[inside(side)]
     j, i = cell(side)
@@ -205,5 +240,7 @@ def write(name, ok, ground, rect, s, **more):
 if __name__ == '__main__':
     if 'rooms' in sys.argv:
         rooms()
+    elif 'heights' in sys.argv:
+        heights()
     else:
         outside()

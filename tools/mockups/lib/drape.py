@@ -108,6 +108,22 @@ def relax(v,f,s,pin,rounds=14):
         for k in(.5,-.52): v=v+(W@v-v)*free*k
         if i%4==3: d=s.at(B,v); G_=np.stack([s.at(q,v) for q in g],-1); G_/=np.linalg.norm(G_,axis=1)[:,None]+1e-6; v=v+G_*(np.clip(.009-d,0,.012)*(d>-.06))[:,None]*free
     return v
+def untangle(v,f,s,rounds=80,clear=.006):
+    """Draped cloth that went through itself (at the armpits, in bent sleeves, in narrow folds): smooths those places, and only those, until no two triangles cross
+    any more, and keeps the cloth `clear` metres off the body (s: its shell). Returns the points and how many crossing pairs were there before and after."""
+    from scipy.sparse import coo_matrix,diags
+    n=len(v); E,c=edges(f); rim=np.zeros(n,bool); rim[np.unique(E[c==1])]=True; e=np.r_[E,E[:,::-1]]; on=rim[e[:,0]]&~rim[e[:,1]]; w=np.where(on,0,1.)   # the open edges only follow the points beside them on the edge
+    b=E[c==1]; b=np.r_[b,b[:,::-1]]; w[rim[e[:,0]]&rim[e[:,1]]]=0; A=coo_matrix((np.r_[w,np.ones(len(b))],(np.r_[e[:,0],b[:,0]],np.r_[e[:,1],b[:,1]])),(n,n)).tocsr(); W=diags(1/np.maximum(np.asarray(A.sum(1)).ravel(),1e-9))@A; N=coo_matrix((np.ones(len(e)),(e[:,0],e[:,1])),(n,n)).tocsr(); N.data[:]=1
+    B=np.minimum(s.D,s.A); g=np.gradient(B,s.h); tri=f.tolist(); was=None
+    for i in range(rounds+1):
+        t=BVHTree.FromPolygons(v.tolist(),tri); q=np.array(t.overlap(t),int).reshape(-1,2); q=q[q[:,0]<q[:,1]]; q=q[~(f[q[:,0]][:,:,None]==f[q[:,1]][:,None,:]).any((1,2))]
+        if was is None: was=len(q)
+        if not len(q) or i==rounds: break
+        m=np.zeros(n); m[f[q.ravel()]]=1; share=m.copy()
+        for k in(.8,.55,.3): m=(N@m>0).astype(float); share=np.maximum(share,m*k)
+        for _ in range(8): v=v+(W@v-v)*(.7*share)[:,None]
+        k=share>0; d=s.at(B,v[k]); G=np.stack([s.at(a,v[k]) for a in g],-1); G/=np.linalg.norm(G,axis=1)[:,None]+1e-6; v[k]+=G*(np.clip(clear-d,0,.01)*(d>-.05))[:,None]
+    return v,was,len(q)
 def robe(p,hem=.10,ease=.016,flare=.05,sleeve=1.0,neck=.035,top=None,skirt_ease=.035,shell=None,frames=34,shrink=-.05,bend=.6,sim=True,closing=.035,sl_ease=.016,bell=.0,trousers=False,pinz=None,coll=None,seated=False,fitted=False,smooth=False):
     """fitted: tailored above the waist, only the skirt hangs. p Person; hem height above ground; sleeve 0..1 of arm length; top: None (from the neck) or waist height for a mundu / skirt"""
     V=H.zup(p.V); s=shell or Shell(V); waist=joint(p,'spine05')[2]+.02; hip=joint(p,'upperleg01.L')[2]; Z=s.ax[2][None,None,:]
@@ -157,12 +173,12 @@ def headscarf(p,over,front=.25,side=.17,back=.20,seed=0,folds=1.,h=.0085):
     def oval(q): r=q-mid; b=r@u; return np.sqrt(((r@rt)/.066)**2+(b/np.where(b>0,.082,.080))**2),r@fw   # 1 = the edge of the opening, which looks forward
     def rim(q,far): o,d=oval(q); return (1-step(1.0,far,o))*step(-.055,-.010,d)
     low=['lowerarm01','lowerarm02']+HAND; T=lambda q:np.r_[q[:,[0,1,2]],q[:,[0,2,3]]]; Fb=T(H.BF[~np.isin(BONE[H.BF],low).all(1)]); z0=min(zs,n0[2])-max(front,back)-.06; up=V[np.unique(Fb)]; up=up[up[:,2]>z0]
-    s=Shell.__new__(Shell); s.V=V; s.h=h; s.used=np.unique(H.BF); s.kd=cKDTree(V[s.used]); s.lo=np.r_[up[:,:2].min(0)-.17,z0]; s.n=np.ceil((up.max(0)+[.17,.17,.12]-s.lo)/h).astype(int)+1; s.ax=[s.lo[i]+np.arange(s.n[i])*h for i in range(3)]
-    X=np.stack(np.meshgrid(*s.ax,indexing='ij'),-1); Z=X[...,2]; face=rim(X,1.45); U=s.dist(V,Fb,.16)-((.012+.010*step(n0[2]+.06,n0[2]-.03,Z))*(1-face)+.0025*face)
+    s=Shell.__new__(Shell); s.V=V; s.h=h; s.used=np.unique(H.BF); s.kd=cKDTree(V[s.used]); s.lo=np.r_[up[:,:2].min(0)-.27,z0]; s.n=np.ceil((up.max(0)+[.27,.27,.22]-s.lo)/h).astype(int)+1; s.ax=[s.lo[i]+np.arange(s.n[i])*h for i in range(3)]
+    X=np.stack(np.meshgrid(*s.ax,indexing='ij'),-1); Z=X[...,2]; face=rim(X,1.45); behind=step(.0,-.07,(X-n0)@fw); U=s.dist(V,Fb,.26)-((.012+.010*step(n0[2]+.06,n0[2]-.03,Z))*(1-face)+.0025*face)
     # over the dress as well, but not over its sleeves below the elbow
     ov,of=over; lab,_=s.label(ov); k=(ov[:,2]>z0-.02)&~np.isin(lab,low); X=X.reshape(-1,3); d,i=cKDTree(ov[k]).query(X,distance_upper_bound=.05,workers=2); g=np.isfinite(d); d=np.sign(((X[g]-ov[k][i[g]])*normals(ov,of)[k][i[g]]).sum(1))*d[g]; x=U.ravel(); x[g]=np.minimum(x[g],np.where(d>-.03,d,.1)-.008); U=x.reshape(Z.shape)
     def closed(U,r): o=U<r; d,i=edt(o,return_indices=True); return np.minimum(U,np.where(o,r-np.maximum(d*h-(U[tuple(i)]-r),0),U))   # hollows narrower than a ball of this radius are filled
-    below=step(n0[2]+.03,n0[2]-.05,Z); D=closed(U,.075)*(1-below)+closed(U,.115)*below
+    below=step(n0[2]+.03,n0[2]-.05,Z); D=closed(U,.075)*(1-below)+closed(U,.115)*below; D+=(np.minimum(closed(U,.21),D)-D)*behind   # from the back of the head it falls to the shoulders without going into the nape
     for k in range(int((zs+.01-s.lo[2])/h),-1,-1): D[:,:,k]=np.minimum(D[:,:,k],D[:,:,k+1]+h*.10)   # below the shoulders it hangs
     v,f=clean(*s.surface(D,1.2)); o,d=oval(v); v,f=cut(v,f,np.where(d>-.045,1-o,-1.)*.07)
     # how far every point is from the neck, along the cloth

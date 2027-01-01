@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG, QUALITY, floorHeight } from './config.js';
+import { isLean } from '../hero/tier.js';
 import { pack } from './files.js';
 import { GROUND_LIGHT_GLSL, MOVING_GLSL, ROUND_SHADOW_GLSL } from './light.js';
 import { track } from './traffic.js';
@@ -14,7 +15,8 @@ import { viewMatrix } from '../hero/view.js';
  * moments nearest to now. Walkers move exactly as far as their feet do, so no foot slides.
  */
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const NEAR = QUALITY.fine ? [13, 46] : [5, 24]; // metres at which the next simpler body takes over
+const NEAR = QUALITY.fine ? [13, 46] : [8, 24]; // metres at which the next simpler body takes over (at the field of view of a computer; a phone's wide one counts them 1.7 times)
+const ASK = QUALITY.fine || isLean() ? 0 : 14; // phones fetch the finest bodies when somebody is as near as that
 const UNIT = CONFIG.unit.toFixed(6);
 
 const BODY = /* glsl */`
@@ -164,13 +166,15 @@ export async function createPeople({ light, lights, map, traffic }) {
   }
   list.forEach((p) => put(p, 0, true));
   /** `share` of the usual distances: less on slow devices. `all`: also the shadows of people out of view; from a room on the ground floor one may see the shadow, but not who casts it. */
+  let asked = false;
   function update(dt, camera, share = 1, all = false) {
     if (reducedMotion) dt = 0; frustum.setFromProjectionMatrix(viewMatrix(camera, m4)); eye.setFromMatrixPosition(camera.matrixWorld); const zoom = 1 / camera.projectionMatrix.elements[5] / 0.36;
     for (const p of list) step(p, dt);
-    for (const p of list) { put(p, dt); const d = p.pos.distanceTo(eye) * zoom, n = d < NEAR[0] * share && p.levels[0] ? 0 : d < NEAR[1] * share ? 1 : 2, on = !p.gone && !p.hidden && d < QUALITY.reach, seen = on && inView(p.pos, 1.4); p.levels.forEach((o, i) => { if (o) o.visible = seen && i === n; }); p.caster.visible = on && d < 160 && (all || inView(p.pos, 6)); p.feet.visible = seen && d < 90; } // the shadow reaches further than the person
+    for (const p of list) { put(p, dt); const d = p.pos.distanceTo(eye) * zoom, n = d < NEAR[0] * share && p.levels[0] ? 0 : d < NEAR[1] * share ? 1 : 2, on = !p.gone && !p.hidden && d < QUALITY.reach, seen = on && inView(p.pos, 1.4); p.levels.forEach((o, i) => { if (o) o.visible = seen && i === n; }); p.caster.visible = on && d < 160 && (all || inView(p.pos, 6)); p.feet.visible = seen && d < 90; if (seen && d < ASK && !asked) { asked = true; loadNear(() => new Promise((next) => setTimeout(next, 60))).catch((err) => console.warn('The people for close up could not be loaded', err)); } } // the shadow reaches further than the person
   }
-  /** The bodies for close up: fetched after the start. */
-  const finer = async (breathe) => { if (!QUALITY.fine) return; const f = await pack('people-near'); for (const p of list) if (f.has(`${p.who}.0`)) { await breathe(); p.levels[0] = p.body(f, 0); } };
+  /** The bodies for close up: fetched after the start, on phones as soon as somebody is near. */
+  const loadNear = async (breathe) => { const f = await pack('people-near'); for (const p of list) if (f.has(`${p.who}.0`)) { await breathe(); p.levels[0] = p.body(f, 0); } };
+  const finer = async (breathe) => { if (QUALITY.fine) await loadNear(breathe); };
   /** Leave out who stands higher than y, when the building is opened. */
   let top = Infinity, home = [null, null]; const hide = () => { for (const p of list) p.hidden = p.pos.y > top || (p.fixed && home[1] !== null && Math.abs(p.pos.y - floorHeight(home[0])) < 1 && (p.pos.x > 14.2 ? 1 : 0) + (p.pos.z < -7.95 ? 2 : 0) === home[1]); };
   const below = (y) => { top = y; hide(); };

@@ -1,7 +1,8 @@
-"""Step 8: people who walk, talk and look round -> public/goodhope3d/people.bin, people.json.
+"""Step 8: people who walk, talk and look round -> public/goodhope3d/people.bin, people.json (and people-near for close up).
 
-Everybody is dressed once, in a quiet standing pose, with the clothes of the design pictures (tools/mockups/build_people.py).
-Colours are kept per corner. The browser moves the bodies with 24 bones; their positions through a step or a gesture are
+Everybody is dressed once, in a quiet standing pose, with the clothes of the design pictures (tools/mockups/build_people.py),
+then cleaned up (mockups/lib/tidy.py) and simplified in three steps (live3d/people_lod.mjs) like the people of Mountain Courtyard.
+Every point keeps one colour. The browser moves the bodies with 24 bones; their positions through a step or a gesture are
 worked out here from curves of how hips, knees and ankles turn when people walk.
 
     python people.py [names]
@@ -25,6 +26,7 @@ sys.argv = ARGV
 import human as H
 import humanbl as B
 import drape as D
+import tidy
 from bl import mesh_data
 
 KEEP = ['root', 'spine05', 'spine03', 'spine01', 'neck01', 'head', 'clavicle.L', 'clavicle.R', 'upperarm01.L', 'upperarm01.R', 'upperarm02.L', 'upperarm02.R', 'lowerarm01.L', 'lowerarm01.R', 'lowerarm02.L', 'lowerarm02.R', 'wrist.L', 'wrist.R',
@@ -49,31 +51,64 @@ TO = np.array([near_bone(i) for i in range(len(H.BN))])
 D.solid = lambda V, F, t=0: (V, F)
 Per.cloth = lambda s, v, f, m, uvs=1, uv=None: s.raw(v, [f], D.cyl_uv(v, uvs) if uv is None else uv, m)
 
+def draped(make):
+    """a robe, skirt or pair of trousers from drape.py, without the places where the cloth went through itself"""
+    def robe(p, *a, **k):
+        shell, v, f = make(p, *a, **k)
+        v, was, left = D.untangle(v, f, shell)
+        log('   cloth of', p.name, 'crossing itself at', was, '->', left)
+        return shell, v, f
+    return robe
+
+
+D.robe = draped(D.robe)
+
 # ---------------------------------------------------------------- the cast
 DONE = []
 Per.save = lambda s, hide=None: DONE.append((s, hide))
 neutral = lambda out=1., **k: Pose(**{q: ((v[0] * out, *v[1:]) if q[:2] in ('ua', 'fa') else v) for q, v in STAND.items()}, **k)
 
 
-def saree(name, seed, c, gold=(.62, .40, .11), tone='wheat', hair='elvs_reverse_french_braid_bun', **b):
-    p = Per(name, 'female', neutral(1.25), seed, tone, **b).head(hair, shoe='shoes03', low=True)
-    p.robe(.045, F('silk' + name, c, None, 'silk', rough=.42, sheen=.1, metal=gold), edge=True, flare=.045, sleeve=.42, neck=.0, ease=.010)
-    p.pallu(F('pal' + name, tuple(x * .9 for x in c), None, 'silk', rough=.40, sheen=.1, metal=gold))
-    p.save(D.covered(p, arms=False))
+GOLD = (.41, .27, .090)
+BORDER = {}  # fabric -> (colour, width along the lower edge, width along the other open edges), metres
+
+
+def no_collar(p):
+    """under a headscarf the dress ends below the neck: a collar would show under the chin as soon as the head is bent"""
+    V, Fs, *more = p.parts[-1]
+    p.parts[-1] = (V, [f[V[f][..., 2].max(1) < D.joint(p, 'neck01')[2] - .02] for f in Fs], *more)
+
+
+def no_feet(p, hidden):
+    """under a floor-length skirt: the cloth does not know the feet, and the shoes of somebody who walks would come through it"""
+    p.parts = [q for q in p.parts if not q[3].name.startswith('shoe')]
+    return hidden | (H.zup(p.V)[:, 2] < .45)
+
+
+def saree(name, seed, c, tone='wheat', hair='elvs_reverse_french_braid_bun', **b):
+    p = Per(name, 'female', neutral(1.25), seed, tone, **b).head(hair)
+    p.robe(.045, F('silk' + name, c, rough=.42, sheen=.1), flare=.045, sleeve=.42, neck=.0, ease=.010)
+    p.pallu(F('pal' + name, tuple(x * .9 for x in c), rough=.40, sheen=.1))
+    BORDER['silk' + name], BORDER['pal' + name] = (GOLD, .065, .014), (GOLD, .016, .016)
+    p.save(no_feet(p, D.covered(p, arms=False)))
 
 
 def abaya(name, seed, c, sc, tone='wheat', **b):
-    p = Per(name, 'female', neutral(1.35), seed, tone, **b).head(shoe='shoes03', low=True)
-    p.robe(.045, F('ab' + name, c, rough=.72), flare=.07, sl_ease=.022, bell=.012)
+    p = Per(name, 'female', neutral(1.35), seed, tone, **b).head()
+    p.robe(.045, F('ab' + name, c, rough=.72), flare=.07, sl_ease=.022, bell=.012, neck=.005)
+    no_collar(p)
     p.hijab(F('hj' + name, sc, rough=.75))
-    p.save(D.covered(p, neck=True))
+    p.save(no_feet(p, D.covered(p, neck=True)))
 
 
 def kurta(name, seed, c, c2, leg, sc=None, hair='long01', tone='wheat', hem=.42, **b):
     p = Per(name, 'female', neutral(1.4), seed, tone, **b).head(None if sc else hair, shoe='shoes03', low=True)
     p.salwar(F('sl' + name, leg))
-    p.robe(hem, F('ku' + name, c, c2, 'print' if c2 else 'plain'), flare=.10, sleeve=.86)
+    p.robe(hem, F('ku' + name, c), flare=.10, sleeve=.86, neck=.005 if sc else .035)
+    if c2:
+        BORDER['ku' + name] = (c2, .035, .016)
     if sc:
+        no_collar(p)
         p.hijab(F('hj' + name, sc, rough=.75), front=.22, side=.18, back=.19)
     p.save(D.covered(p, arms=False, neck=bool(sc)))
 
@@ -86,7 +121,7 @@ def suit(name, seed, outfit, tone, hair, shoe, tint=None, dye=False, sex='male',
 
 def m_mundu():
     p = Per('m_mundu', 'male', neutral(1.1), 12, 'brown', beard=.8, muscle=.55, weight=.62, height=.6).head('short02', shoe='shoes03', low=True)
-    p.wear('male_casualsuit01', (1.5, 1.55, 1.62), True, above=p.waist() - .09)
+    p.wear('male_casualsuit01', (1.5, 1.55, 1.62), True, above=p.waist() + .005)  # tucked in
     p.mundu(F('mundu', (.80, .79, .74), (.62, .42, .12), rough=.85))
     p.save()
 
@@ -94,14 +129,15 @@ def m_mundu():
 def m_old():
     p = Per('m_old', 'male', neutral(1.2), 13, 'wheat', 'old', beard=.0, weight=.6, height=.45).head('short04', tint=(.30, .29, .28), grey=.6, shoe='shoes03', low=True)
     p.salwar(F('slold', (.78, .77, .72)), hem=.06)
-    p.robe(.40, F('kuold', (.80, .79, .75), rough=.85), flare=.05, sleeve=1.0)
+    p.robe(.40, F('kuold', (.80, .79, .75), rough=.85), flare=.05, sleeve=1.0, neck=.018)
     p.save(D.covered(p))
 
 
 def girl():
     p = Per('girl', 'female', neutral(1.9), 33, 'wheat', 'child', height=.2, weight=.5).head('ponytail01', shoe='shoes02')
     p.salwar(F('slgi', (.75, .70, .62)), ease=.014, hem=.10)
-    p.robe(.42, F('frock', (.72, .30, .045), (.85, .75, .55), 'print', scale=1.4), flare=.36, sleeve=.45)
+    p.robe(.42, F('frock', (.72, .30, .045)), flare=.16, sleeve=.34, fitted=True)
+    BORDER['frock'] = ((.80, .68, .46), .030, .014)
     p.save(D.covered(p, arms=False))
 
 
@@ -109,8 +145,8 @@ CAST = dict(
     m_shirt=lambda: suit('m_shirt', 11, 'male_casualsuit01', 'brown', 'short01', 'shoes06', beard=.85, muscle=.55, weight=.55),
     boy=lambda: suit('boy', 25, 'male_casualsuit04', 'brown', 'short02', 'shoes04', (.95, .62, .25), True, out=1.3, age='child', height=.3, weight=.5),
     f_saree2=lambda: saree('f_saree2', 42, (.36, .05, .16), tone='brown', hair='elvs_french_braid_variation', height=.5, weight=.55),
-    f_kurta=lambda: kurta('f_kurta', 21, (.050, .19, .18), (.62, .40, .10), (.70, .62, .45), height=.55),
-    f_abaya_walk=lambda: abaya('f_abaya_walk', 14, (.010, .011, .016), (.40, .21, .18), height=.55, weight=.55),
+    f_kurta=lambda: kurta('f_kurta', 21, (.050, .19, .18), GOLD, (.70, .62, .45), height=.55),
+    f_abaya_walk=lambda: abaya('f_abaya_walk', 14, (.010, .011, .016), (.070, .165, .185), height=.55, weight=.55),
     girl=girl, m_mundu=m_mundu,
     m_stripe=lambda: suit('m_stripe', 23, 'male_casualsuit03', 'brown', 'short02', 'shoes05', beard=.95, muscle=.6, weight=.55, height=.62),
     f_kurta_h=lambda: kurta('f_kurta_h', 22, (.36, .045, .10), None, (.62, .55, .45), (.60, .52, .42), tone='fair', height=.5),
@@ -228,7 +264,12 @@ def relative(M, M0):
     return R[..., :3, :]  # MakeHuman's own axes are the ones of three.js: x left, y up, z forward
 
 
-# ---------------------------------------------------------------- one person -> corners with colour, normal and bones
+# ---------------------------------------------------------------- one person -> points with colour, normal and bones
+TROUSER_HEM = {'boy': .085}  # cut off at this height, where the suit hides the shoes
+SHOES = dict(m_shirt=((.050, .028, .016), .022), boy=((.30, .035, .030), .018), girl=((.22, .030, .060), .016), m_stripe=((.090, .045, .022), .024), m_tee=((.55, .55, .56), .026))  # upper, height of the sole; the others keep their black leather
+SOLE = (.030, .028, .026)
+
+LEVELS = (12000, 2600, 700)  # triangles from close up to far away; children have fewer
 PLAIN = {}
 
 
@@ -257,15 +298,39 @@ def plain(m, what='colour'):
 
 def baked(o, name):
     me = o.data
-    a = me.color_attributes.get(name) or me.color_attributes.new(name, 'FLOAT_COLOR', 'CORNER')
+    a = me.color_attributes.get(name) or me.color_attributes.new(name, 'FLOAT_COLOR', 'POINT')
     me.color_attributes.active_color = a
     bpy.ops.object.select_all(action='DESELECT')
     o.select_set(True)
     bpy.context.view_layer.objects.active = o
     bpy.ops.object.bake(type='EMIT', target='VERTEX_COLORS')
-    c = np.empty(len(me.loops) * 4, 'f4')
+    c = np.empty(len(me.vertices) * 4, 'f4')
     me.color_attributes[name].data.foreach_get('color', c)
     return c.reshape(-1, 4)[:, :3]
+
+
+def bordered(V, F_, lower, width):
+    """cloth with a border along its open edges: points (new ones along the inner edge of the border), triangles, and which points belong to the border"""
+    from scipy.spatial import cKDTree
+    e, c = D.edges(F_)
+    a, b = V[e[c == 1][:, 0]], V[e[c == 1][:, 1]]
+    rim = np.concatenate([a + (b - a) * t for t in np.arange(0, 1, .2)])
+    d, i = cKDTree(rim).query(V)
+    q = np.c_[V, d - np.where(rim[i, 2] < V[:, 2].min() + .2, lower, width)]
+    q, F_ = D.split(q, F_, q[:, 3])
+    return q[:, :3], F_, q[:, 3] < 1e-4
+
+
+def seam(q, t, edge, colour):
+    """the border becomes a piece of its own, with its own points along the seam: its colour does not run into the cloth, and the simpler levels keep it"""
+    gold = edge[t].all(1)
+    own = np.unique(t[gold])
+    to = np.zeros(len(edge), 'i8')
+    to[own] = np.arange(len(own)) + len(edge)
+    q = {a: np.concatenate([v, v[own]]) for a, v in q.items()}
+    q['col'][len(edge):] = colour
+    q['group'][len(edge):] += 1
+    return q, np.where(gold[:, None], to[t], t)
 
 
 def weights(p, name, V, kind, W):
@@ -329,6 +394,7 @@ def dress(name):
 
 
 def person(name):
+    """somebody dressed: the person, and a dict of points, normals, triangles, part of each triangle, names of the parts, colour, how solid (hair), bone shares, group (a number per garment and border)"""
     (p, hide), W_ = dress(name)
     keep = ~p.dele[H.BF].any(1)
     if hide is not None:
@@ -337,103 +403,136 @@ def person(name):
     parts = [(H.zup(p.V), [H.BF[keep]], H.BUV[H.BU[keep]].reshape(-1, 2), skin, 1)] + p.parts
     body = B.beard(p.P) * p.k.get('beard', 0)
     W_ = [H.WB] + W_
-    P, N, Col, W, T, I = [], [], [], [], [], []
+    out = {k: [] for k in ('pos', 'nor', 'tri', 'mat', 'col', 'alpha', 'bones', 'group')}
     k, at = 0, 0
     for j, (V, Fs, U, m, sub) in enumerate(parts):
-        proxy = sub or m.name.startswith(('hair', 'brow', 'eye', 'shoe', 'cloth')) or j == 0
-        me = mesh_data(f'{name}_{j}', V, Fs, uv=U, mats=[m], attrs={'beard': body} if j == 0 else None)
-        me.calc_loop_triangles()
-        n = len(me.loop_triangles)
-        f, lo = np.empty(n * 3, 'i4'), np.empty(n * 3, 'i4')
-        me.loop_triangles.foreach_get('vertices', f)
-        me.loop_triangles.foreach_get('loops', lo)
-        f = f.reshape(-1, 3)
-        cn = np.empty(len(me.loops) * 3, 'f4')
-        me.corner_normals.foreach_get('vector', cn)
-        o = bpy.data.objects.new(me.name, me)
-        bpy.context.scene.collection.objects.link(o)
-        plain(m)
-        c = baked(o, 'plain')[lo].reshape(-1, 3, 3)
-        ok = np.ones(n, bool)
-        if plain(m, 'holes'):
-            ok = baked(o, 'holes')[lo].reshape(-1, 3, 3)[..., 0].mean(1) > (.5 if m.name.startswith('hair') else .34)
+        V, label = np.asarray(V), m.name.split('.')[0]
         proxied = k < len(W_) and W_[k].shape[0] == len(V)
+        if label in BORDER:
+            V, t, edge = bordered(V, np.concatenate(Fs), *BORDER[label][1:])
+            Fs, U = [t], D.cyl_uv(V)
         if proxied:
             w = weights(p, name, V, 'body', W_[k])
             k += 1
         else:
-            w = weights(p, name, (V, f), 'robe' if V[:, 2].min() < D.joint(p, 'upperleg01.L')[2] - .1 and np.ptp(V[:, 2]) > .45 else 'cloth', None)
-        # one colour and one normal per point
-        col, nor, k_ = np.zeros((len(V), 3)), np.zeros((len(V), 3)), np.zeros(len(V))
-        cn3 = cn.reshape(-1, 3)[lo].reshape(-1, 3, 3)
-        for q in range(3):
-            np.add.at(col, f[ok][:, q], c[ok][:, q])
-            np.add.at(nor, f[ok][:, q], cn3[ok][:, q])
-            np.add.at(k_, f[ok][:, q], 1)
-        used = np.unique(f[ok])
+            w = weights(p, name, (V, np.concatenate(Fs)), 'robe' if V[:, 2].min() < D.joint(p, 'upperleg01.L')[2] - .1 and np.ptp(V[:, 2]) > .45 else 'cloth', None)
+        # only the points in use; the finer mesh gets the bones of the points around
+        used = np.unique(np.concatenate([f.ravel() for f in Fs]))
         to = np.zeros(len(V), 'i8')
-        to[used] = np.arange(len(used)) + at
-        at += len(used)
-        P.append(np.asarray(V)[used])
-        N.append(nor[used] / np.maximum(np.linalg.norm(nor[used], axis=1, keepdims=True), 1e-9))
-        Col.append(col[used] / k_[used][:, None])
-        W.append(w[used])
-        I.append(to[f[ok]])
-        kind = 0 if j == 0 else 1 if m.name.startswith('hair') else 2 if m.name.startswith(('brow', 'eye')) else 3
-        T.append(np.full(int(ok.sum()), kind))
+        to[used] = np.arange(len(used))
+        more = {f'bone{i}': w[used, i] for i in range(len(KEEP))}
+        if j == 0:
+            more['beard'] = body[used]
+        me = mesh_data(f'{name}_{j}', V[used], [to[f] for f in Fs], uv=U, mats=[m], attrs=more)
+        if sub:
+            me = B.subdiv(me, sub)
+        n = len(me.vertices)
+        get = lambda what, a, v: (what.foreach_get(a, v), v)[1]
+        me.calc_loop_triangles()
+        q = dict(pos=get(me.vertices, 'co', np.empty(n * 3, 'f4')).reshape(-1, 3), nor=get(me.vertex_normals, 'vector', np.empty(n * 3, 'f4')).reshape(-1, 3),
+                 bones=np.stack([get(me.attributes[f'bone{i}'].data, 'value', np.empty(n, 'f4')) for i in range(len(KEEP))], 1))
+        t = get(me.loop_triangles, 'vertices', np.empty(len(me.loop_triangles) * 3, 'i4')).reshape(-1, 3)
+        o = bpy.data.objects.new(me.name, me)
+        bpy.context.scene.collection.objects.link(o)
+        plain(m)
+        q['col'] = baked(o, 'plain')
+        q['group'] = np.full((n, 1), 2. * j, 'f4')
+        if label == 'shoe' and name in SHOES:  # laces and seams are finer than the points
+            q['col'][:] = np.where(q['pos'][:, 2:] < q['pos'][:, 2].min() + SHOES[name][1], SOLE, SHOES[name][0])
+        q['alpha'] = baked(o, 'holes')[:, :1] if plain(m, 'holes') else np.ones((n, 1), 'f4')
         bpy.data.objects.remove(o)
-        log('  ', name, m.name, 'points', len(V), 'triangles', len(f), 'with bones of the body' if proxied else 'loose')
-    P, N, Col, W, T, I = (np.concatenate(v) for v in (P, N, Col, W, T, I))
-    return p, P, N, Col, W, I, T
+        if label in BORDER:
+            q, t = seam(q, t, edge[used], BORDER[label][0])
+            n = len(q['pos'])
+        if label == 'cloth' and name in TROUSER_HEM:
+            size, below = np.cumsum([v.shape[1] for v in q.values()]), TROUSER_HEM[name] - q['pos'][:, 2]
+            all_, t = D.split(np.c_[np.concatenate(list(q.values()), 1), below], t, below)
+            t = t[all_[t, -1].mean(1) < 0]
+            q, n = dict(zip(q, np.split(all_, size, 1))), len(all_)
+        for a, v in q.items():
+            out[a].append(v)
+        out['tri'].append(t + at)
+        out['mat'].append(np.full(len(t), j))
+        at += n
+        log('  ', name, m.name, 'points', len(V), '->', n, 'triangles', len(t), 'with bones of the body' if proxied else 'loose')
+    out = {k: np.concatenate(v) for k, v in out.items()}
+    return p, {**out, 'alpha': out['alpha'][:, 0], 'group': out['group'][:, 0].round().astype(int), 'lab': [m.name.split('.')[0] for *_, m, _ in parts]}
 
 
-def shade(P, N, I):
+def sky(P, N, I, bounces):
     """how much of an even sky every point sees past the rest of the body"""
-    from bl import mesh_data as md
     from lightbake import bake
     w = bpy.data.worlds.get('even') or bpy.data.worlds.new('even')
     w.use_nodes = True
     bpy.context.scene.world = w
     next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND').inputs[0].default_value = (1, 1, 1, 1)
     grey = bpy.data.materials.get('grey') or bpy.data.materials.new('grey')
-    o = bpy.data.objects.new('body', md('body', P, I, mats=[grey]))
+    o = bpy.data.objects.new('body', mesh_data('body', P, I, mats=[grey]))
     bpy.context.scene.collection.objects.link(o)
-    a = bake(P + N * .004, N, 48, bounces=2).mean(1)
+    a = bake(P + N * .004, N, 48, bounces=bounces).mean(1)
     bpy.data.objects.remove(o)
-    return np.clip(a / np.percentile(a, 98), 0, 1)
+    return a
 
 
-def reduce(p, name, P, N, Col, I, levels):
-    """fewer triangles; the head counts double"""
-    base = os.path.join(WORK, 'person_' + name)
-    neck = D.joint(p, 'neck01')
-    t = np.clip((P[:, 2] - neck[2] + .02) / .08, 0, 1)[:, None]
-    (P + (P - neck) * 1.0 * t * t * (3 - 2 * t)).astype('f4').tofile(base + '.p')
-    np.c_[N * .3, np.sqrt(np.clip(Col, 0, 1)) * 1.0].astype('f4').tofile(base + '.a')
-    I.astype('u4').tofile(base + '.i')
-    json.dump([dict(position=base + '.p', attributes=base + '.a', size=6, index=base + '.i', levels=[dict(triangles=t, error=e, out=f'{base}.{i}') for i, (t, e) in enumerate(levels)])], open(base + '.json', 'w'))
-    subprocess.run(['node', os.path.join(HERE, 'simplify.mjs'), base + '.json'], check=True)
-    return [np.fromfile(f'{base}.{i}', 'u4').reshape(-1, 3) for i in range(len(levels))]
+def shade(P, N, I, kind):
+    a = sky(P, N, I, 2)
+    a = np.clip(a / np.percentile(a, 98), 0, 1)
+    # cloth lets some of the light around it through: the inside of narrow folds is never black
+    from scipy.spatial import cKDTree
+    i = np.nonzero(kind == 6)[0]
+    d, n = cKDTree(P[i]).query(P[i], k=32, distance_upper_bound=.09)
+    ok = np.isfinite(d)
+    a[i] = np.maximum(a[i], .55 * np.where(ok, a[i][np.where(ok, n, 0)], 0).sum(1) / ok.sum(1))
+    return a
+
+
+def simpler(bodies):
+    """cleaned bodies -> for each: points from the most to the least important, and the triangles of the three levels"""
+    store, base = tidy.Store(), os.path.join(WORK, 'people_')
+    J = {n: store.body(b, [n]) for n, b in bodies.items()}
+    open(base + 'src.bin', 'wb').write(b''.join(store.parts))
+    json.dump(J, open(base + 'src.json', 'w'))
+    subprocess.run(['node', os.path.join(HERE, '..', 'live3d', 'people_lod.mjs'), base + 'src', base + 'lod', ','.join(map(str, LEVELS))], check=True)
+    raw, L = open(base + 'lod.bin', 'rb').read(), json.load(open(base + 'lod.json'))
+    get = lambda q, t: np.frombuffer(raw, t, q[1], q[0])
+    return {n: dict(pos=get(l['pos'], '<f4').reshape(-1, 3), nor=get(l['nor'], '<f4').reshape(-1, 3), kind=get(l['kind'], '<u4'), col=get(l['outfits'][0]['col'], '<f4').reshape(-1, 3),
+                    source=get(l['from'], '<u4'), points=l['verts'], levels=[get(q, '<u4').reshape(-1, 3) for q in l['idx']]) for n, l in L.items()}
+
+
+def spread(P, group, m, *values):
+    """values of the first m points: the mean of all points around them, of the same garment (skin under the hair must not lighten it, a scarf not the dress)"""
+    from scipy.spatial import cKDTree
+    w = np.zeros(len(P), int)
+    for h in np.unique(group):
+        i = np.nonzero(group == h)[0]
+        g = i[i < m]
+        w[i] = g[cKDTree(P[g]).query(P[i])[1]] if len(g) else m
+    n = np.maximum(np.bincount(w, minlength=m + 1)[:m], 1)
+    return [np.stack([np.bincount(w, v[:, c], m + 1)[:m] / n for c in range(v.shape[1])], 1) for v in values]
 
 
 def main(names):
     out, near = WebFile('people'), WebFile('people-near')
     B_, info = [], {}
     still = undump('people_place') if os.path.exists(os.path.join(WORK, 'people_place.json')) else {}  # from people_light.py
-    frames = 0
+    frames, who, bodies, shares, groups = 0, {}, {}, {}, {}
     for name in names:
-        p, P, N, Col, W, I, T = person(name)
-        levels = reduce(p, name, P, N, Col, I, [(7600, .008), (2300, .05), (700, .15)])
-        used = np.unique(np.concatenate([l.ravel() for l in levels]))
-        to = np.zeros(len(P), 'i8')
-        to[used] = np.arange(len(used))
-        P, N, Col, W = P[used], N[used], Col[used], W[used]
-        A = shade(P, N, to[levels[0]])
+        who[name], q = person(name)
+        solid = q['alpha'][q['tri']].mean(1) > .45
+        ao = sky(q['pos'], q['nor'], q['tri'][solid & ~np.isin(q['mat'], [i for i, l in enumerate(q['lab']) if l == 'brow'])], 0)
+        bodies[name] = tidy.prepare(name, q['pos'], q['nor'], q['tri'], q['mat'], q['lab'], ao / np.percentile(ao, 99), q['alpha'], [q['col']], layers=1)
+        shares[name], groups[name] = (q[a][bodies[name]['source']] for a in ('bones', 'group'))
+        log(name, 'triangles', len(q['tri']), '->', len(bodies[name]['tri']))
+    for name, l in simpler(bodies).items():
+        p, P, N, Col, kind, levels = who[name], l['pos'], l['nor'], l['col'], l['kind'], l['levels']
+        W, group = shares[name][l['source']], groups[name][l['source']] * 10 + kind
+        A = shade(P, N, levels[0], kind)
         o = np.argsort(-W, 1)[:, :4]
         w = np.take_along_axis(W, o, 1)
         w = np.round(w / w.sum(1, keepdims=True) * 255)
         w[:, 0] += 255 - w.sum(1)
         M0, V0 = bones(p, p.k and neutral_of(p))
+        sole = max(0, -P[kind == 5][:, 2].min()) if (kind == 5).any() else 0  # the bare foot stands on the ground: with shoes everybody is a little taller
         clips = {}
         for clip, (n, seconds, pose) in CLIPS[name].items():
             Ms, foot = [], []
@@ -452,18 +551,18 @@ def main(names):
                 q = (a > .14) & (a < .42)
                 clips[clip]['metres'] = round(float(-np.polyfit(a[q], z[q], 1)[0]), 3)
             frames += n
-            B_.append(np.array(Ms))
+            B_.append(np.array(Ms) + [[0, 0, 0, 0], [0, 0, 0, sole], [0, 0, 0, 0]])
         T3 = lambda v: np.stack([v[:, 0], v[:, 2], -v[:, 1]], -1)
         # MakeHuman looks along +z, which is three.js +z as well: Blender's -y
         P3, N3 = T3(P), T3(N)
-        for i, l in enumerate(levels):
-            u, l_ = np.unique(l, return_inverse=True)
-            u = to[u]
-            (out if i else near).mesh(f'{name}.{i}', dict(position=(np.round(P3[u] / 1e-4), 'i2'), normal=(oct8(N3[u]), 'i1', True), colour=(np.round(np.sqrt(np.clip(np.c_[Col[u], A[u]], 0, 1)) * 255), 'u1', True), bone=(o[u], 'u1'), weight=(w[u], 'u1', True)), index=l_.ravel())
+        for i, t in enumerate(levels):
+            m = l['points'][i]
+            c, a = spread(P, group, m, Col, A[:, None]) if i else (Col, A[:, None])
+            (out if i else near).mesh(f'{name}.{i}', dict(position=(np.round(P3[:m] / 1e-4), 'i2'), normal=(oct8(N3[:m]), 'i1', True), colour=(np.round(np.sqrt(np.clip(np.c_[c, a], 0, 1)) * 255), 'u1', True), bone=(o[:m], 'u1'), weight=(w[:m], 'u1', True)), index=t.ravel())
         info[name] = dict(clips=clips, tall=round(float(P3[:, 1].max()), 2))
         if name in still:
             info[name]['light'] = still[name]
-        log(name, 'corners', len(P), 'triangles', [len(l) for l in levels], clips)
+        log(name, 'points', len(P), 'triangles', [len(t) for t in levels], clips)
     M = np.concatenate(B_)  # frames x bones x 3 x 4
     assert np.abs(M[..., 3]).max() < 4, 'a move of more than 4 m'
     out.raw('bones', dict(m=(np.round(M * np.array([32000, 32000, 32000, 8000]) / np.array([1.02, 1.02, 1.02, 1])).reshape(len(M) * len(KEEP), 12), 'i2')))
@@ -491,5 +590,5 @@ if __name__ == '__main__':
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'
     sc.cycles.device = 'CPU'
-    sc.cycles.samples = 1
+    sc.cycles.samples = 4
     main(sys.argv[1:] or list(CAST))

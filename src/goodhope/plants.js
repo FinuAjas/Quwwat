@@ -8,14 +8,14 @@ import { viewMatrix } from '../hero/view.js';
  * Palms, hedges, flowering shrubs, pots: everything in the garden except the big trees and the grass.
  *
  * The files hold one short record per leaf (foot, middle, tip, width, how much light it gets inside its plant). From these
- * a leaf becomes 2 to 10 triangles. Lists are in random order, so plants further away use only the first part of theirs,
- * with larger leaves. Each plant knows the light from six sides where it stands, worked out offline (tools/goodhope3d);
+ * a leaf becomes 2 to 10 triangles; the smallest ones are rounded up close and plain diamonds further away. Lists are in
+ * random order, so plants further away use only the first part of theirs, with larger leaves. Each plant knows the light from six sides where it stands, worked out offline (tools/goodhope3d);
  * sun and shadows come from the scene's shadow map.
  */
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const CASTERS = 5; // layer of things that are only drawn into the sun's shadow map
 // share of the leaves, up to which distance (metres, in a picture 1080 pixels high), and which of the three trunks. The fewer leaves, the larger they are.
-const LEVELS = [[1, 15, 0], [0.6, 21, 0], [0.36, 30, 1], [0.21, 44, 1], [0.12, 72, 2], [0.07, Infinity, 2]].map(([share, reach, solid]) => ({ share, reach, solid, grow: share ** -0.4 })), NOTHING = new Float32Array(0);
+const LEVELS = [[1, 15, 0], [0.6, 21, 0], [0.36, 30, 1], [0.21, 44, 1], [0.12, 72, 2], [0.07, Infinity, 2]].map(([share, reach, solid]) => ({ share, reach, solid, grow: share ** -0.4 })), ROUND = 2, NOTHING = new Float32Array(0); // ROUND: this many levels have rounded small leaves
 
 /** How wide a leaf is along its length, and the same for the long leaflets of palms, which are folded into a V. */
 const profile = (t) => Math.sin(Math.PI * t ** 0.85) ** 0.75, strap = (t) => Math.min(1, t * 8, (1 - t) * 3 + 0.05);
@@ -34,10 +34,10 @@ function corners(most) {
 
 function build(name, meta, first, more, full) {
   const k = meta.kinds[name], lists = [first, more].filter((f) => f?.has(`leaf.${name}`)).map((f) => f.arrays(`leaf.${name}`)), S = k.scale, mats = meta.leafs.map((m) => meta.leaf[m]);
-  const total = Math.min(lists.reduce((n, l) => n + l.foot.array.length / l.foot.size, 0), Math.ceil((k.leaves ?? 0) * full)), leafEnd = new Uint32Array(total + 1), steps = (points) => (points > 4 ? FOLD[2] : full > 0.5 ? FOLD[1] : FOLD[0]);
+  const total = Math.min(lists.reduce((n, l) => n + l.foot.array.length / l.foot.size, 0), Math.ceil((k.leaves ?? 0) * full)), leafEnd = new Uint32Array(total + 1), plainEnd = new Uint32Array(total + 1), plainAt = new Uint32Array(total), steps = (points) => (points > 4 ? FOLD[2] : full > 0.5 ? FOLD[1] : FOLD[0]);
   const stems = [0, 1, 2].map((n) => (first.has(`solid.${name}.${n}`) ? first.arrays(`solid.${name}.${n}`) : null));
   let i = 0, most = stems.reduce((n, f) => n + (f ? f.at.array.length / 4 : 0), 0), ends = 0;
-  for (const l of lists) for (let j = 0; j < l.foot.array.length / l.foot.size && i < total; j++, i++) { const points = l.light.array[4 * j + 3] & 15, n = k.fold ? steps(points).length : 0; most += k.fold ? 2 + 3 * n : 2 * points - 2; ends += k.fold ? 12 * n : Math.max(1, points - 2) * 6; }
+  for (const l of lists) for (let j = 0; j < l.foot.array.length / l.foot.size && i < total; j++, i++) { const points = l.light.array[4 * j + 3] & 15, n = k.fold ? steps(points).length : 0; most += k.fold ? 2 + 3 * n : points === 3 ? 8 : 2 * points - 2; ends += k.fold ? 12 * n : Math.max(2, points - 2) * 6; }
   const list = corners(most), { At, Off, Nor, Col, Thr, Lig } = list, leafIndex = new Uint32Array(ends); let e = 0;
   const three = (a, b, c) => { leafIndex[e++] = a; leafIndex[e++] = b; leafIndex[e++] = c; };
 
@@ -95,14 +95,17 @@ function build(name, meta, first, more, full) {
       const end = put(1, 0, 0); three(c, right, end); three(l, c, end); leafEnd[i + 1] = e; continue;
     }
     const put = (u, w) => { const v = 4 * (1 - 2 * u), g = 4 * u - 1, x = mx * v + tx * g, y = my * v + ty * g, z = mz * v + tz * g; return corner(u, sx * w, sy * w, sz * w, sy * z - sz * y, sz * x - sx * z, sx * y - sy * x, l0, l1); };
-    const wide = points === 3 ? 1.25 : 1.06, start = put(0, 0); let left = start, right = start;
-    for (let n = 1; n < points - 1; n++) {
-      const u = n / (points - 1), w = profile(u) * wide, a2 = put(u, -w), b2 = put(u, w);
+    const start = put(0, 0), last = Math.max(3, points - 1); let left = start, right = start;
+    for (let n = 1; n < last; n++) {
+      const u = n / last, w = profile(u) * 1.06, a2 = put(u, -w), b2 = put(u, w);
       if (n === 1) three(start, b2, a2); else { three(left, right, b2); three(left, b2, a2); }
       left = a2; right = b2;
     }
     const end = put(1, 0); three(left, right, end); leafEnd[i + 1] = e;
+    if (points === 3) { const w = profile(0.5) * 1.25; plainAt[i] = put(0.5, -w); put(0.5, w); } // the two corners of the plain diamond
   }
+  const plain = new Uint32Array(e); let c = 0;
+  for (i = 0; i < total; i++) { const a = plainAt[i]; if (a) { plain.set([a - 6, a + 1, a, a, a + 1, a - 1], c); c += 6; } else { plain.set(leafIndex.subarray(leafEnd[i], leafEnd[i + 1]), c); c += leafEnd[i + 1] - leafEnd[i]; } plainEnd[i + 1] = c; }
   // trunks, stems and pots
   const solids = stems.map((file) => {
     if (!file) return NOTHING;
@@ -116,9 +119,9 @@ function build(name, meta, first, more, full) {
     return index.map((q) => q + base);
   });
   const attributes = Object.fromEntries(Object.entries({ aAt: At, aOff: Off, aNor: Nor, aCol: Col, aThr: Thr, aLig: Lig }).map(([key, a]) => [key, new THREE.BufferAttribute(a, 4, true)]));
-  const Index = most < 65536 ? Uint16Array : Uint32Array, leaves = new Index(leafIndex);
-  return LEVELS.map(({ share, grow, solid }) => {
-    const trunk = solids[solid], count = leafEnd[Math.min(total, Math.ceil((k.leaves ?? 0) * share))] ?? 0, I = new Index(count + trunk.length); I.set(trunk); I.set(leaves.subarray(0, count), trunk.length);
+  const Index = most < 65536 ? Uint16Array : Uint32Array;
+  return LEVELS.map(({ share, grow, solid }, n) => {
+    const trunk = solids[solid], count = (n < ROUND ? leafEnd : plainEnd)[Math.min(total, Math.ceil((k.leaves ?? 0) * share))] ?? 0, I = new Index(count + trunk.length); I.set(trunk); I.set((n < ROUND ? leafIndex : plain).subarray(0, count), trunk.length);
     const g = new THREE.InstancedBufferGeometry(); for (const key in attributes) g.setAttribute(key, attributes[key]); g.setIndex(new THREE.BufferAttribute(I, 1));
     g.userData.grow = growth(grow, part); return g;
   });
