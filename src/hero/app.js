@@ -16,6 +16,7 @@ import { capturePresets, savePosters, saveThumbs } from './capture.js';
 import { ORDER, createForest } from './forest.js';
 import { TREE_FILES, createNearTrees, noTrees } from './trees.js';
 import { createGarden } from './garden.js';
+import { createLawn } from './lawn.js';
 import { createCars } from './cars.js';
 import { createPeople } from './people.js';
 import { createDetails } from './details.js';
@@ -66,16 +67,17 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   const heightAt = createHeightSampler(site.terrain);
   const forest = await createForest({ renderer, scene, lights, heightAt });
   const hills = createHills({ scene, lights, forest, heightAt });
-  let [trees, garden, people, details, carModel, carPlaces] = await Promise.all([
+  let [trees, garden, lawn, people, details, carModel, carPlaces] = await Promise.all([
     QUALITY.treesLater ? noTrees() : createNearTrees({ renderer, forest }),
     createGarden({ renderer, forest, heightAt, sunDir: lights.sunDir }),
+    createLawn({ terrain: site.terrain, ground }),
     createPeople({ site }),
     createDetails({ site, ground }), // the play equipment and the wedding stage; before `hotspots`, which take them in
     site.file(`${LIVE}cars.glb`), json(`${LIVE}cars.json`),
   ]);
   site.dispose(); details.garlands = people.garlands;
   const cars = createCars({ model: carModel, places: carPlaces });
-  scene.add(forest.group, trees.group, garden.group, people.group, cars.group);
+  scene.add(forest.group, trees.group, garden.group, lawn.group, people.group, cars.group);
   if (site.terrain) site.terrain.renderOrder = ORDER.ground;
   site.root.getObjectByName('Parking')?.add(cars.pick);
   const motion = createMotion(); // the swings and the roundabout, and the children on them
@@ -105,7 +107,7 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
 
   const clock = new THREE.Clock();
   /** Pick the level of detail of everything for a camera position. `sight`: which trees make way when it is close to something (controls.js). */
-  function detail(cam, sight) { const t = clock.elapsedTime; forest.clear(cam, sight); cars.update(cam, share); trees.update(t, cam, share); forest.update(cam); garden.update(t, cam, share); details.update(cam, share, !!sight); people.update(t, cam, share); }
+  function detail(cam, sight) { const t = clock.elapsedTime; forest.clear(cam, sight); cars.update(cam, share); trees.update(t, cam, share); forest.update(cam); garden.update(t, cam, share); lawn.update(t, cam, share, post.picture.height, !sight); details.update(cam, share, !!sight); people.update(t, cam, share, !!sight); }
 
   // Large pictures of the trees and people in full detail follow once the scene is on screen, on phones the trees with real leaves: nobody waits for them.
   const poster = new URLSearchParams(location.search).get('poster');
@@ -178,6 +180,6 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   onProgress(1);
   const begin = () => { started(); rig.intro(); if (!still) renderer.setAnimationLoop(frame); };
   if (!slow) begin();
-  window.__hero = { obstacles, cars, people, details, forest, hills, get trees() { return trees; }, garden, ground, renderer, scene, camera, rig, lights, site, perf, heightAt, hotspots, labels, page, post, traffic, birds, fountain, water, motion, detail, partsReady };
+  window.__hero = { obstacles, cars, people, details, forest, hills, get trees() { return trees; }, garden, lawn, ground, renderer, scene, camera, rig, lights, site, perf, heightAt, hotspots, labels, page, post, traffic, birds, fountain, water, motion, detail, partsReady };
   return { onViewChange, slow, begin, complete: partsReady };
 }

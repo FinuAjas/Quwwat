@@ -166,7 +166,7 @@ const FRAG = /* glsl */`
     if (vFade > 0.0 && ign(gl_FragCoord.xy) <= vFade) discard; // the forest's photograph of this tree fills these pixels
     int vKind = int(vPart + 0.5); float alpha = 1.0, thin = 0.0, gloss = 0.0; vec3 colour = vec3(0.0), N = normalize(vN), n = N, toCam = normalize(cameraPosition - vWorld);
     if (vKind >= 8) {
-      vec4 t = texture2D(tLeaf, vUv2); alpha = leafCover(t.a, vUv2 * uSheet, vKind == 8); if (alpha < 0.08) discard;
+      vec4 t = texture2D(tLeaf, vUv2); alpha = leafCover(t.a, vUv2 * uSheet, vKind == 8); if (vKind == 9) alpha *= smoothstep(0.05, 0.30, abs(dot(N, toCam))); if (alpha < 0.08) discard; // bunches seen from the edge would be thin lines
       vec2 q = texture2D(tFacing, vUv2).rg * 2.0 - 1.0; float side = dot(N, toCam) < 0.0 ? -1.0 : 1.0;
       n = normalize(vT * q.x + vB * q.y + N * sqrt(max(1.0 - dot(q, q), 0.05))) * side; colour = t.rgb * t.rgb * uColour * vTint; thin = 0.36; gloss = 1.0;
     } else if (vKind > 0) { vec3 t = texture(tBark, vec3(vUv2, float(vKind - 1))).rgb; colour = t * t * uColour; }

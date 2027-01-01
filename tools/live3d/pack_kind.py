@@ -7,6 +7,13 @@ def put(names,v):
     for a in names: 
         if a in n: o[K==n.index(a)]=v
 put(['Road_Surface','TurningHead_Surface','Road_Markings','Road_Outside'],160); put(['Pool_Deck','Pool_Coping','Amphi_Steps','Amphi_Stage','Amphi_Seats','Amphi_Risers','Garden_Paths','Garden_Walks','Garden_Edging','Garden_Coping','Garden_Walls','TurningHead_Kerb','Road_Kerbs','Fountain_Base'],200); put(['Road_Shoulders','Road_Outside_Shoulders'],120); put(['Play_Surface','Play_Rim'],240)
+import json; from PIL import ImageDraw   # the kerbs and the asphalt that close the gaps at junctions (kerb_ends.py)
+E=json.load(open(LIVE+'raw/kerb_ends.json')); im=Image.fromarray(o); d=ImageDraw.Draw(im); px=lambda p: ((p[0]+96)/224*im.width-.5,(p[2]+84)/196*im.height-.5)
+for kind,v in(('road',160),('kerb',200)):
+    for f in E[kind]['f']:
+        q=[E[kind]['p'][i] for i in f]
+        if abs(E[kind]['n'][f[0]][1])>.5: d.polygon([px(p) for p in q],fill=v)
+o=np.array(im)
 o=median_filter(o,3); Image.fromarray(o).save(LIVE+'out/ground-kind.png',optimize=True); import os; print({int(a):int(b) for a,b in zip(*np.unique(o,return_counts=True))},os.path.getsize(LIVE+'out/ground-kind.png')//1024,'KB',o.shape)
 c=np.zeros(o.shape+(3,),'u1'); 
 for v,q in {0:(60,60,60),40:(90,200,60),80:(30,90,30),120:(180,110,60),160:(110,110,120),200:(220,210,190),240:(230,90,160)}.items(): c[o==v]=q

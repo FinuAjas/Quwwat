@@ -10,14 +10,14 @@ export const TIER = getTier();
 // high = ordinary desktops. mid = office laptops and the fastest phones: the same pictures, no glow. low = phones and weak GPUs (no bloom / blur, small pictures).
 // Ultra used 8× MSAA and a 6144² shadow map (~150 MB of GPU memory); 4× and 4096² look the same from the aerial view.
 // pixelRatio / maxPixels = the sharpest picture (pixels per page pixel / in all; performance.js makes it less sharp where that is too slow), calm = pictures per second while nobody moves the view, fine = people, cars and plants in full detail up close.
-// msaa = points per pixel for smooth edges, packed = half the memory for them (post.js), nearTrees = trees nearer than this (metres) have real branches and leaves (treesLater: as soon as the scene is on screen), treePx = size of the photographs of the others.
+// msaa = points per pixel for smooth edges, packed = half the memory for them (post.js), nearPeople = people nearer than this (metres) are in full detail, lawn = real blades of grass near the camera (lawn.js): [per square metre, all of them up to this many metres, none beyond, pieces of a blade], tufts = wild grass and ferns, nearTrees = trees nearer than this (metres) have real branches and leaves (treesLater: as soon as the scene is on screen), treePx = size of the photographs of the others.
 export const QUALITY = {
-  ultra: { pixelRatio: 2, maxPixels: 6.5e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [24, 64], shadowMapSize: 4096, cars: 7, tufts: 5200, nearTrees: 330, hillTrees: 1, fullPictures: true },
-  high: { pixelRatio: 2, maxPixels: 4.2e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [16, 48], shadowMapSize: 4096, cars: 5, tufts: 3600, nearTrees: 240, hillTrees: 0.8, fullPictures: true },
-  mid: { pixelRatio: 2, maxPixels: 2.6e6, calm: 30, msaa: 4, packed: true, bloom: false, fine: true, shadows: true, softShadows: [8, 20], shadowMapSize: 3072, cars: 4, tufts: 2400, nearTrees: 130, hillTrees: 0.6, fullPictures: true },
-  low: { pixelRatio: 2.5, maxPixels: 2.6e6, calm: 30, msaa: 4, packed: true, bloom: false, fine: false, shadows: true, shadowMapSize: 2048, cars: 3, tufts: 0, nearTrees: 330, treesLater: true, hillTrees: 0.3, treePx: 64, fullPictures: false },
+  ultra: { pixelRatio: 2, maxPixels: 6.5e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [5, 3, 4], shadowMapSize: 4096, cars: 7, tufts: 5200, lawn: [2600, 7, 36, 2], nearPeople: 27, nearTrees: 330, hillTrees: 1, fullPictures: true },
+  high: { pixelRatio: 2, maxPixels: 4.2e6, msaa: 4, bloom: true, fine: true, shadows: true, softShadows: [5, 3, 3.5], shadowMapSize: 4096, cars: 5, tufts: 3600, lawn: [2200, 6, 32, 2], nearPeople: 27, nearTrees: 240, hillTrees: 0.8, fullPictures: true },
+  mid: { pixelRatio: 2, maxPixels: 2.6e6, calm: 30, msaa: 4, packed: true, bloom: false, fine: true, shadows: true, softShadows: [4, 2, 2.5], shadowMapSize: 3072, cars: 4, tufts: 2400, lawn: [1800, 5, 28, 1], nearPeople: 27, nearTrees: 130, hillTrees: 0.6, fullPictures: true },
+  low: { pixelRatio: 2.5, maxPixels: 2.6e6, calm: 30, msaa: 4, packed: true, bloom: false, fine: false, shadows: true, shadowMapSize: 2048, cars: 3, tufts: 0, lawn: [2000, 4.5, 24, 1], nearPeople: 13, nearTrees: 330, treesLater: true, hillTrees: 0.3, treePx: 64, fullPictures: false },
 }[TIER];
-if (isLean()) Object.assign(QUALITY, { pixelRatio: 1.5, maxPixels: 1.2e6, msaa: 2, nearTrees: 0, treesLater: false });
+if (isLean()) Object.assign(QUALITY, { pixelRatio: 1.5, maxPixels: 1.2e6, msaa: 2, nearPeople: 0, nearTrees: 0, treesLater: false, lawn: null });
 
 // ---------- light, sky and colour ----------
 // Late afternoon, as in the design pictures: low warm sun from the south-west behind the camera, blue sky with golden clouds.
@@ -176,7 +176,7 @@ export const CONFIG = {
   },
   // Sun shadows on the ultra / high tiers are sharp where an object meets the ground and blur with distance from it.
   // softness = metres of blur per metre between the object and its shadow (the real sun is ~0.01; haze makes it look wider),
-  // maxBlur = widest blur in metres. Samples per tier: QUALITY.softShadows [blocker search, filter]. Phones keep plain soft shadows.
+  // maxBlur = widest blur in metres. QUALITY.softShadows = [half the side of the wide grid that looks for blockers, of the fine one, radius of the filter in dots]. Phones keep plain soft shadows.
   shadows: { softness: 0.045, maxBlur: 2.4 },
   ...LIGHT, // sky, sun, haze, forest, exposure, grade (see above)
 };

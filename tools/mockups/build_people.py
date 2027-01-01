@@ -30,7 +30,7 @@ class Per(B.Person):
         leg=getattr(s,'leg',None); room=D.reach(s,hem,**k); sh=s.shell(leg,room) if leg or s.sh is None or room>.17 else s.sh; _,v,f=D.robe(s,hem,shell=sh,coll=[leg] if leg else None,**k); s.over=(v,f)
         vv,ff=D.solid(v,f); uv=D.cyl_uv(vv); lo,hi=vv[:,2].min(),vv[:,2].max(); uv[:,1]=(vv[:,2]-lo)/(hi-lo)*.94+.0 if edge else uv[:,1]; s.raw(vv,[ff],uv,m); return s
     def mundu(s,m,hem=.05): w=s.waist(); _,v,f=D.robe(s,hem,flare=.015,top=w+.05,skirt_ease=.022,ease=.022); s.cloth(v,f,m); return s
-    def hijab(s,m,**k): _,v,f,uv=D.scarf(s,over=s.over,seed=int(s.rng.integers(99)),**k); s.cloth(v,f,m,uv=uv); return s
+    def hijab(s,m,**k): v,f,uv=D.headscarf(s,s.over,seed=int(s.rng.integers(99)),**k); s.cloth(v,f,m,uv=uv); return s
     def pallu(s,m,side=1,width=.30):
         sh=D.Shell(H.zup(s.V),extra=s.over); v,f=D.shawl(s,sh,side,ease=.016,width=width); s.cloth(v,f,m,uv=s.puv); return s
     def buttons(s,n=9,c=(.80,.56,.18)):

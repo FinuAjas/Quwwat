@@ -42,6 +42,7 @@ export function createLabels({ scene, camera, stage, hero, hotspots, onResize })
     el.innerHTML = `<span class="pin__label">${esc(name)}</span><span class="pin__stem"></span><span class="pin__dot"></span>`;
     el.setAttribute('aria-label', `Go to ${name}`);
     el.addEventListener('click', (e) => { e.stopPropagation(); hotspots.select(spot.id); });
+    css.domElement.appendChild(el); // at once, so its size is known before it shows for the first time
     const obj = new CSS2DObject(el);
     obj.center.set(0.5, 1); // stem tip sits on the anchor
     obj.position.copy(spot.anchor);
@@ -105,12 +106,12 @@ export function createLabels({ scene, camera, stage, hero, hotspots, onResize })
       l.shown = clamp(Math.min((far - d) / (FADE * k), (d - NEAR[0]) / (NEAR[1] - NEAR[0])), 0, 1);
       tmp.project(camera);
       const at = l.at = (tmp.x + 1) / 2 * w, tip = (1 - tmp.y) / 2 * h - l.tall;
-      // below the menu, at the edge of the screen and beside the map buttons the pill moves in while its stem stays on the place
+      // below the menu, at the edge of the screen and beside the map buttons the pill moves in while its stem stays on the place; a place that is itself this near the edge has no label
       l.y = tip + (l.dy = Math.round(clamp(top - tip, 0, l.tall - PILL)));
       let right = w - EDGE; for (const r of taken) if (r.x > w / 2 && r.h > r.w && l.y < r.y + r.h && l.y + PILL > r.y) right = Math.min(right, r.x - EDGE);
       l.least = Math.min(Math.max(EDGE, at - l.w + 12), at - 12); l.most = Math.max(Math.min(right, at + l.w - 12), at + 12) - l.w;
       l.x = clamp(at - l.w / 2, l.least, l.most);
-      const close = l.shown > 0.01 && tmp.z <= 1 && at >= 4 && at <= right + 4 && l.y > -PILL && l.y < h ? placed.filter((r) => hit(l, r)) : null;
+      const close = l.shown > 0.01 && tmp.z <= 1 && at >= EDGE + 12 && at <= right - 12 && l.y >= 0 && l.y + PILL <= h ? placed.filter((r) => hit(l, r)) : null; // never half a label
       if (close && (!close.length || (close.length === 1 && part(l, close[0]))) && !taken.some((r) => hit(l, r))) placed.push(l);
       else l.shown = 0;
     }

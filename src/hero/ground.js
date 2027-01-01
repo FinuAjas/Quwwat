@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG, QUALITY } from './config.js';
 import { texture } from './assets.js';
-import { LIVE } from './prefetch.js';
+import { LIVE, bitmap } from './prefetch.js';
 
 /**
  * Everything one stands or drives on: lawn, soil, forest floor, roads, kerbs, paths, decks.
@@ -41,6 +41,13 @@ export const FINE_LIGHT_GLSL = /* glsl */`
   }
   float sunShare(vec3 l) { return clamp((l.r - 1.0) / 2.4, 0.0, 1.0); }`;
 
+/** Colour of the lawn: `paint` = colour of the land there, then two cloudy noises and the fine structure at three sizes. The blades (lawn.js) take theirs from here, too. */
+export const LAWN_GLSL = /* glsl */`
+  vec3 lawnColour(vec3 paint, float noise, float dry, vec3 d, vec3 e, vec3 w) {
+    vec3 lawn = paint * vec3(0.46, 0.43, 0.33) * mix(0.88, 1.12, noise) * exp2(vec3(1.0, 0.92, 0.75) * (d.r * 1.9 + e.r * 1.5 + w.r * 1.3)) * (1.0 + (e.g + w.g) * vec3(0.30, 0.10, -0.1));
+    return mix(lawn, lawn * vec3(1.42, 1.10, 0.86), smoothstep(0.42, 0.80, dry + e.g * 0.5 + w.g * 0.4) * 0.55);
+  }`;
+
 /**
  * The picture cannot hold the shadows of cars on the move. Each pixel looks towards the sun itself: is one of the two boxes
  * (body and cabin) of a car in the way? Then only the light of the sky is left, as in the open shade of the picture. Right under
@@ -74,13 +81,16 @@ const PAVING = /* glsl */`
     return (1.0 - smoothstep(j * 0.5 - w * 0.5, j * 0.5 + w, d)) * min(1.0, j / w);
   }`;
 
-/** GLSL per material that sets `c` (colour), `h` (relief in metres), `wet` and `stairs` (it has steps). g = position on the ground, d = fine structure (lawn, forest floor, asphalt; mean 0). */
+/**
+ * GLSL per material that sets `c` (colour), `h` (relief in metres), `grain` (relief from the fine structure: metres per unit of its three parts, `soft` = how many
+ * pixels wide its slopes are), `wet` and `stairs` (it has steps). g = position on the ground, d = fine structure (lawn, forest floor, asphalt; mean 0).
+ */
 const ASPHALT = /* glsl */`
     float big = nA(g, 0.16), mid = nB(g, 1.4);
     vec3 tar = vec3(0.0385, 0.0378, 0.0370) * exp2(d.b * 2.4) * mix(0.78, 1.30, smoothstep(0.30, 0.72, big));
     tar = mix(tar, vec3(0.080, 0.068, 0.053), smoothstep(0.52, 0.80, mid) * 0.20); // dust
     tar *= 1.0 - 0.28 * smoothstep(0.56, 0.80, nA(g + 13.0, 0.42)); // oil and damp
-    h = d.b * 0.004;`;
+    grain.b = 0.006;`;
 const SURFACE = {
   Paving_Road: `${ASPHALT} c = tar;`,
   Road_Marking: `${ASPHALT}
@@ -89,20 +99,20 @@ const SURFACE = {
   Paving_Kerb: /* glsl */`
     float along = atan(-vFogWorld.z - 24.0, vFogWorld.x + 27.0) * 38.0, j = joints(vec2(along, 0.3), vec2(0.6), 0.0, 0.016), n = nB(g, 5.5);
     c = mix(vec3(0.205, 0.165, 0.130), vec3(0.265, 0.215, 0.170), hash2(stoneId)) * mix(0.82, 1.10, smoothstep(0.3, 0.7, n)) * exp2(d.b * 0.9);
-    c = mix(c, vec3(0.075, 0.070, 0.048), smoothstep(0.50, 0.75, nA(g, 0.6)) * 0.35); c = mix(c, vec3(0.045, 0.040, 0.034), j); h = d.b * 0.003;`,
+    c = mix(c, vec3(0.075, 0.070, 0.048), smoothstep(0.50, 0.75, nA(g, 0.6)) * 0.35); c = mix(c, vec3(0.045, 0.040, 0.034), j); grain.b = 0.003;`,
   Paving_Path: /* glsl */`
     float j = joints(g, vec2(0.22, 0.11), 0.5, 0.010), n = nB(g, 5.5);
     c = mix(vec3(0.27, 0.085, 0.042), vec3(0.37, 0.13, 0.065), hash2(stoneId)) * mix(0.62, 1.25, smoothstep(0.3, 0.7, n)) * exp2(d.b * 0.7);
-    c = mix(c, vec3(0.05, 0.048, 0.028), smoothstep(0.54, 0.72, nA(g, 0.6)) * 0.35); c = mix(c, vec3(0.10, 0.085, 0.07), j); h = -j * 0.004 + d.b * 0.0015; stairs = true;`,
+    c = mix(c, vec3(0.05, 0.048, 0.028), smoothstep(0.54, 0.72, nA(g, 0.6)) * 0.35); c = mix(c, vec3(0.10, 0.085, 0.07), j); h = -j * 0.004; grain.b = 0.0015; stairs = true;`,
   Paving_Stone: /* glsl */`
     float j = joints(g, vec2(0.6), 0.5, 0.012), n = nB(g, 5.5);
     c = mix(vec3(0.40, 0.355, 0.285), vec3(0.50, 0.45, 0.365), hash2(stoneId)) * mix(0.74, 1.20, smoothstep(0.3, 0.7, n)) * exp2(d.b * 0.6);
-    c = mix(c, vec3(0.05, 0.048, 0.028), smoothstep(0.54, 0.72, nA(g, 0.6)) * 0.30); c = mix(c, vec3(0.16, 0.14, 0.11), j); h = -j * 0.004 + d.b * 0.0015; stairs = true;`,
+    c = mix(c, vec3(0.05, 0.048, 0.028), smoothstep(0.54, 0.72, nA(g, 0.6)) * 0.30); c = mix(c, vec3(0.16, 0.14, 0.11), j); h = -j * 0.004; grain.b = 0.0015; stairs = true;`,
   Pool_Deck: /* glsl */`
     vec2 u = mat2(0.8829, -0.4695, 0.4695, 0.8829) * g; float j = joints(u, vec2(0.6), 0.0, 0.013), n = nB(g, 5.5);
     c = mix(vec3(0.44, 0.375, 0.285), vec3(0.64, 0.57, 0.45), hash2(stoneId)) * mix(0.88, 1.08, smoothstep(0.3, 0.7, n)) * exp2(d.b * 0.45);
     c = mix(c, vec3(0.20, 0.17, 0.12), smoothstep(0.55, 0.78, nA(g, 0.6)) * 0.30); c = mix(c, vec3(0.19, 0.16, 0.125), j);
-    wet = smoothstep(0.54, 0.70, nA(g + 5.0, 0.45)) * 0.8; c *= mix(1.0, 0.58, wet); h = -j * 0.004 + d.b * 0.001 * (1.0 - wet);`,
+    wet = smoothstep(0.54, 0.70, nA(g + 5.0, 0.45)) * 0.8; c *= mix(1.0, 0.58, wet); h = -j * 0.004; grain.b = 0.001 * (1.0 - wet);`,
   Play_Surface: /* glsl */`
     // soft floor of rubber crumbs, poured in several colours: safety zones round the equipment, a ring, dots to jump on, hopscotch (q = metres east and north of the middle)
     vec2 q = vec2(g.x + 75.0, -g.y - 31.8); float e1 = max(px * 0.7, 0.004), n = clamp((nB(g, 3.0) - 0.3) * 2.5, 0.0, 1.0);
@@ -122,18 +132,18 @@ const SURFACE = {
       float in_ = step(0.0, row) * step(row, 6.0) * step(abs(w.x), two > 0.5 ? 0.40 : 0.20), box = max(b.x, b.y) - 0.20; c = mix(c, mod(row, 2.0) < 0.5 ? cream : sky, in_ * FILL(box + 0.02)); c = mix(c, vec3(0.62), in_ * FILL(abs(box + 0.015) - 0.012)); }
     c *= mix(0.84, 1.08, n) * exp2(d.b * 0.9); c = mix(c, vec3(0.30, 0.17, 0.05), smoothstep(0.52, 0.75, nA(g, 0.5)) * 0.13); c *= 1.0 - 0.72 * FILL(spin - 1.13); // under the carousel
     { float near = 1.0 - smoothstep(0.006, 0.030, px); vec2 k = floor(g * 160.0); float r = hash2(k); c *= mix(1.0, r < 0.13 ? 0.50 : r > 0.90 ? 1.45 : 0.86 + r * 0.30, near * 0.8); } // the crumbs themselves
-    h = d.b * 0.003 + (nC(g, 90.0) - 0.5) * 0.0016;`,
+    grain.b = 0.003;`,
   Terrain: /* glsl */`
     // The same grass and leaves at three sizes (wideDetail: the largest): from every distance one of them shows, so nothing looks like cloth. Patches have ragged edges, which follow that structure.
     vec3 w = wideDetail(g); float share = vCol.g / (vCol.r + vCol.g + vCol.b + 1e-4) + (nB(g, 1.6) - 0.5) * 0.04 + (e.g + w.g) * 0.05, light = dot(vCol, vec3(0.2126, 0.7152, 0.0722)) * (0.8 + 0.4 * nB(g + 3.0, 1.1));
     float soil = 1.0 - smoothstep(0.46, 0.55, share), wood = (1.0 - smoothstep(0.055, 0.10, light)) * (1.0 - soil), n = nB(g, 0.9), dry = nA(g, 0.22);
-    vec3 lawn = vCol * vec3(0.46, 0.43, 0.33) * mix(0.88, 1.12, nB(g + 17.0, 0.45)) * exp2(vec3(1.0, 0.92, 0.75) * (d.r * 1.9 + e.r * 1.5 + w.r * 1.3)) * (1.0 + (e.g + w.g) * vec3(0.30, 0.10, -0.1));
-    lawn = mix(lawn, lawn * vec3(1.42, 1.10, 0.86), smoothstep(0.42, 0.80, dry + e.g * 0.5 + w.g * 0.4) * 0.55);
+    vec3 lawn = lawnColour(vCol, nB(g + 17.0, 0.45), dry, d, e, w);
+    float under = uLawn.y > 0.0 ? (1.0 - soil) * (1.0 - wood) * (1.0 - smoothstep(uLawn.x * 0.6, uLawn.y * 0.8, distance(cameraPosition, vFogWorld))) : 0.0; lawn *= 1.0 - 0.30 * under; // between the blades (lawn.js) it is darker, and they are the relief
     vec3 earth = mix(vec3(0.120, 0.058, 0.030), vec3(0.200, 0.110, 0.060), n) * exp2(d.g * 1.7 + e.g * 1.2 + w.g * 0.8) * (1.0 - 0.18 * smoothstep(0.4, 0.8, nB(g + 21.0, 2.6)));
     vec3 litter = mix(vec3(0.037, 0.0275, 0.0143), vec3(0.074, 0.0515, 0.0258), smoothstep(0.22, 0.78, n + (d.g + e.g) * 0.7 + w.g * 0.9)) * exp2(d.g * 1.9 + e.g * 1.5 + w.g * 1.0);
     litter = mix(litter, vec3(0.036, 0.047, 0.014) * exp2(d.r * 1.7 + e.r * 1.4 + w.r), smoothstep(0.44, 0.84, nB(g + 9.0, 0.7) + (d.r + e.r) * 0.9 + w.r * 0.8) * 0.55);
-    c = mix(mix(lawn, earth, soil), litter, wood * 0.85); d = texture2D(tDetail, g * 0.625, 1.6).rgb - 0.5; // softer: slopes from pixel to pixel would sparkle
-    h = mix(mix(d.r * 0.030, d.g * 0.014, soil), d.g * 0.030, wood);`,
+    c = mix(mix(lawn, earth, soil), litter, wood * 0.85); soft = 3.0;
+    grain = vec3(0.030 * (1.0 - soil) * (1.0 - wood) * (1.0 - under), mix(0.014 * soil, 0.030, wood), 0.0);`,
 };
 /** Bare earth along the roads: a strip over the lawn that frays towards its edges. */
 SURFACE.Ground_Shoulder = /* glsl */`
@@ -160,10 +170,10 @@ const VERT = /* glsl */`
 const FRAG = (surface, fine, wild) => /* glsl */`
   #include <common>
   #include <fog_pars_fragment>
-  uniform sampler2D tValley, tDetail; uniform vec4 uValley; uniform float uHighlight; uniform vec3 uGlow, uSun;
+  uniform sampler2D tValley, tDetail; uniform vec4 uValley; uniform float uHighlight; uniform vec3 uGlow, uSun, uLawn;
   varying vec3 vN; varying vec3 vCol; varying float vCover;
   vec3 wideDetail(vec2 g) { return texture2D(tDetail, vec2(g.x * 0.28 + g.y * 0.96, g.y * 0.28 - g.x * 0.96) * 0.046).rgb - 0.5; } // the fine structure 22 m wide
-  ${NOISE_GLSL}${fine ? FINE_LIGHT_GLSL : LIGHT_GLSL}${CAR_SHADE}${PAVING}
+  ${NOISE_GLSL}${fine ? FINE_LIGHT_GLSL : LIGHT_GLSL}${CAR_SHADE}${PAVING}${wild ? LAWN_GLSL : ''}
   void main() {
     vec2 g = vFogWorld.xz, b = (g - uValley.xy) * uValley.zw, a = (g - uRect.xy) * uRect.zw, edge = min(a, 1.0 - a);
     vec3 radiance = vec3(0.0); float inside = min(edge.x, edge.y), cover = 1.0;
@@ -176,14 +186,17 @@ const FRAG = (surface, fine, wild) => /* glsl */`
       vec3 n0 = normalize(vN), c = vec3(0.5), shine = vec3(0.0); vec2 xz = g;
       if (abs(n0.y) < 0.5) g = vec2(dot(xz, normalize(vec2(-n0.z, n0.x))), vFogWorld.y); // upright faces: along the wall and up it
       vec3 e = texture2D(tDetail, vec2(g.x * 0.8 - g.y * 0.6, g.x * 0.6 + g.y * 0.8) * 0.17).rgb - 0.5, d = texture2D(tDetail, g * 0.625).rgb - 0.5; // once more turned and larger, against repetition
-      float h = 0.0, wet = 0.0, px = length(fwidth(xz)); bool stairs = false;
+      vec3 grain = vec3(0.0), fine = d + 0.5; vec2 gx = dFdx(g) * 0.625, gy = dFdy(g) * 0.625; float h = 0.0, wet = 0.0, soft = 1.0, px = length(fwidth(xz)); bool stairs = false;
       ${surface}
       vec3 l = carShade(groundLight(xz + n0.xz * 0.05), vFogWorld); // the side of a kerb takes the light of the ground at its foot
       if (stairs && abs(n0.y) < 0.5) { vec3 sky = min(l, vec3(0.80, 0.76, 0.72)); l = sky * 0.55 + (l - sky) * max(dot(n0, uSun), 0.0) / uSun.y; } // the front of a step: half of the sky, and the sun only if it faces it
       float sun = sunShare(l) * (1.0 - smoothstep(0.02, 0.10, px));
       if (sun > 0.0) { // the low sun picks out every bump
         vec3 sx = dFdx(vFogWorld), sy = dFdy(vFogWorld), r1 = cross(sy, n0), r2 = cross(n0, sx); float det = dot(sx, r1);
-        vec3 n = normalize(abs(det) * n0 - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2));
+        // the slopes of the grain are looked up for this very pixel: the graphics card's own comparison of neighbours would show in blocks of four
+        vec2 at = g * 0.625, wx = gx * soft, wy = gy * soft; vec3 here = soft > 1.0 ? textureGrad(tDetail, at, wx, wy).rgb : fine;
+        float hx = dFdx(h) + dot(grain, textureGrad(tDetail, at + wx, wx, wy).rgb - here) / soft, hy = dFdy(h) + dot(grain, textureGrad(tDetail, at + wy, wx, wy).rgb - here) / soft;
+        vec3 n = normalize(abs(det) * n0 - sign(det) * (hx * r1 + hy * r2));
         l *= mix(1.0, clamp(dot(n, uSun) / max(dot(n0, uSun), 0.12), 0.25, 1.9), sun);
         if (wet > 0.0) { vec3 v = normalize(cameraPosition - vFogWorld); shine = vec3(26.0, 20.0, 14.0) * pow(max(dot(normalize(v + uSun), n0), 0.0), 900.0) * wet * sun; }
       }
@@ -194,13 +207,21 @@ const FRAG = (surface, fine, wild) => /* glsl */`
     #include <fog_fragment>
   }`;
 
+let kinds = null;
+/** What lies on top at every quarter of a metre of the site (see tools/live3d/pack_kind.py for the numbers), row by row from the north-west. Read once for all. */
+export const groundKinds = () => (kinds ??= bitmap(`${LIVE}ground-kind.png`).then((image) => {
+  const { width, height } = image, ctx = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(image, 0, 0); image.close(); const px = ctx.getImageData(0, 0, width, height).data; return { kinds: Uint8Array.from({ length: width * height }, (_, k) => px[k * 4]), width, height };
+}));
+
 export function createGround(sunDir) {
   const [x0, y0, x1, y1] = G.site, [u0, v0, u1, v1] = G.valley; // metres: x east, y north (three.js z = -y)
   const uniforms = {
     tDetail: { value: texture(`${LIVE}surface/ground-detail.webp`, { repeat: true, anisotropy: 8 }) }, tNoise: { value: texture(`${LIVE}surface/noise.webp`, { repeat: true, anisotropy: 8 }) },
     tLight: { value: texture(`${LIVE}ground-light${QUALITY.fullPictures ? '' : '-small'}.webp`, { anisotropy: 4 }) }, tValley: { value: texture(`${LIVE}ground-valley${QUALITY.fullPictures ? '' : '-small'}.webp`, { anisotropy: 4 }) },
     uRect: { value: new THREE.Vector4(x0, -y1, 1 / (x1 - x0), 1 / (y1 - y0)) }, uValley: { value: new THREE.Vector4(u0, -v1, 1 / (u1 - u0), 1 / (v1 - v0)) },
-    uGlow: { value: new THREE.Color(1, 0.7, 0.4) }, uSun: { value: sunDir }, uCars: { value: Array.from({ length: CARS }, () => new THREE.Matrix4().makeTranslation(1e5, 0, 0)) },
+    uGlow: { value: new THREE.Color(1, 0.7, 0.4) }, uSun: { value: sunDir }, uLawn: { value: new THREE.Vector3() }, // uLawn: where blades of grass stand (lawn.js)
+    uCars: { value: Array.from({ length: CARS }, () => new THREE.Matrix4().makeTranslation(1e5, 0, 0)) },
   };
   // Finer pictures of the light where one looks at things from close by; [west, south, east, north] in metres.
   const fine = Object.fromEntries(Object.entries(G.fine ?? {}).map(([k, [w, s, e, n]]) => [k, { tFine: { value: null }, uFineOn: { value: 0 }, uFine: { value: new THREE.Vector4(w, -n, 1 / (e - w), 1 / (n - s)) } }]));

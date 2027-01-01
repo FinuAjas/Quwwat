@@ -102,6 +102,18 @@ console.log('structures: triangles', before, '->', after);
   const out = new Uint16Array(n * 4); C.forEach((c, i) => out.set(c.map((v) => Math.round(v * 65535)), i * 4));
   part.setAttribute('COLOR_0', doc.createAccessor().setBuffer(buffer).setArray(out).setType('VEC4').setNormalized(true)); console.log('strips of earth: ends', ends);
 }
+{ // kerbs that stop short at junctions go on until they meet, with a low wall where one road lies higher (kerb_ends.py)
+  const E = JSON.parse(fs.readFileSync(D + 'raw/kerb_ends.json')), acc = (arr, type) => doc.createAccessor().setBuffer(buffer).setArray(arr).setType(type), roads = nodes.get('Road_Kerbs').getParentNode();
+  const moved = (list, m, t = [0, 0, 0]) => list.map(([x, y, z]) => [m[0] * x + m[3] * y + m[6] * z + t[0], m[1] * x + m[4] * y + m[7] * z + t[1], m[2] * x + m[5] * y + m[8] * z + t[2]]);
+  for (const [name, kind] of [['Road_Kerbs', 'kerb'], ['Road_Surface', 'road']]) { // added to what is there
+    const node = nodes.get(name), { r, t } = inv(node.getWorldMatrix()), part = node.getMesh().listPrimitives()[0], P = [], N = [], from = part.getAttribute('POSITION'), dir = part.getAttribute('NORMAL'), idx = part.getIndices(), n = from.getCount();
+    for (let i = 0; i < n; i++) { P.push(...from.getElement(i, [])); N.push(...dir.getElement(i, [])); }
+    const I = idx ? [...idx.getArray()] : Array.from({ length: n }, (_, i) => i); I.push(...E[kind].f.flat().map((i) => i + n)); P.push(...moved(E[kind].p, r, t).flat()); N.push(...moved(E[kind].n, r).flat());
+    part.setIndices(acc(P.length / 3 > 65535 ? new Uint32Array(I) : new Uint16Array(I), 'SCALAR')).setAttribute('POSITION', acc(new Float32Array(P), 'VEC3')).setAttribute('NORMAL', acc(new Float32Array(N), 'VEC3'));
+  }
+  const { r, t } = inv(roads.getWorldMatrix()), walls = doc.createPrimitive().setMaterial(material('Paving_Stone')).setIndices(acc(new Uint16Array(E.wall.f.flat()), 'SCALAR')).setAttribute('POSITION', acc(new Float32Array(moved(E.wall.p, r, t).flat()), 'VEC3')).setAttribute('NORMAL', acc(new Float32Array(moved(E.wall.n, r).flat()), 'VEC3'));
+  roads.addChild(doc.createNode('Road_Bank_Walls').setMesh(doc.createMesh('Road_Bank_Walls').addPrimitive(walls)).setExtras({ receiveShadow: true })); console.log('kerbs: triangles added', E.kerb.f.length + E.road.f.length + E.wall.f.length);
+}
 for (const n of root.listNodes()) if (/^(Rocks_|People_|Cars_)/.test(n.getName()) && n.getMesh()) n.dispose(); // delivered separately
 for (const n of root.listNodes()) { // the play equipment too (export_details.mjs); what moves stays as an empty node that turns, for the detailed parts to hang on
   if (/^Play_(Red|Blue|Green|Yellow|Steel)$/.test(n.getName())) n.dispose();

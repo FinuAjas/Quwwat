@@ -6,7 +6,7 @@ import sys,os,json,glob,math; import numpy as np; from scipy.spatial import cKDT
 D=LIVE; P=D+'raw/people/'; files=sorted(f[:-4] for f in os.listdir(P) if f.endswith('.npz')); bases=[f for f in files if '.' not in f]; 
 if len(sys.argv)>1: bases=[b for b in bases if b in sys.argv[1:]]
 HAIR=np.array([.030,.019,.012]); CHECKED=('m_photo','m_stripe','s_m2','c_m2A','c_m2B'); PICTURE=('boy','s_boy','k_reach','k_slide','k_cheer_b','k_run_b','k_sit_b','k_ride_b','k_swing_b','m_tee'); TROUSERS=np.array([(.070,.127,.240),(.360,.255,.140),(.080,.082,.092),(.034,.048,.095)])   # jeans, beige, grey, dark blue
-PRINT=dict(silk=(.022,.6),sher=(.022,.6),lehe=(.022,.6),veil=(.022,.6),frock=(.035,.45),ku=(.035,.45))   # part of the clothes: metres, share of the mean colour
+PRINT=dict(silk=(.030,.8),sher=(.030,.8),lehe=(.030,.8),veil=(.030,.8),frock=(.060,.9),ku=(.060,.9))   # part of the clothes: metres, share of the mean colour. Any less, and a small print turns into large stains
 J={}; B=[]; at=0
 def put(a):
     global at
@@ -63,6 +63,7 @@ for b in bases:
         ids=np.unique(tri[mat==q]); n=len(ids)//2
         if len(ids)%2 or n<9: continue
         a,c_=ids[:n],ids[n:]; d=np.linalg.norm(pos[a]-pos[c_],axis=1)
+        if ao[c_].mean()>ao[a].mean(): a,c_=c_,a   # the outer one is the one that sees the sky, whichever way the cloth was made
         if np.median(np.abs(d-.0025))<.0004: inner[c_]=True
         else: print('  not doubled',b,l,np.median(d).round(4))
         if str(l).startswith(('frock','ku')): soft[ids]=True

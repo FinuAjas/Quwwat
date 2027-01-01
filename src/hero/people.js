@@ -12,10 +12,12 @@ import { container, unpack } from './packed.js';
  * lit by the scene's sun, and whoever stands in the shade of a tree or of a neighbour really is in the shade.
  *
  * Three levels of detail: `people.bin` has the middle and the far one for every device, `people-near.bin` the full one,
- * which desktops fetch once the scene is on screen. People are drawn in groups of about ten that share a level.
+ * which desktops fetch once the scene is on screen, phones when the camera gets near somebody. People are drawn in groups
+ * of about ten that share a level.
  */
 const K = CONFIG.unit;
-const REACH = QUALITY.fine ? [27, 75] : [0, 42]; // metres from the camera: full detail nearer than the first, far detail beyond the second
+const REACH = [QUALITY.nearPeople, QUALITY.fine ? 75 : 55]; // metres from the camera: full detail nearer than the first, far detail beyond the second
+const FETCH = 11; // phones fetch the full detail this many metres before they need it
 const CLAPS = 1.7; // per second
 const ZONES = { play: 'recreation-zone', swing0: 'recreation-zone', swing1: 'recreation-zone', riders: 'recreation-zone', wedding: 'amphitheater', decor: 'amphitheater', pool: 'swimming-pool', prayer: 'prayer-hall' };
 const RIDES = { swing0: 'Play_Swing_0', swing1: 'Play_Swing_1', riders: 'Play_Roundabout' }; // groups that move with a part of the playground
@@ -160,21 +162,22 @@ export async function createPeople({ site }) {
   group.updateMatrixWorld(true);
 
   const last = new THREE.Vector3(Infinity, 0, 0); let dirty = true, seen = 1;
-  /** `share` of the usual distances: less on slow devices. */
-  function update(t, camera, share = 1) {
+  /** `share` of the usual distances: less on slow devices. `visiting`: a visitor looks, this is not a picture for a gallery. */
+  function update(t, camera, share = 1, visiting = false) {
     if (!reducedMotion) uniforms.uTime.value.set(t % 3600, 1);
     if (!dirty && camera.position.distanceToSquared(last) < 1 && share === seen) return;
     last.copy(camera.position); dirty = false; seen = share;
     for (const s of sets.values()) {
-      const d = s.box.distanceToPoint(last) / share, want = d < REACH[0] ? 0 : d < REACH[1] ? 1 : 2, use = s.levels[want] ? want : 1;
+      const d = s.box.distanceToPoint(last) / share; if (visiting && !coming && s.list && REACH[0] && d < REACH[0] + FETCH && !navigator.connection?.saveData) fetchNear().catch((err) => console.warn('A part for close views could not be loaded', err));
+      const want = d < REACH[0] ? 0 : d < REACH[1] ? 1 : 2, use = s.levels[want] ? want : 1;
       s.levels.forEach((m, l) => { if (m) m.visible = l === use && !(garlands.hidden && s.levels === garland); });
     }
   }
 
+  let coming = false;
   /** Full detail for close views; built a group at a time so the page keeps running smoothly. */
-  async function loadNear() {
-    if (!REACH[0]) return;
-    const { info: near, data: full } = await container('people-near'), made = new Map();
+  async function fetchNear() {
+    coming = true; const { info: near, data: full } = await container('people-near'), made = new Map();
     const body = (k) => { if (!made.has(k)) { const b = near.bodies[k]; made.set(k, { pos: new Int16Array(unpack(full, b.pos)), idx: b.idx[3] === 4 ? new Uint32Array(unpack(full, b.idx)) : new Uint16Array(unpack(full, b.idx)), n: b.pos[2] }); } return made.get(k); };
     for (const s of sets.values()) {
       if (!s.list) continue;
@@ -183,5 +186,5 @@ export async function createPeople({ site }) {
       await new Promise((r) => setTimeout(r, 0));
     }
   }
-  return { group, update, loadNear, garlands, sets, material };
+  return { group, update, async loadNear() { if (QUALITY.fine) await fetchNear(); }, garlands, sets, material };
 }
