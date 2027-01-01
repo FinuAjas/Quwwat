@@ -48,7 +48,7 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
     const s = level === null ? 0 : ((CONFIG.highSun.intensity / Math.PI) * (CONFIG.highSun.position[1] / Math.hypot(...CONFIG.highSun.position)) + 0.95 * CONFIG.unit); shell.uniforms.uCutLight.value = s; if (rooms) rooms.uniforms.uCutLight.value = s;
   }
   /** Which storey shows its real rooms, and which flat the visitor is in (nobody else stands on its balconies). */
-  function storey(level, flat = null) { renderer.localClippingEnabled = level !== null; shell.uniforms.uStorey.value.set(...(level === null ? [-9, -8] : [floorHeight(level) - 0.05, floorHeight(level) + 2.95])); glass.uniforms.uMirror.value = level === null ? 1 : 0.3; glass.through(level !== null && flat === null ? 0.55 : 0); glass.inside(flat !== null); windows.leaveOut(level, flat === LOBBY); shell.furnish(level, flat === LOBBY); people.leaveOut(level, flat); soften(flat === null ? undefined : CONFIG.roomShadows); }
+  function storey(level, flat = null) { renderer.localClippingEnabled = level !== null; shell.uniforms.uStorey.value.set(...(level === null ? [-9, -8] : [floorHeight(level) - 0.05, floorHeight(level) + 2.95])); glass.uniforms.uMirror.value = level === null ? 1 : 0.3; glass.through(level !== null && flat === null ? 0.55 : 0); glass.inside(flat !== null); windows.leaveOut(level, flat === LOBBY); shell.furnish(level, flat === LOBBY, flat === null); people.leaveOut(level, flat); soften(flat === null ? undefined : CONFIG.roomShadows); }
   const near = (v) => { if (camera.near !== v) { camera.near = v; camera.updateProjectionMatrix(); } };
   /** The furnished floor; false if it cannot be loaded. */
   async function need() {

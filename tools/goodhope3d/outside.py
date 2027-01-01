@@ -1,6 +1,7 @@
 """The outside scene for working out light: building, ground, garden, trees all round, parked cars, furnished rooms."""
 import bpy
 import numpy as np
+import lettering
 from common import *
 from bl import col, instances
 from shell import stage
@@ -52,6 +53,7 @@ def build(rooms=True, trees=True, cars=True, light=True):
     w = stage()
     w.building()
     w.ground()
+    lettering.replace()
     w.index()
     w.shot.update(camclear=0, clear=[], far=1e9)
     solid_plants(w)

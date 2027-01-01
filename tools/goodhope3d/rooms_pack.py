@@ -14,6 +14,7 @@ import charts
 from common import *
 import cover
 import fringe
+import railing
 from backstairs import MATS as BACK, OLD_BAY, OLD_STAIRS, after, carve
 from webfile import WebFile, oct8, to_three
 
@@ -51,6 +52,11 @@ def reach(P, n):
     x0, y0, x1, y1 = LANDING
     low = (np.abs(P[..., 2] - 1.375) < 1e-3) & (P[..., 0] > x0 - .01) & (P[..., 0] < x1 + .01) & (P[..., 1] > y0 - .01) & (P[..., 1] < y1 + .01)
     P[..., 2] = np.where(low, 1.3625, P[..., 2])
+    # and the last step of the flight that comes up ends 1 cm before the edge of the floor and 2.5 mm under it
+    last = (np.abs(P[..., 1] - 5.74) < 1.5e-3) & (P[..., 0] > x0 - .01) & (P[..., 0] < 13.65) & (P[..., 2] > -.5) & (P[..., 2] < -.1)
+    P[..., 1] = np.where(last, 5.7505, P[..., 1])
+    edge = (np.abs(P[..., 1] - 5.75) < 1.5e-3).all(1) & (n[:, 1] < -.9)
+    P[..., 2] = np.where(edge[:, None] & (np.abs(P[..., 2] + .15) < 1.5e-3), -.154, P[..., 2])
     return P
 
 
@@ -92,6 +98,11 @@ def ceiling_border(P, n, mat):
         for i in np.flatnonzero(below & (size[:, 0] > .1) & (size[:, 1] > .1) & (np.abs(c[:, 1] - (a + b)[1] / 2) < 1)):  # the two long pieces reach a little over the others
             P[i, :, 1] += np.sign(P[i, :, 1] - (a + b)[1] / 2) * .003
     log('sides of the ceiling border that nobody sees', int(unseen.sum()), 'of', int(border.sum()))
+    # the edges of the ceilings themselves stand in the planes of the walls and would show as a dark hairline at their top; only the stairwell has open ones
+    edge = (mat == 'ceiling') & (np.abs(n[:, 2]) < .1) & (lo[:, 2] > CEIL - .005)
+    open_ = (zone(c) == 4) & ((np.abs(c[:, 1] - 5.75) < .002) & (n[:, 1] < -.9) | (np.abs(c[:, 0] - 15.03) < .002) & (n[:, 0] < -.9))
+    unseen |= edge & ~open_
+    log('edges of the ceilings inside the walls', int((edge & ~open_).sum()), 'of', int(edge.sum()))
     return P, unseen
 
 
@@ -511,6 +522,13 @@ def main():
         p = lap(p, np.array(BACK)[m])
         extra(f'back.{name}', p, n_, np.repeat([mats.index(BACK[i]) for i in m], 3), b[f'{name}.light'], sky * np.where(level, 1, .75) * (1 + .25 * p[..., 2:] / 1.84),
               uv=np.where(level, p[..., :2], np.stack([p[..., 0] + p[..., 1], p[..., 2]], -1)), turn=.37, zone=4, ground=name == 'ground')
+    # the railings of the stairs, in place of the old one
+    old = np.isin(mat, ('teak', 'black')) & (np.abs(P[..., 0] - 13.86) < .03).all(1) & (np.abs(P[..., 1] - 4.46) < 1.3).all(1)
+    lit = [railing.light(P[old & ~inner], N[old & ~inner], light[k][old & ~inner]) for k in 'AB']
+    gone |= old
+    for name, p, n_, t, m, how in railing.parts():
+        extra(name, p, n_, np.repeat([mats.index(i) for i in m], 3), *(l(p, n_) for l in lit), uv=t, turn=.37, zone=4, **how)
+    log('old handrail', int(old.sum()), 'faces, new railings', sum(len(v[1]) for v in railing.parts()))
     glass, thin = np.isin(mat, GLASS), np.isin(mat, THIN)
     w = np.flatnonzero(~gone & ~inner)
     P[w] = flush(P[w], mat[w])

@@ -30,6 +30,20 @@ forward until they are fixed.
 | Cars seen from above lost parts of their windows on phones; dark joints between the panels broke up into dots; the lower edge of the bodies was ragged | Repaired | `src/hero/cars.js`, `src/goodhope/vehicles.js` |
 | Mirrors and glass did not show the trees; foam and mirrored clouds in the pool had hard outlines; cloud edges were square; on fast screens cars and people moved at half speed | Repaired | `src/goodhope/mirrors.js`, `reflections.js`, `src/hero/water.js`, `lighting.js`, both `app.js` |
 | Mountain Courtyard: a man stood on the water of the pool, two flower pots hung over the edge of the terrace, the lift barrier stood the wrong way round and in the ground, parking lines ran over a kerb, black lines at the foot of some walls | Repaired | `src/model/structures.js`, `src/model/roads.js`, `tools/live3d/`, `public/live3d/` |
+| Good Hope, name on the tower and on the plate at the gate: streaky, crumpled letters with stepped curves. They came from a coarse picture. | Real letters: same lettering, size and place, smooth curves, their own light | `tools/goodhope3d/lettering.py` (new), `public/goodhope3d/shell.*` |
+| Good Hope, staircase: looking down one saw a black hole; slots between the storeys, at the top step and at the back door; a dark outline beside the yellow walls; a large dark patch with a stepped edge on the yellow wall beside the entrance | Closed; the wall has one even tone | `tools/goodhope3d/rooms_pack.py`, `src/goodhope/rooms.js`, `shell.js`, `public/goodhope3d/rooms.*` |
+| Good Hope, staircase: the rods of the railing hung in the air beside the steps; no railing at the second flight, the landing and the passage; no handrail on an opened floor | One handrail from storey to storey, as on the floor plan, its rods bolted to the steps; railings beside the passage | `tools/goodhope3d/railing.py` (new) |
+| Good Hope, top of the staircase: the outlines of the sign and of a window showed through the yellow wall, a dark bar across the stairs, sunlight through a wall | Gone | `src/goodhope/shell.js`, `rooms.js` |
+| Good Hope, opened floor: through the stairwell one looked down to black and to the lawn | The real stairs of the two storeys below, with their own light | `src/goodhope/rooms.js`, `shell.js`, `tour.js` |
+| Good Hope, opened floor: a hair-thin dark red dotted line in the corner of two living rooms; a thin dark mark at the top of a wall in the lobby | Gone | `src/goodhope/shell.js`, `tools/goodhope3d/rooms_pack.py` |
+| Good Hope: walls of which one half was lighter than the other, with a slanted edge between them; a black strip under the beam over the front entrance, black thresholds | One even light on each wall; these narrow faces have light of their own | `tools/goodhope3d/halves.py` (new), `shell_pack.py`, `public/goodhope3d/shell*` |
+| Good Hope: edges of windows that faded to black, wood slats with dark streaks, smudges on the back stairs and on the edges of four back balconies | The light is measured on the faces and no longer only at their corners | `tools/goodhope3d/fit.py` (new), `backstairs.py` |
+| Good Hope: gaps one could look through. Below the glass of four ground-floor windows, at eye height, the view went metres deep into the hollow building; slots under all side windows, small triangles in the balcony walls beside the yellow tower, seen from outside and from the balcony, a corner above the back door, the inner sides of railing posts | Closed. Of 48 million lines of sight from missing pieces to visitors outside and on the balconies, 7,292 went through such gaps before; now 20 do, all at single dots | `tools/goodhope3d/sight.py` (new) |
+| Good Hope: thin dotted lines down the blue fins, the tower and under slabs, where hidden wall pieces came through a wall by a millimetre; a wrong blue band over the back door | Gone | `tools/goodhope3d/charts.py`, `src/goodhope/shell.js` |
+| Good Hope: slits as thin as a hair (0.1 to 0.5 mm) across balcony floors, the roof and the tower, where cut faces did not meet exactly: rows of faint dots from near | Closed: 25 m of them in the published version, 206 m after the hidden pieces in the line above were cut away, 2 m now, with the same colour behind | `tools/goodhope3d/weld.py` (new) |
+| Both models: the slanted joints of paving, tiles and brick broke up into chains of tiny dots | Clean lines | `src/hero/ground.js`, `src/goodhope/shell.js`, `rooms.js` |
+| Both models: small dark step-shaped notches at the edge of sun patches | Gone. Things at a middle distance were counted twice, as a soft and as a crisp shadow | `src/hero/shade.js` |
+| Mountain Courtyard, in browsers that mix noise into pictures which a page reads back (Brave, private windows of Firefox and Safari): a third of the wild grass stood in other places, some of it could stand at the edge of the road | The plan of the ground is read with a margin | `src/hero/garden.js` |
 
 ### The pages: what was wrong
 
@@ -53,9 +67,9 @@ forward until they are fixed.
 | ✅ | Good Hope: 6 views, 20 places on foot, 20 rooms, 3 opened floors, near and far, at ultra or high, mid and low | looked at one by one, no faults left |
 | ✅ | Mountain Courtyard: 9 views, 12 close-ups at 6 m, each at high, mid and low | the same |
 | ✅ | Good Hope: all five storeys opened, from the front and from behind, and every balcony, the back stairs and both shafts close up | the same |
-| ✅ | Rooms before and after the last changes, picture against picture | 0 to 0.02 % of the pixels differ |
+| ✅ | Good Hope before and after the last repairs, picture against picture: 36 views on a computer, 20 on a phone | at most 1.5 % and 0.4 % of the pixels differ. The largest places looked at one by one: only what was repaired, and people who had walked on |
 | ✅ | Shadows and reflections lost on purpose, both models, computer and phone | noticed and drawn again, the same picture afterwards |
-| ✅ | All shader programs of both models at every level, through the compiler that browsers on Windows use | no errors. Getting ready takes longer than before: Good Hope 10 s of processor time instead of 8.5 s, Mountain Courtyard 9 s instead of 6 s; phone level 6.3 and 4.6 s. Browsers spread it over several cores and keep the result |
+| ✅ | All shader programs of both models at every level, through the compiler that browsers on Windows use | no errors. Getting ready takes longer than before: Good Hope 11 s of processor time instead of 8.3 s, Mountain Courtyard 9 s instead of 6 s; phone level 7.3 and 5.1 s. Browsers spread it over several cores and keep the result |
 | ✅ | All 52 pictures of the site taken again: still pictures, loading pictures, buttons, previews for shared links | show the models as they are now |
 | ✅ | Links | 547, none broken |
 | ✅ | Layout: five pages at 10 to 20 window sizes: nothing sticks out, is cut off or lies on something else | no faults |
@@ -77,15 +91,19 @@ forward until they are fixed.
 
 #### Time for one picture, published version → now (ms, drawn by the processor)
 
-| Good Hope Flats | front | from above | on foot | living room | opened floor |
-|---|---|---|---|---|---|
-| mid (960×540) | 1034 → 1152 | 1018 → 1068 | 1018 → 987 | 744 → 803 | 1806 → 1432 |
-| low (390×700) | 436 → 425 | 555 → 527 | 474 → 416 | 316 → 304 | 753 → 625 |
+| Good Hope Flats | front | from above | on foot | living room | lobby | opened floor |
+|---|---|---|---|---|---|---|
+| mid (960×540) | 1148 → 1340 | 1077 → 1283 | 1061 → 1131 | 846 → 866 | 673 → 932 | 2002 → 1563 |
+| low (390×700) | 449 → 494 | 561 → 619 | 477 → 481 | 344 → 344 | 231 → 232 | 818 → 727 |
 
 | Mountain Courtyard | aerial | main building | pool | prayer hall | south gate |
 |---|---|---|---|---|---|
 | mid (960×540) | 1155 → 1059 | 1085 → 1083 | 1005 → 1001 | 870 → 963 | 860 → 853 |
 | low (390×700) | 712 → 619 | 517 → 516 | 550 → 524 | 402 → 406 | 481 → 482 |
+
+Seen from outside, Good Hope needs up to a fifth more work than before on a computer and a tenth more on a phone: soft shadows (the
+largest part), fuller grass, a lawn with blades, real leaves on the near trees. The speed control evens this out. The lobby shows more
+of the outside than before and still costs less than any view from outside. The opened floor needs a fifth less.
 
 ### Open items (carry forward)
 

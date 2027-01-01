@@ -43,18 +43,19 @@ Run in this folder, in this order. A step can be repeated alone when nothing bef
 
 | Step | Command | Makes |
 |---|---|---|
-| 1 | `shell.py` | building and site as triangles, without faces nobody can see |
+| 1 | `shell.py` | building and site as triangles, without faces nobody can see; the two name signs as real letters (`lettering.py`) |
 | 2 | `shell_light.py`, `ground_sun.py` | light on them (long) |
-| 3 | `shell_pack.py`, `road_marks.py` | `shell.*` (building and site), `shell-light*.webp` and `shell-tone.webp` (how bright the light on its walls is, and its colour), `ground-*.webp`, `road.webp` |
+| 3 | `shell_pack.py`, `road_marks.py` | `shell.*` (building and site), `shell-light*.webp` and `shell-tone.webp` (how bright the light on its walls is, and its colour), `ground-*.webp`, `road.webp`. This is only a first version of `shell.*`: it is complete after step 9 |
 | 4 | `trees_pack.py`, `sky.py`, `around.py hills`, `around.py site`, `around.py write` | big trees, sky, hills, and what glass and cars mirror |
 | 5 | `plants_pack.py shapes`, `plants_pack.py light`, `plants_pack.py write` | garden and balcony plants, light on parked cars |
 | 6 | `grass.py` | where lawn and wild grass grow, tufts, dry leaves (the blades themselves are drawn in the browser) |
 | 7 | `walkmap.py` | where visitors can walk outside |
 | 8 | `people_light.py`, `people.py` | people and their movements |
-| 9 | `rooms.py`, `shell_rest.py`, `backstairs.py stairs`, then `shell_pack.py` again | the furnished floor; for the building: faces that step 1 missed (ends of sills and railings) or that are inside out in the approved model (edges of its openings), pieces of roof that it leaves open, and a real staircase at the back instead of its loose steps; all added to `shell.*` |
+| 9 | `rooms.py`, `shell_rest.py`, `backstairs.py stairs`, `halves.py`, then `shell_pack.py` again | the furnished floor; for the building: faces that step 1 missed (ends of sills and railings) or that are inside out in the approved model (edges of its openings), pieces of roof that it leaves open, a real staircase at the back instead of its loose steps, and one even light on walls of which step 1 had taken one half for hidden; all added to `shell.*` |
+| 9a | `sight.py`, then `fit.py`, then `weld.py` | **after every run of `shell_pack.py`**: `sight.py 60` starts 240 million lines at the faces of the approved building that `shell.*` lacks (9 min) and adds each face from which one gets out to a visitor, outside or on a balcony, so nobody looks through a gap; `fit.py` works out the light at the corners of small parts from the light on their faces (17 min); `weld.py` closes slits in walls and floors that are as thin as a hair (20 s): cut faces get the same corners as their neighbours |
 | 10 | `rooms_pictures.py` | pictures on the furniture |
 | 11 | `rooms_light.py points`, `rooms_light.py closed 192`, `rooms_light.py opened 96`, `rooms_frames.py 768`, `backstairs.py bay` | light in the rooms, with the floor closed and opened, and on the window frames (long); the lobby behind the lift and the floor under the stairs, with their light |
-| 12 | `rooms_pack.py`, `walkmap.py rooms` | `rooms*` (wall pieces are put into one plane and reach a millimetre over each other, so no daylight shows at the joints), where visitors can walk inside, and which windows they see from there. `rooms_pack.py` also gives the rugs new fringes (`fringe.py`) and makes the cover over the cut walls of an opened floor (`cover.py`, which has to run again alone after `shell_pack.py`) |
+| 12 | `rooms_pack.py`, `walkmap.py rooms` | `rooms*` (wall pieces are put into one plane and reach a millimetre over each other, so no daylight shows at the joints), where visitors can walk inside, and which windows they see from there. `rooms_pack.py` also gives the rugs new fringes (`fringe.py`), the staircase its railings (`railing.py`), and makes the cover over the cut walls of an opened floor (`cover.py`, which has to run again alone after `shell_pack.py`) |
 | 12a | `opened_light.py` | prints the numbers for `OPENED` in `src/goodhope/shell.js`, which are then copied there by hand. Only needed when the building or its light has changed |
 | 13* | `windows.py` | the rooms as seen through the windows from outside (`windows.py 29 3` only takes these two again; the numbers are those of `OPENINGS` in `src/goodhope/windows.js`) |
 | 14 | `balconies.py` | balcony furniture, and the lobby round the lift, for every floor |
@@ -73,7 +74,12 @@ the light where each plant stands). Only one side of the surroundings changed:
 - The sun is live in the browser. All other light (sky, light thrown back by walls and ground, lamps) is worked out here
   and stored as the brightness of a white wall, so colours can change without a new light run.
 - Where two pieces of wall meet, `shell_pack.py` lets them reach a millimetre over each other (`overlap` in `charts.py`) and
-  cuts away the hidden strip behind the joint (`buried`). Without this, thin dotted lines ran over the walls.
+  cuts away the hidden strip behind the joint, and the first centimetres of everything that runs into a wall from behind
+  (`buried`). Without this, thin dotted lines ran over the walls.
+- Large faces of the building take their light from a picture (`shell-light*.webp`), small ones from their corners (the number
+  `light` in `shell.bin`). Where one face shows a dark corner or a slanted edge, this light is wrong, not the surface.
+- The `shell.*` in use went through these steps one by one, in several sessions. A new run from step 1 gives the same building
+  and the same light, but some triangles are cut in another way; compare pictures before and after.
 - For the sun's shadows, the walls stand 6 cm further back than they are drawn (`sunk` in `src/goodhope/shell.js`). Without
   this, every small step in a wall left dark specks on the sunny side.
 - An opened floor is the same model, cut off 1.85 m above its floor. The stored light of the building is that of the closed

@@ -1,10 +1,14 @@
 """Light pictures for flat surfaces: finds the flat areas, lays them out in one picture, and says where in space every
 pixel of that picture lies."""
+import os
+import re
+
 import numpy as np
+import shapely
 from numba import njit
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
-from common import face_normals, log
+from common import PUBLIC, face_normals, log
 
 
 def islands(P, flat=1.5e-3):
@@ -71,11 +75,59 @@ def overlap(P, by=.001, near=.002):
     return P
 
 
-def buried(P, flat, rest, deep=.03):
-    """Side faces that go into a wall from its closed surface: their edges lie exactly in it, and there some dots of a screen show
-    the side face: thin dotted lines again. Returns what backstairs.carve does, to take their first centimetres away where the wall
-    goes on at both sides of them (beside a window, where one sees them, they stay)."""
-    from backstairs import carve
+class Hidden:
+    """Can nobody see a place? Rays run from it in all directions. None of them may leave the building, neither closed nor with one
+    of its storeys opened: cut off at that height, furnished, and with the cover over its walls (rooms.*, if step 12 has made it)."""
+    def __init__(s, P):
+        import bpy  # noqa: F401 (mathutils comes with it)
+        from mathutils.bvhtree import BVHTree
+        from webfile import Packed
+        tree = lambda T: BVHTree.FromPolygons(T.reshape(-1, 3).tolist(), np.arange(len(T) * 3).reshape(-1, 3).tolist())
+        s.states, k = [(1e9, -1e9, tree(P), None)], np.arange(128) + .5
+        up = k / 128
+        s.dome = np.c_[np.sqrt(1 - up ** 2) * np.cos(k * 2.39996), np.sqrt(1 - up ** 2) * np.sin(k * 2.39996), up]
+        if os.path.exists(os.path.join(PUBLIC, 'rooms.json')):
+            f = Packed('rooms')
+            part = {m['name']: f.read(m['name'])[2] for m in f.file['meshes'] if re.fullmatch(r'(flat|corner|frame)\.\d|back\.\w+', m['name'])}
+            for n, cover in enumerate(f.file['cover']):
+                low, cut = .6 + 3.05 * n, .6 + 3.05 * n + 1.85
+                rooms = np.concatenate([v for k, v in part.items() if k != ('back.upper' if n == 0 else 'back.ground')]) + [0, 0, low]
+                x0, y0, x1, y1 = np.array(cover).reshape(-1, 4).T / 1e3
+                s.states.append((cut, low - 6.7, tree(np.concatenate([P[P[..., 2].min(1) < cut], rooms[rooms[..., 2].min(1) < cut]])), (x0, -y1, x1, -y0)))
+
+    def __call__(s, points, axis):
+        """points beside a face that looks along this axis: are both its sides hidden?"""
+        for cut, low, tree, cover in s.states:
+            for j, p in enumerate(points[(points[:, 2] < cut) & (points[:, 2] > low)]):
+                turn = np.array([[np.cos(j), -np.sin(j), 0], [np.sin(j), np.cos(j), 0], [0, 0, 1]])
+                for side in (1, -1):
+                    way = np.roll((s.dome @ turn) * [1, 1, side], axis - 2, 1)
+                    o = p.copy()
+                    o[axis] += side * .003
+                    far = np.where(way[:, 2] > 1e-6, (cut - o[2]) / np.maximum(way[:, 2], 1e-6), 1e9)
+                    for d, l in zip(way, far):
+                        if tree.ray_cast(o, d, l)[0] is None:
+                            x, y = o[:2] + d[:2] * l
+                            if cover is None or d[2] <= 1e-6 or not ((x > cover[0]) & (x < cover[2]) & (y > cover[1]) & (y < cover[3])).any():
+                                return False
+        return True
+
+
+def notched(T, boxes):
+    """A triangle without some boxes, all in one plane, as triangles that share their corners, so no slits open between them.
+    -> the new corners as shares of the old ones"""
+    rest = shapely.Polygon(T).difference(shapely.union_all([shapely.box(*b) for b in boxes]))
+    new = np.array([np.array(t.exterior.coords)[:3] for t in shapely.get_parts(shapely.constrained_delaunay_triangles(rest)) if t.area > 1e-8]).reshape(-1, 3, 2)
+    turn = lambda t: np.cross(np.r_[t[1] - t[0], 0], np.r_[t[2] - t[0], 0])[2]
+    new = np.array([t if turn(t) * turn(T) > 0 else t[::-1] for t in new]).reshape(-1, 3, 2)
+    return np.einsum('ij,tcj->tci', np.linalg.inv(np.c_[T, np.ones(3)].T), np.concatenate([new, np.ones((*new.shape[:2], 1))], 2))
+
+
+def buried(P, flat, rest, hidden, deep=.03):
+    """Side faces that go into a wall from its closed surface: their edges lie exactly in it, or overlap() has moved them out by a
+    millimetre, and there some dots of a screen show the side face: thin dotted lines again. Returns what backstairs.carve does, to
+    take their first centimetres away where the wall goes on at both sides of them and nobody can see them (a slab that runs into a
+    thin sheet is seen from behind it, and beside a window one sees the side face, too: there they stay)."""
     n, size = face_normals(P)
     good = (size > 1e-7) & (np.abs(n).max(1) > .9999)
     turn, axis, Q = np.round(n).astype(int), np.abs(n).argmax(1), np.round(P.astype('f8'), 4)
@@ -89,7 +141,7 @@ def buried(P, flat, rest, deep=.03):
         f = np.stack([side(0, 1), side(1, 2), side(2, 0)])
         return ((f >= 0).all(0) | (f <= 0).all(0)).any()
 
-    boxes = {}
+    boxes, known = {}, {}
     for t in np.flatnonzero(rest & good):
         q = axis[t]
         for c in range(3):
@@ -99,23 +151,45 @@ def buried(P, flat, rest, deep=.03):
                 continue
             w = 3 - k - q
             for way in (-1, 1):
-                T = walls.get((w, way, a[w]))
-                if T is None or (far[w] - a[w]) * way >= 0:
+                T = [walls[key] for key in ((w, way, np.round(a[w] - way * out, 4)) for out in (0, .001)) if key in walls]
+                if not T or (far[w] - a[w]) * way >= 0:
                     continue
+                T = np.concatenate(T)
                 lo, hi = sorted((a[k], b[k]))
                 T = T[(T[:, :, k].min(1) < hi) & (T[:, :, k].max(1) > lo) & (T[:, :, q].min(1) < a[q] + .01) & (T[:, :, q].max(1) > a[q] - .01)]
                 at = np.unique(np.r_[lo, hi, np.clip(T[:, :, k], lo, hi).ravel()])
-                for x0, x1 in zip(at[:-1], at[1:]):
-                    if x1 - x0 > .0015 and all(covered(T, k, q, (x0 + x1) / 2, a[q] + s) for s in (-.003, .003)):
+                jobs = [(x0, x1) for x0, x1 in zip(at[:-1], at[1:]) if x1 - x0 > .0015 and all(covered(T, k, q, (x0 + x1) / 2, a[q] + s) for s in (-.003, .003))]
+                while jobs:
+                    x0, x1 = jobs.pop()
+                    if x1 - x0 > .5:
+                        x = np.linspace(x0, x1, int((x1 - x0) / .5) + 2)
+                        jobs += list(zip(x[:-1], x[1:]))
+                        continue
+                    key = (q, a[q], w, a[w], way, round(x0, 4), round(x1, 4))
+                    if key not in known:
+                        p = np.zeros((9, 3))
+                        p[:, q], p[:, k] = a[q], np.repeat([min(x0 + .002, (x0 + x1) / 2), (x0 + x1) / 2, max(x1 - .002, (x0 + x1) / 2)], 3)
+                        p[:, w] = a[w] - way * np.tile([.004, .015, deep - .003], 3)
+                        known[key] = hidden(p, q)
+                    if known[key]:
                         box = np.zeros((2, 3))
-                        box[:, k], box[:, q], box[:, w] = (x0, x1), (a[q] - 5e-4, a[q] + 5e-4), sorted((a[w] + way * 5e-4, a[w] - way * deep))
-                        boxes.setdefault((q, a[q]), []).append((box, (k, w, q)))
+                        box[:, k], box[:, w] = (x0, x1), sorted((a[w] + way * 5e-4, a[w] - way * deep))
+                        boxes.setdefault((q, a[q]), []).append(box)
+                    elif x1 - x0 > .06:
+                        jobs += [(x0, (x0 + x1) / 2), ((x0 + x1) / 2, x1)]
     gone, of, shares = [], [], []
     for (q, at), some in boxes.items():
-        g, o, s = carve(P, [b for b, _ in some], rest & (np.abs(Q[:, :, q] - at) < 5e-5).all(1), [o for _, o in some])
-        gone, of, shares = gone + [g], of + [o], shares + [s]
-    gone, of, shares = (np.concatenate(v) if v else e for v, e in ((gone, np.zeros(0, int)), (of, np.zeros(0, int)), (shares, np.zeros((0, 3, 3)))))
-    log('side faces cut behind closed walls', len(gone), 'into', len(of))
+        plane, some = [(q + 1) % 3, (q + 2) % 3], np.array(some)
+        for t in np.flatnonzero(rest & (np.abs(Q[:, :, q] - at) < 5e-5).all(1)):
+            T = P[t][:, plane].astype('f8')
+            b = some[(some[:, 1][:, plane] > T.min(0)).all(1) & (some[:, 0][:, plane] < T.max(0)).all(1)][:, :, plane]
+            if len(b) and size[t] > 1e-7:
+                new = notched(T, b.reshape(-1, 4))
+                gone.append(t)
+                of += [t] * len(new)
+                shares.append(new)
+    gone, of, shares = np.array(gone, int), np.array(of, int), np.concatenate(shares) if shares else np.zeros((0, 3, 3))
+    log('side faces cut behind closed walls', len(gone), 'into', len(of), '; strips looked at', len(known), 'hidden', sum(known.values()))
     return gone, of, shares
 
 
@@ -463,3 +537,13 @@ def within(L, isl, *more):
                 rows.append(poly[[0, a, a + 1]])
     r = np.array(rows).reshape(-1, 3, k[-1])
     return out, np.array(of, int), *(r[..., a:b] for a, b in zip(k, k[1:]))
+
+
+def flush(P, N):
+    """The white floors of the ground-floor sit-outs have rounded edges on all sides, also where they lie against the wall: a dark
+    hairline at its foot. Here they reach the wall."""
+    P = P.copy()
+    top = (np.abs(P[..., 2] - .6) < .002).all(1) & (N[:, 0, 2] > .9)
+    for end, wall in ((13.264, 13.249), (2.636, 2.651)):
+        P[top[:, None] & (np.abs(P[..., 1] - end) < .0025), 1] = wall
+    return P

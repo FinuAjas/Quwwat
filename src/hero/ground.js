@@ -63,13 +63,15 @@ const CAR_SHADE = CARS ? /* glsl */`
   }` : /* glsl */`
   vec3 carShade(vec3 l, vec3 at) { return l; }`;
 
-/** Paving: `f` = position inside a stone, returns how much of the pixel is joint. size = [length, width], j = joint width. */
+/** Paving: `f` = position inside a stone, returns how much of the pixel is joint. size = [length, width], j = joint width.
+ * lean = how steeply the stones rise from the joint, along `u`: worked out here, because measured from one dot to the next (as `h` is) such a narrow edge turns into a row of beads. */
 const PAVING = /* glsl */`
-  vec2 stoneId; 
+  vec2 stoneId, lean = vec2(0.0), tile = vec2(0.0);
   float joints(vec2 u, vec2 size, float shift, float j) {
     vec2 cell = u / size; cell.x += shift * mod(floor(cell.y), 2.0); stoneId = floor(cell);
-    vec2 f = fract(cell) * size; float d = min(min(f.x, size.x - f.x), min(f.y, size.y - f.y)), w = max(max(fwidth(u.x), fwidth(u.y)), 0.0005);
-    return (1.0 - smoothstep(j * 0.5 - w * 0.5, j * 0.5 + w, d)) * min(1.0, j / w);
+    vec2 f = fract(cell) * size, e = min(f, size - f); float w = max(max(fwidth(u.x), fwidth(u.y)), 0.0005), full = min(1.0, j / w), t = clamp((min(e.x, e.y) - j * 0.5 + w * 0.5) / (1.5 * w), 0.0, 1.0);
+    lean = (e.x < e.y ? vec2(f.x < size.x * 0.5 ? 1.0 : -1.0, 0.0) : vec2(0.0, f.y < size.y * 0.5 ? 1.0 : -1.0)) * 4.0 * t * (1.0 - t) / w * full; tile = u;
+    return (1.0 - t * t * (3.0 - 2.0 * t)) * full;
   }`;
 
 /** GLSL per material that sets `c` (colour), `h` (relief in metres), `wet` and `stairs` (it has steps). g = position on the ground, d = fine structure (lawn, forest floor, asphalt; mean 0). */
@@ -95,16 +97,16 @@ const SURFACE = {
   Paving_Path: /* glsl */`
     float j = joints(g, vec2(0.22, 0.11), 0.5, 0.010), n = nB(g, 5.5);
     c = mix(vec3(0.27, 0.085, 0.042), vec3(0.37, 0.13, 0.065), hash2(stoneId)) * mix(0.62, 1.25, n) * exp2(d.b * 0.7);
-    c = mix(c, vec3(0.05, 0.048, 0.028), smoothstep(0.35, 0.95, nA(g, 0.6)) * 0.35); c = mix(c, vec3(0.10, 0.085, 0.07), j); h = -j * 0.004 + d.b * 0.0015; stairs = true;`,
+    c = mix(c, vec3(0.05, 0.048, 0.028), smoothstep(0.35, 0.95, nA(g, 0.6)) * 0.35); c = mix(c, vec3(0.10, 0.085, 0.07), j); slope = 0.004; h = d.b * 0.0015; stairs = true;`,
   Paving_Stone: /* glsl */`
     float j = joints(g, vec2(0.6), 0.5, 0.012), n = nB(g, 5.5);
     c = mix(vec3(0.40, 0.355, 0.285), vec3(0.50, 0.45, 0.365), hash2(stoneId)) * mix(0.74, 1.20, n) * exp2(d.b * 0.6);
-    c = mix(c, vec3(0.05, 0.048, 0.028), smoothstep(0.35, 0.95, nA(g, 0.6)) * 0.30); c = mix(c, vec3(0.16, 0.14, 0.11), j); h = -j * 0.004 + d.b * 0.0015; stairs = true;`,
+    c = mix(c, vec3(0.05, 0.048, 0.028), smoothstep(0.35, 0.95, nA(g, 0.6)) * 0.30); c = mix(c, vec3(0.16, 0.14, 0.11), j); slope = 0.004; h = d.b * 0.0015; stairs = true;`,
   Pool_Deck: /* glsl */`
     vec2 u = abs(n0.y) < 0.5 ? g : mat2(0.8829, -0.4695, 0.4695, 0.8829) * g; float j = joints(u, vec2(0.6), 0.0, 0.013), n = nB(g, 5.5);
     c = mix(vec3(0.44, 0.375, 0.285), vec3(0.64, 0.57, 0.45), hash2(stoneId)) * mix(0.88, 1.08, n) * exp2(d.b * 0.45);
     c = mix(c, vec3(0.20, 0.17, 0.12), smoothstep(0.35, 0.95, nA(g, 0.6)) * 0.30); c = mix(c, vec3(0.19, 0.16, 0.125), j);
-    if (abs(n0.y) > 0.5) wet = smoothstep(0.54, 0.70, nA(g + 5.0, 0.45)) * 0.8; c *= mix(1.0, 0.58, wet); h = -j * 0.004 + d.b * 0.001 * (1.0 - wet); stairs = true;`,
+    if (abs(n0.y) > 0.5) wet = smoothstep(0.54, 0.70, nA(g + 5.0, 0.45)) * 0.8; c *= mix(1.0, 0.58, wet); slope = 0.004; h = d.b * 0.001 * (1.0 - wet); stairs = true;`,
   Play_Surface: /* glsl */`
     // soft floor of rubber crumbs, poured in several colours: safety zones round the equipment, a ring, dots to jump on, hopscotch (q = metres east and north of the middle)
     vec2 q = vec2(g.x + 75.0, -g.y - 31.8); float e1 = max(px * 0.7, 0.004), n = clamp((nB(g, 3.0) - 0.3) * 2.5, 0.0, 1.0);
@@ -173,7 +175,7 @@ const FRAG = (surface, fine) => /* glsl */`
       vec3 n0 = normalize(vN), c = vec3(0.5); vec2 xz = g;
       if (abs(n0.y) < 0.5) g = vec2(dot(xz, normalize(vec2(-n0.z, n0.x))), vFogWorld.y); // upright faces: along the wall and up it
       vec3 e = texture2D(tDetail, vec2(g.x * 0.8 - g.y * 0.6, g.x * 0.6 + g.y * 0.8) * 0.17).rgb - 0.5, d = texture2D(tDetail, g * 0.625).rgb - 0.5; // once more turned and larger, against repetition
-      float h = 0.0, wet = 0.0, px = length(fwidth(xz)); bool stairs = false;
+      float h = 0.0, slope = 0.0, wet = 0.0, px = length(fwidth(xz)); bool stairs = false; // slope = depth of the joints
       ${surface}
       vec3 l = carShade(groundLight(xz + n0.xz * 0.05), vFogWorld); // the side of a kerb takes the light of the ground at its foot
       if (stairs && abs(n0.y) < 0.5) { vec2 along = vec2(-n0.z, n0.x) * 0.3, foot = xz + n0.xz * 0.25; l = mix(l, (groundLight(foot) + groundLight(foot + along) + groundLight(foot - along)) / 3.0, 0.8); } // from a wider strip: the fine grain of the picture would turn into stripes up the wall
@@ -181,7 +183,7 @@ const FRAG = (surface, fine) => /* glsl */`
       float sun = sunShare(l) * (1.0 - smoothstep(0.02, 0.10, px));
       if (sun > 0.0) { // the low sun picks out every bump
         vec3 sx = dFdx(vFogWorld), sy = dFdy(vFogWorld), r1 = cross(sy, n0), r2 = cross(n0, sx); float det = dot(sx, r1);
-        vec3 n = normalize(abs(det) * n0 - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2));
+        vec3 n = normalize(abs(det) * n0 - sign(det) * ((dFdx(h) + slope * dot(lean, dFdx(tile))) * r1 + (dFdy(h) + slope * dot(lean, dFdy(tile))) * r2));
         l *= mix(1.0, clamp(dot(n, uSun) / max(dot(n0, uSun), 0.12), 0.25, 1.9), sun);
         if (wet > 0.0) { vec3 v = normalize(cameraPosition - vFogWorld); radiance += pow(max(dot(normalize(v + uSun), n0), 0.0), 900.0) * wet * sun * vec3(26.0, 20.0, 14.0); }
       }

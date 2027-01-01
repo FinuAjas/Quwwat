@@ -38,17 +38,20 @@ const LOOK = {
 const LIVING = (wall, more) => `mix(${['L', 'R'].map((k) => (SIDES[k][wall] + more).toFixed(3)).join(', ')}, f_.w)`; // where the living rooms begin and end
 const f = (n) => Number(n).toFixed(5), vec = (a) => `vec${a.length}(${a.map(f).join(', ')})`;
 
-/** Joints between blocks: how much of the pixel is joint; `id` = which block. */
+/** Joints between blocks: how much of the pixel is joint; `id` = which block, `lean` = how steeply the blocks rise from the joint, along `u`.
+ * Worked out here, because measured from one dot to the next (as `bump` is) such a narrow edge turns into a row of beads. */
 const JOINTS_GLSL = /* glsl */`
+  vec2 lean, slope = vec2(0.0), tile = vec2(0.0); // slope = rise of the surface along tile
   float joints(vec2 u, vec2 size, float shift, float j, out vec2 id) {
     vec2 cell = u / size; cell.x += shift * mod(floor(cell.y), 2.0); id = floor(cell);
-    vec2 q = fract(cell) * size; float d = min(min(q.x, size.x - q.x), min(q.y, size.y - q.y)), w = max(max(fwidth(u.x), fwidth(u.y)), 0.0004);
-    return (1.0 - smoothstep(j * 0.5 - w * 0.5, j * 0.5 + w, d)) * min(1.0, j / w);
+    vec2 q = fract(cell) * size, e = min(q, size - q); float w = max(max(fwidth(u.x), fwidth(u.y)), 0.0004), full = min(1.0, j / w), t = clamp((min(e.x, e.y) - j * 0.5 + w * 0.5) / (1.5 * w), 0.0, 1.0);
+    lean = (e.x < e.y ? vec2(q.x < size.x * 0.5 ? 1.0 : -1.0, 0.0) : vec2(0.0, q.y < size.y * 0.5 ? 1.0 : -1.0)) * 4.0 * t * (1.0 - t) / w * full;
+    return (1.0 - t * t * (3.0 - 2.0 * t)) * full;
   }
   float rng(float v, float a, float b) { return clamp((v - a) / (b - a), 0.0, 1.0); }`;
 
 const WALLS = /* glsl */`
-  vec3 an = abs(gn); vec2 q = an.y > 0.7 ? vec2(p.x, -p.z) : an.x > an.z ? vec2(-p.z, p.y) : vec2(p.x, p.y);
+  vec3 an = abs(gn); vec2 q = an.y > 0.7 ? vec2(p.x, -p.z) : an.x > an.z ? vec2(-p.z, p.y) : vec2(p.x, p.y); tile = q;
   vec4 look = LOOK[id]; vec3 base = BASE[id]; int kind = KIND[id]; c = base; rough = look.x; spec = look.z;
   if (kind == ${PLASTER}) { // painted render, almost new: faint streaks, slightly uneven
     float big = nA(q, 0.45), mid = nB(q, 4.2), fine = nC(q, 45.0), streak = smoothstep(0.55, 0.88, nA(q * vec2(2.6, 0.13), 1.0)), side = 1.0 - an.y, up = smoothstep(0.5, 0.95, gn.y), dirt = look.y;
@@ -57,10 +60,10 @@ const WALLS = /* glsl */`
   } else if (kind == ${BRICK}) {
     vec2 k; float j = joints(q, vec2(0.235, 0.078), 0.5, 0.011, k), r = hash2(k), n = nB(q, 9.0), show = 1.0 - smoothstep(0.03, 0.12, fwidth(q.y));
     vec3 t = r < 0.45 ? mix(base * 0.72, base, r / 0.45) : r < 0.8 ? mix(base, base * 1.25, (r - 0.45) / 0.35) : mix(base * 1.25, vec3(0.160, 0.016, 0.012), (r - 0.8) / 0.2);
-    c = mix(base * 1.02, t, show) * mix(0.86, 1.16, rng(n, 0.25, 0.75)); c = mix(c, vec3(0.125, 0.044, 0.036), j); bump = (1.0 - j) * 0.004 * show + nC(q, 80.0) * 0.0012;
+    c = mix(base * 1.02, t, show) * mix(0.86, 1.16, rng(n, 0.25, 0.75)); c = mix(c, vec3(0.125, 0.044, 0.036), j); slope = lean * 0.004 * show; bump = nC(q, 80.0) * 0.0012;
   } else if (kind == ${SLABS}) {
     vec2 k; float gap = id == ID_PATH ? 0.010 : 0.005, j = joints(q, vec2(look.y), 0.0, gap, k), r = hash2(k), n = nB(q, 3.5), vary = id == ID_PATH ? 0.2 : 0.06;
-    c = base * mix(id == ID_PATH ? 0.912 : 0.953, id == ID_PATH ? 1.088 : 1.05, r) * mix(1.0 - vary, 1.0 + vary * 0.7, rng(n, 0.25, 0.75)); c = mix(c, base * 0.45, j); rough = mix(clamp(rough + (n - 0.5) * 0.3, 0.05, 1.0), 0.9, j); bump = ((1.0 - j) + nC(q, 70.0) * (rough > 0.5 ? 0.12 : 0.0)) * 0.004 * look.w;
+    c = base * mix(id == ID_PATH ? 0.912 : 0.953, id == ID_PATH ? 1.088 : 1.05, r) * mix(1.0 - vary, 1.0 + vary * 0.7, rng(n, 0.25, 0.75)); c = mix(c, base * 0.45, j); rough = mix(clamp(rough + (n - 0.5) * 0.3, 0.05, 1.0), 0.9, j); slope = lean * 0.004 * look.w; bump = nC(q, 70.0) * (rough > 0.5 ? 0.12 : 0.0) * 0.004 * look.w;
   } else if (kind == ${WOOD}) {
     vec2 u = vJs * vec2(0.4, 1.0) + vec2(rnd * 7.3, rnd * 3.9); vec3 t = pow(texture2D(tWood, u * look.y).rgb, vec3(2.2)) / vec3(0.0467, 0.01233, 0.0020);
     c = base * mix(vec3(1.0), mix(vec3(t.g), t, 0.4), 0.7) * mix(0.82, 1.18, hash2(vec2(rnd * 91.0, 3.0))) * (1.0 + (nA(vec2(u.x * 0.3, u.y), 1.1) - 0.5) * 0.4); rough += (t.g - 1.0) * 0.06; bump = t.g * 0.00025; // long grain, varnished: hardly any relief
@@ -71,7 +74,7 @@ const WALLS = /* glsl */`
 
 /** Ground: herringbone pavers, asphalt, slabs, soil and short grass. */
 const LEVEL = /* glsl */`
-  vec2 q = vec2(p.x, -p.z); float px = max(fwidth(q.x), fwidth(q.y));
+  vec2 q = vec2(p.x, -p.z); float px = max(fwidth(q.x), fwidth(q.y)); tile = q;
   vec3 d = texture2D(tDetail, q * 0.625).rgb - 0.5, e = texture2D(tDetail, vec2(q.x * 0.8 - q.y * 0.6, q.x * 0.6 + q.y * 0.8) * 0.17).rgb - 0.5;
   if (id == ID_ASPHALT || id == ID_LINE) {
     float big = nA(q, 0.16), mid = nB(q, 1.4), fin = nC(q, 24.0); vec3 road = texture2D(tRoad, q / 12.0).rgb;
@@ -82,17 +85,19 @@ const LEVEL = /* glsl */`
   } else if (id == ID_DRIVE || id == ID_PAVING) { // herringbone, 105 x 210 mm
     vec2 u = q / 0.105, i = floor(u); float t = mod(i.x - i.y, 4.0); vec2 o = i, s = vec2(2.0, 1.0);
     if (t < 1.5) o.x -= floor(t + 0.5); else { s = vec2(1.0, 2.0); if (t < 2.5) o.y -= 1.0; }
-    vec2 a = u - o, b = o + s - u; float edge = min(min(a.x, a.y), min(b.x, b.y)), w = px / 0.105, show = 1.0 - smoothstep(0.35, 1.3, w), stone = mix(0.80, smoothstep(0.035 - w * 0.5, 0.085 + w * 0.5, edge), show), r = mix(0.5, hash2(o), show), n = nB(q, 5.0), big = nA(q, 0.5);
+    vec2 a = u - o, b = o + s - u; float edge = min(min(a.x, a.y), min(b.x, b.y)), w = px / 0.105, show = 1.0 - smoothstep(0.35, 1.3, w), up = clamp((edge - 0.035 + w * 0.5) / (0.05 + w), 0.0, 1.0), stone = mix(0.80, up * up * (3.0 - 2.0 * up), show), r = mix(0.5, hash2(o), show), n = nB(q, 5.0), big = nA(q, 0.5);
     vec3 c1 = id == ID_DRIVE ? vec3(0.215, 0.200, 0.188) : vec3(0.20, 0.19, 0.17), c2 = id == ID_DRIVE ? vec3(0.325, 0.300, 0.280) : vec3(0.27, 0.26, 0.235);
-    c = mix(c1, c2, r) * mix(0.80, 1.16, rng(n, 0.25, 0.75)) * mix(0.83, 1.12, rng(big, 0.25, 0.75)) * exp2(d.b * 0.5); c = mix(vec3(0.075, 0.068, 0.058), c, stone); rough = 0.68 + 0.18 * n; bump = (stone + d.b * 0.25) * 0.0035 * show; spec = 0.8;
+    c = mix(c1, c2, r) * mix(0.80, 1.16, rng(n, 0.25, 0.75)) * mix(0.83, 1.12, rng(big, 0.25, 0.75)) * exp2(d.b * 0.5); c = mix(vec3(0.075, 0.068, 0.058), c, stone); rough = 0.68 + 0.18 * n; bump = d.b * 0.25 * 0.0035 * show; spec = 0.8;
+    slope = (edge == a.x ? vec2(1.0, 0.0) : edge == b.x ? vec2(-1.0, 0.0) : edge == a.y ? vec2(0.0, 1.0) : vec2(0.0, -1.0)) * 0.2 * up * (1.0 - up) / (0.05 + w) * show * show; // as in joints()
   } else if (id == ID_PATH) {
     vec2 k; float j = joints(q, vec2(0.6), 0.0, 0.010, k), r = hash2(k), n = nB(q, 3.5);
-    c = mix(vec3(0.36, 0.345, 0.32), vec3(0.43, 0.415, 0.385), r) * mix(0.80, 1.14, rng(n, 0.25, 0.75)) * exp2(d.b * 0.35); c = mix(c, vec3(0.12, 0.115, 0.10), j); rough = 0.77 + n * 0.14; bump = (1.0 - j) * 0.003 + d.b * 0.0006; spec = 0.75;
+    c = mix(vec3(0.36, 0.345, 0.32), vec3(0.43, 0.415, 0.385), r) * mix(0.80, 1.14, rng(n, 0.25, 0.75)) * exp2(d.b * 0.35); c = mix(c, vec3(0.12, 0.115, 0.10), j); rough = 0.77 + n * 0.14; slope = lean * 0.003; bump = d.b * 0.0006; spec = 0.75;
   } else if (id == ID_KERB) {
     float n = nB(q, 4.2); vec2 k; float j = joints(vec2(q.x, 0.3), vec2(1.0, 0.6), 0.0, 0.008, k); c = vec3(0.46, 0.45, 0.42) * mix(0.66, 1.0, rng(n, 0.25, 0.7)) * exp2(d.b * 0.4) * (1.0 - j * 0.6); rough = 0.85;
   } else { // a mown lawn: blades lying over each other in three directions (leaves.js), with soft clouds of colour and a little bare soil; near the visitor standing blades come on top (grass.js)
-    vec2 b1 = texture2D(tLeaves, q * 2.9).ba, b2 = texture2D(tLeaves, vec2(q.x * 0.42 - q.y * 0.91, q.x * 0.91 + q.y * 0.42) * 3.2 + 0.37).ba, b3 = texture2D(tLeaves, vec2(q.x * -0.62 - q.y * 0.78, q.x * 0.78 - q.y * 0.62) * 2.7 + 0.71).ba;
-    vec2 top = b1.x > b2.x ? b1 : b2; top = b3.x > top.x ? b3 : top; float near = 1.0 - smoothstep(0.004, 0.022, px), lum = mix(0.5, top.y * 0.74, near);
+    float near = 1.0 - smoothstep(0.004, 0.022, px); vec2 top = vec2(-1.0), qx = dFdx(q), qy = dFdy(q); int looks = near > 0.0 ? 3 : 0; // further away one blade is less than a dot: then the picture of blades is not asked
+    for (int i = 0; i < looks; i++) { mat2 m = i == 0 ? mat2(2.9, 0.0, 0.0, 2.9) : i == 1 ? mat2(1.344, 2.912, -2.912, 1.344) : mat2(-1.674, 2.106, -2.106, -1.674); vec2 blade = textureGrad(tLeaves, m * q + (i == 0 ? 0.0 : i == 1 ? 0.37 : 0.71), m * qx, m * qy).ba; if (blade.x > top.x) top = blade; }
+    float lum = mix(0.5, top.y * 0.74, near);
     float wild = id == ID_VERGE ? 1.0 : 0.0, small = nB(q + 31.0, 2.7) - 0.5, soil = smoothstep(0.60, 0.95, nA(q, 0.9) + small * 0.25) * mix(0.22, 0.30, wild); vec2 to = normalize(vec2(uSun.x, -uSun.z));
     float lit = (nB(q + to * 0.05, 3.0) - nB(q - to * 0.05, 3.0)) * mix(0.35, 0.8, wild) + (nC(q + to * 0.012, 9.0) - nC(q - to * 0.012, 9.0)) * 0.5; // small humps, with the side towards the sun brighter
     vec3 lawn = grassColour(q, wild) * mix(1.0, 0.40 + 1.25 * lum, near) * (1.0 + small * 0.35) * (1.0 - clamp(lit, -0.5, 0.5)) * exp2(vec3(1.0, 0.94, 0.8) * (d.r * 1.1 + e.r * 0.6)); lawn = mix(lawn, vec3(0.150, 0.125, 0.052) * (0.4 + lum), near * step(0.985, top.x)); // a dry blade here and there
@@ -103,6 +108,8 @@ const LEVEL = /* glsl */`
  * wall, for faces that look left, down and back (`below`), and right, up and to the road (`above`). The numbers, here and where they are used, come from tools/goodhope3d/opened_light.py.
  * WELL: the opening in the floor for the back stairs (left, back, right, front), as in tools/goodhope3d/backstairs.py. */
 const OPENED = { below: [1.05, 0.45, 0.62], above: [0.89, 0.97, 1.16], colour: [1.05, 1.0, 0.93] }, WELL = [17.35, -15.02, 20.55, -13.25];
+/** The wall beside the entrance, seen from the stairs: only the back of the outer wall, whose stored light is the one behind the wooden slats outside. Its light, measured on the inner side, and with the storey opened. */
+const FRONT = { z: -1.55, closed: [0.160, 0.130, 0.086], opened: [0.578, 0.498, 0.388] };
 
 export async function createShell({ file, balconies, light, lights }) {
   const mats = [...new Set([...file.meta.materials, ...balconies.meta.materials])], ids = mats.map((m, i) => `#define ID_${m.toUpperCase()} ${i}`).join('\n'), n = mats.length, of = (m) => LOOK[m] ?? LOOK.white;
@@ -132,6 +139,7 @@ export async function createShell({ file, balconies, light, lights }) {
           vec2 o_ = info.xy; vec3 objectNormal = vec3(o_, 1.0 - abs(o_.x) - abs(o_.y)); if (objectNormal.z < 0.0) objectNormal.xy = (1.0 - abs(objectNormal.yx)) * vec2(objectNormal.x >= 0.0 ? 1.0 : -1.0, objectNormal.y >= 0.0 ? 1.0 : -1.0); objectNormal = normalize(objectNormal);`)
         .replace('#include <project_vertex>', `#include <project_vertex>
           vPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vNor = objectNormal; vId = info.z * 127.0; vRnd = info.w;
+          ${level ? '' : `vec3 eye_ = cameraPosition - vPos; if (dot(vNor, eye_) < 0.0) { float far_ = length(eye_); gl_Position = projectionMatrix * vec4(mvPosition.xyz * (1.0 + max(0.003 / far_, 0.0001)), 1.0); } // many faces lie back to back in one plane: what is seen from behind stays a hair further away, so that the one turned to the eye wins`}
           ${kind === 'flat' ? 'vLightUv = lightUv;' : kind === 'corner' ? `vCorner = light.rgb * light.rgb * ${f(LIGHT_MAX)};` : ''} vJs = js * 63.998047;`)
         // the parapets on the roof are thin walls one also sees from behind: their shadow is looked up on the side one sees, or they would shade
         // themselves (further down, the backs of walls are only the inside of the empty building behind a window: that stays dark)
@@ -146,8 +154,9 @@ export async function createShell({ file, balconies, light, lights }) {
           float rough = 0.7, metal = 0.0, spec = 1.0, bump = 0.0, sunlit = 1.0; vec2 beyond = vec2(1.0); vec3 glow = vec3(0.0), still = vec3(0.0);`)
         .replace('void main() {', `${level ? IN_MAP_GLSL : ''}\nvoid main() {`)
         .replace('#include <color_fragment>', `${level ? '' : inside(`if (vPos.y > uStorey.x && vPos.y < uStorey.y) { vec4 f_ = inFlat(vPos); vec2 e_ = vec2(${LIVING('b', 1.622)}, ${LIVING('c', -2.972)}); if (f_.z < 3.5 && f_.x < e_.y && (f_.x > e_.x ? f_.y > (int(vId + 0.5) == ID_BRICK ? 2.868 : 2.872) && f_.y < 7.878 : f_.x > e_.x - 1.47 && f_.y > 3.42 && f_.y < 5.56)) discard; } // the outer wall of the red tower would show in two living rooms and, on the top floor, in the passage beside them (the brick a little before the corner of the room, or a thin red line stays there; the sides of doors and windows reach exactly to it)
-            if (vPos.y > uStorey.y - 0.2 && vPos.y < uStorey.y + 0.15) { vec4 f_ = inFlat(vPos); bool lies = abs(vNor.y) > 0.9; if (roomAt(f_) < 8 && (f_.z < 3.5 ? lies || vPos.y > uStorey.y - 0.16 : lies && f_.y > 1.62 && f_.y < 14.69)) discard; } // the roof lies on the ceilings of the top floor, with its edges, and across the stairs
-            if (uStorey.y > ${f(floorHeight(5) - 0.2)} && vPos.y > ${f(floorHeight(5) + 0.02)} && vPos.x > 12.1 && vPos.x < 16.31 && vPos.z < -1.205 && vPos.z > -14.6) discard; // above these stairs, in the tower on the roof: the dark inner sides of its walls
+            if (vPos.y > uStorey.y - 0.2 && vPos.y < uStorey.y + 0.15) { vec4 f_ = inFlat(vPos); bool lies = abs(vNor.y) > 0.9; if (roomAt(f_) < 8 && (f_.z < 3.5 ? lies || vPos.y > uStorey.y - 0.16 : (lies || (vPos.x > 12.2 && vPos.x < 16.2 && f_.y > 1.7 && f_.y < 5.75)) && f_.y > 1.62 && f_.y < 14.69)) discard; } // the roof lies on the ceilings of the top floor and across the stairs, with its edges
+            if (uStorey.y > ${f(floorHeight(5) - 0.2)} && vPos.y > ${f(floorHeight(5) + 0.02)} && vPos.x > 12.1 && vPos.x < 16.31 && vPos.z < (int(vId + 0.5) == ID_OCHRE ? -1.2005 : -1.199) && vPos.z > -14.6) discard; // above these stairs, in the tower on the roof: the dark inner sides of its walls
+            if (int(vId + 0.5) == ID_LETTERS && cameraPosition.z < -1.2) discard; // the sign on the front of this tower: its outlines would show on the back of the wall
             float end = max(fwidth(vPos.y), 1e-5); if (vPos.y > uCutAt + 2.0 * end) { gl_FragColor = vec4(0.0); return; } // above the cut there is nothing to see (see rooms.js)
             float cutOpen = uCutLight > 0.0 ? clamp((vPos.y - uCutAt + (gl_FrontFacing || int(vId + 0.5) != ID_FRAME ? 0.025 : 0.3)) / end + 0.5, 0.0, 1.0) : 0.0; // the upper end of a cut wall (see RIM in rooms.js), and the inside of window frames`)}
           {
@@ -155,7 +164,8 @@ export async function createShell({ file, balconies, light, lights }) {
             ${level ? LEVEL : WALLS}
             ${kind === 'flat' ? `float all_ = (exp2(textureLod(tLight, vLightUv.xy, 0.0).r * ${f(Math.log2(1 + LIGHT_MAX / file.meta.shade))}) - 1.0) * ${f(3 * file.meta.shade)}, red_ = textureLod(tTone, vLightUv.zw, 0.0).r * ${f(1 / file.meta.tones)}, blue_ = textureLod(tTone, vLightUv.zw + vec2(0.5, 0.0), 0.0).r * ${f(1 / file.meta.tones)};
               still = max(all_ * vec3(red_, 1.0 - red_ - blue_, blue_), 0.0);` : kind === 'corner' ? 'still = vCorner;' : 'vec4 g = groundLight(p.xz); still = g.rgb; beyond = vec2(g.a, inShadowMap());'}
-            ${level ? '' : inside(`if (uCutLight > 0.0) { // light from above: into the shafts between the bathrooms, on the balconies of the opened storey, and down the stairs behind the lobby
+            ${level ? '' : inside(`if (!gl_FrontFacing && id == ID_OCHRE && abs(p.z - ${f(FRONT.z)}) < 0.01) still = mix(${vec(FRONT.closed)} * (1.0 - 0.6 * exp(-20.0 * (p.y - 2.08) * (p.y - 2.08))), ${vec(FRONT.opened)}, min(uCutLight, 1.0)) * (1.0 + 0.3 * (p.x - 13.3)); // darker where the landing meets it
+              if (uCutLight > 0.0) { // light from above: into the shafts between the bathrooms, on the balconies of the opened storey, and down the stairs behind the lobby
               vec3 by = p + gn * 0.06, more = vec3(0.0); float deep = uStorey.x - p.y, under = (uCutAt - p.y) / 1.9; vec4 f_ = inFlat(by);
               if (f_.z < 3.5 && f_.x > 0.02 && f_.x < 3.3 && f_.y > 7.15) more = vec3(1.0, gn.y > 0.0 ? 1.0 : 0.35, 1.0) * 1.75 / (1.0 + under * under);
               else if (deep < 0.0) { if (roomAt(f_) == 8 && min(f_.x, f_.y) > 0.02) more = mix(${vec(OPENED.below)}, ${vec(OPENED.above)}, step(0.0, gn)); }
@@ -167,9 +177,9 @@ export async function createShell({ file, balconies, light, lights }) {
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rough, 0.03, 1.0);')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
         .replace('#include <normal_fragment_maps>', `
-          if (bump != 0.0) { // relief, from the height of the surface
+          if (bump != 0.0 || slope != vec2(0.0)) { // relief, from the height of the surface
             vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
-            normal = normalize(abs(det) * normal - sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2) * (1.0 - smoothstep(0.012, 0.05, length(sx))));
+            normal = normalize(abs(det) * normal - sign(det) * ((dFdx(bump) + dot(slope, dFdx(tile))) * r1 + (dFdy(bump) + dot(slope, dFdy(tile))) * r2) * (1.0 - smoothstep(0.012, 0.05, length(sx))));
           }`)
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = glow;')
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= mix(spec, 1.0, metal); material.specularF90 *= mix(min(spec, 1.0), 1.0, metal);')
@@ -205,12 +215,15 @@ export async function createShell({ file, balconies, light, lights }) {
     const both = ['floor', end].map(balconies.arrays), g = new THREE.BufferGeometry(), first = both[0].info.array.length / 4;
     for (const [name, { array, size, normalized }] of Object.entries(both[0]).filter(([k]) => k !== 'index')) { const more = both[1][name].array, all = new array.constructor(array.length + more.length); all.set(array); all.set(more, array.length); g.setAttribute(name, new THREE.BufferAttribute(all, size, normalized)); }
     const id = g.attributes.info.array; for (let i = 2; i < id.length; i += 4) id[i] = mats.indexOf(balconies.meta.materials[id[i]]);
-    g.setIndex(new THREE.BufferAttribute(Uint16Array.from([...both[0].index, ...both[1].index.map((i) => i + first)]), 1)); return g;
+    const chairs = [], lobby = []; for (let i = 0; i < both[0].index.length; i += 3) (balconies.meta.materials[both[0].info.array[both[0].index[i] * 4 + 2]].startsWith('core') ? lobby : chairs).push(...both[0].index.subarray(i, i + 3));
+    g.setIndex(new THREE.BufferAttribute(Uint16Array.from([...chairs, ...lobby, ...both[1].index.map((i) => i + first)]), 1)); g.userData.chairs = chairs.length; return g;
   };
-  const pieces = ['ground', 'upper'].map(storeyWith);
+  const pieces = ['ground', 'upper'].map(storeyWith), chairs = new THREE.BufferGeometry(); for (const [name, a] of Object.entries(pieces[1].attributes)) chairs.setAttribute(name, a); chairs.setIndex(new THREE.BufferAttribute(pieces[1].index.array.slice(0, pieces[1].userData.chairs), 1)); // the same without the lobby
   const storeys = [0, 1, 2, 3, 4].map((n) => { const mesh = new THREE.Mesh(pieces[Math.min(n, 1)], made.get('corner')); mesh.name = `balconies.${n}`; mesh.position.set(middle[0], middle[1] + floorHeight(n), middle[2]); mesh.scale.setScalar(scale); mesh.receiveShadow = mesh.castShadow = true; group.add(mesh); return mesh; });
   // The building is empty until its rooms are loaded. A wall through its middle, which only the sun sees, keeps the sunshine that comes in through the glass front from coming out behind the building.
   const middleWall = new THREE.Mesh(new THREE.PlaneGeometry(28.6, 16.4), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); middleWall.name = 'Middle_shade'; middleWall.position.set(14.5, 8.4, -7.95); middleWall.castShadow = true; middleWall.layers.set(CASTERS); group.add(middleWall);
-  const furnish = (level, lobby = false) => { storeys.forEach((s, n) => { s.visible = n !== level && !(lobby && Math.abs(n - level) === 1); parts[`building.edges.${n}`].visible = n !== level || lobby; }); middleWall.visible = level === null; }; // the furnished floor has its own edges round windows and doors; in the lobby one does not see it, but the lobbies above and below are there too (rooms.js)
+  const furnish = (level, lobby = false, opened = false) => { // the furnished floor has its own edges round windows and doors; in the lobby one does not see it. The real lobbies above and below are there too, and under an opened storey the two below it (rooms.js)
+    storeys.forEach((s, n) => { s.visible = n !== level; s.geometry = (lobby && Math.abs(n - level) < 3) || (opened && level > n && level - n < 3) ? chairs : pieces[Math.min(n, 1)]; parts[`building.edges.${n}`].visible = n !== level || lobby; }); middleWall.visible = level === null;
+  };
   return { group, parts, cut, uniforms, materials: made, furnish, ready: Promise.all([picture.ready, tone.ready, road.ready]) };
 }

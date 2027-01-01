@@ -7,6 +7,7 @@ from common import *
 import backstairs
 import charts
 import denoise
+import halves
 from webfile import WebFile, oct8, to_three
 
 LMAX = 3.  # brightest light that is stored (at the corners of small parts and on the ground as a square root)
@@ -19,7 +20,8 @@ MATS = ['white', 'ochre', 'slate', 'greywall', 'soffit', 'tan', 'concrete', 'cop
         'glass', 'smoke', 'blueglass',  # one sees through or a mirror
         'asphalt', 'drive', 'paving', 'soil', 'verge', 'line']  # level ground
 GLASS = ('glass', 'smoke', 'blueglass')
-BACK = os.path.join(WORK, 'backstairs.npz')  # not there yet when this step runs for the first time
+WALLS = ('white', 'tan', 'ochre', 'greywall', 'soffit', 'slate', 'concrete', 'brick', 'floor', 'path', 'step')
+BACK, HALVES = (os.path.join(WORK, k + '.npz') for k in ('backstairs', 'halves'))  # not there yet when this step runs for the first time
 
 
 def short(names):
@@ -46,8 +48,15 @@ def load_part(part):
     E, ok = np.zeros((len(L['used']), 3), 'f4'), L['used'].copy()
     E[L['used']] = b['light']
     ok[L['used']] &= ~b['hid']
-    light = denoise.clean(L, E, ok, dark=(.06, .03))
     area = np.unique(charts.islands(d['P'].astype('f8'))[a['flat']], return_inverse=True)[1].ravel()  # as in shell_light.py
+    if part == 'building' and os.path.exists(HALVES):  # halves of walls that step 1 had left out
+        q = load('halves')
+        k, n = q['at'], len(q['area'])
+        L['used'][k], L['pos'][k], E[k], ok[k] = True, q['pos'], q['light'], ~q['hid']
+        d = {key: np.concatenate([d[key], q[key].astype(d[key].dtype)]) for key in ('P', 'N', 'mat', 'r', 'js', 'part')}
+        a.update({key: np.r_[a[key], np.full(n, key == 'flat')] for key in ('flat', 'rest', 'level')})
+        L['corner'], area = np.concatenate([L['corner'], q['corner']]), np.r_[area, q['area']]
+    light = denoise.clean(L, E, ok, dark=(.06, .03))
     L = charts.apart(L, area, WIDTH)
     w = np.flatnonzero(a['flat'])
     over, of, corner, *cut = charts.within(L, area, d['P'][w], d['N'][w], d['js'][w])
@@ -96,14 +105,24 @@ def with_rest(p):
     except FileNotFoundError:
         log('small faces that step 1 missed are not there yet')
         return p
+    half = load('halves') if os.path.exists(HALVES) else None
+    if half is not None:  # these have a place in the light picture
+        q = {k: np.delete(v, half['join'], 0) for k, v in q.items()}
     closed = q['light'].max(2) < .004  # a corner inside a wall
-    place = lambda P: [tuple(sorted(map(tuple, t))) for t in np.round(P.astype('f8'), 3).tolist()]  # the same for both sides of a face
-    t = q['turned']
+    t, place = q['turned'], halves.place
     right = dict(zip(place(q['P'][t]), q['N'][t][:, 0]))
+    for k in place(half['stay']) if half is not None else ():
+        right.pop(k)
     wrong = np.array([i for i, k in enumerate(place(p['P'])) if k in right and right[k] @ p['N'][i, 0] < 0], int)
     p = cut(p, wrong, np.zeros(0, int), np.zeros((0, 3, 3)))
     log('faces added', len(q['P']), 'of these with their own light', int(q['known'].sum()), 'in place of one that is inside out', len(wrong))
-    return add(p, q, np.array([MATS.index(m) for m in short(undump('raw_building'))])[q['mat']], q['light'], closed | ~q['known'][:, None])
+    p = add(p, q, np.array([MATS.index(m) for m in short(undump('raw_building'))])[q['mat']], q['light'], closed | ~q['known'][:, None])
+    if half is None:
+        return p
+    gone = np.any([halves.inside(p['P'], p['N'], *c[:3], c[4]) & (p['mat'] == MATS.index(c[3])) for c in halves.CELLS], 0)
+    p = cut(p, np.flatnonzero(gone), np.zeros(0, int), np.zeros((0, 3, 3)))
+    log('faces made anew in cells', int(gone.sum()), 'into', len(half['cellP']))
+    return add(p, dict(P=half['cellP'], N=half['cellN']), np.array([MATS.index(m) for m in short(undump('shell_building'))])[half['cellmat']], half['cellLight'], half['cellHid'])
 
 
 def with_back(p):
@@ -263,8 +282,9 @@ def main():
     os.makedirs(PUBLIC, exist_ok=True)
     b, g = load_part('building'), load_part('ground')
     for p in (b, g):  # without this, thin dotted lines ran over the walls
-        p['P'][p['flat']] = charts.overlap(p['P'][p['flat']])
-        p.update(cut(p, *charts.buried(p['P'], p['flat'], p['flat'] | p['rest'])))
+        p['P'][p['flat']] = charts.overlap(charts.flush(p['P'][p['flat']], p['N'][p['flat']]))
+        walls = p['flat'] | p['rest'] & np.isin(p['mat'], [MATS.index(m) for m in WALLS])
+        p.update(cut(p, *charts.buried(p['P'], walls, p['flat'] | p['rest'], charts.Hidden(p['P']))))
     # one light picture: the building on top, the ground's upright faces below. It only holds the brightness (mean of the three
     # colours); colour changes slowly and lies in a small picture: the share of red on its left half, of blue on the right.
     # Together in one picture with losses, the shade was full of coloured blotches, and corners had glowing lines.

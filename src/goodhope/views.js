@@ -32,7 +32,7 @@ const ROOM_VIEWS = {
     sitout: { name: 'Sit-out', eye: [7.4, 2.2], at: [11.4, 0.35], h: 1.42, mm: 20, shift: -0.03, phone: [17, -0.16] },
   },
 };
-export const LOBBY_VIEW = { name: 'Lift Lobby', eye: [16.02, 5.35], at: [13.35, 9.75], h: 1.45, mm: 19, shift: -0.03, phone: [16, -0.18] };
+export const LOBBY_VIEW = { name: 'Lift Lobby', eye: [16, 5.78], at: [13.33, 10.18], h: 1.45, mm: 19, shift: -0.03, phone: [16, -0.18], upright: { eye: [16.02, 5.35], at: [13.35, 9.75] } }; // in a wide picture the end of the handrail would stand in the corner
 /** Rooms one can choose in a flat; the second staircase takes the place of flat D's sit-out. */
 export const roomViews = (flat) => (flat === LOBBY ? { lobby: LOBBY_VIEW } : flat === 3 ? Object.fromEntries(Object.entries(ROOM_VIEWS.R).filter(([k]) => k !== 'sitout')) : ROOM_VIEWS[FLATS[flat].side]);
 export function roomView(flat, name, level) {

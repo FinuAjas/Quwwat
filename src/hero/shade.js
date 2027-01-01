@@ -160,7 +160,7 @@ ${SOFT ? /* glsl */`		float base = clamp( 0.5 * log2( max( abs( area ) * ${f(SIZ
 		// 4: where the two shadows meet no light gets in between them.
 		bool soft = level >= base + 0.02; float least = keep * exp2( level + 1.0 ), gap = max( least, 0.25 * exp2( level ) / reach ), open = 1.0, far = 1.0, sunny = 0.0, beyond = 1.0, share = 1.0;
 		for ( int n = leaves > 0.0 ? 0 : soft ? 1 : 2; n < 5; n ++ ) {
-			float look = sunAt( n == 0 ? leaves : n == 1 || n == 4 ? level : base, vec3( c.xy, c.z - ( n == 0 ? 0.0 : n == 1 ? gap : n == 2 ? keep * ( exp2( base ) - 1.0 ) : n == 3 ? 1.6 * gap : least ) ), n == 0 ? vec2( 0.0 ) : slope, n == 0 ? ${f(HALF)} : 0.0 );
+			float look = sunAt( n == 0 ? leaves : n == 1 || n == 4 ? level : base, vec3( c.xy, c.z - ( n == 0 ? 0.0 : n == 1 ? gap : n == 2 ? keep * ( exp2( base ) - 1.0 ) : n == 3 ? 1.15 * gap : least ) ), n == 0 ? vec2( 0.0 ) : slope, n == 0 ? ${f(HALF)} : 0.0 );
 			if ( n == 0 ) { open = look; if ( open <= 0.0 ) break; if ( ! soft ) n = 1; }
 			else if ( n == 1 ) { far = look; if ( far <= 0.0 ) break; }
 			else if ( n == 2 ) { sunny = look; if ( ! soft || far >= 0.999 ) break; }
@@ -173,7 +173,7 @@ ${SOFT ? /* glsl */`		float base = clamp( 0.5 * log2( max( abs( area ) * ${f(SIZ
 			float blind = ( 1.0 - smoothstep( 0.0, 0.3, beyond ) ) * ( 1.0 - smoothstep( 0.45, 0.7, far ) ); vec2 seen = vec2( 0.02 ); int looks = blind > 0.0 ? 8 : 0;
 			for ( int i = 0; i < looks; i ++ ) {
 				float turn = float( i ) * 0.7854 + 0.2; vec2 d = vec2( cos( turn ), sin( turn ) ) * exp2( level ) * ( ( i & 1 ) == 0 ? ${f(1.1 / SIZE)} : ${f(2.25 / SIZE)} ); vec3 p = vec3( c.xy + d, c.z + dot( slope, d ) );
-				seen += vec2( textureLod( tSun, p - vec3( 0.0, 0.0, 2.5 * keep ), 0.0 ), textureLod( tSun, p - vec3( 0.0, 0.0, 1.6 * gap ), 0.0 ) ) * ${LOOP};
+				seen += vec2( textureLod( tSun, p - vec3( 0.0, 0.0, 2.5 * keep ), 0.0 ), textureLod( tSun, p - vec3( 0.0, 0.0, 1.15 * gap ), 0.0 ) ) * ${LOOP};
 			}
 			sunny *= mix( 1.0, smoothstep( 0.6, 0.95, min( share, seen.x / seen.y ) ), blind );
 		}
