@@ -2,7 +2,7 @@
 and disappears under the trees. The terrain is divided finer there and shaped to it.
 -> raw/gate_road.npz: new terrain (V, F, C) and the road, shoulders and markings (V, F, C); new heights of the roads inside where they meet (road_joints.py)"""
 from live_paths import *
-import bpy,sys; import site_io,numpy as np; from mathutils.bvhtree import BVHTree
+import bpy,sys; import site_io,numpy as np; from mathutils.bvhtree import BVHTree; from land import split
 D=LIVE; O={o['name']:o for o in site_io.load() if o['name'] in('Terrain','Road_Shoulders','Road_Markings')}
 o=O['Terrain']; V=site_io.baked(o).astype('f8'); F=np.asarray(o['F']); C=np.asarray(o['C'])[:,:3].astype('f8'); bv=BVHTree.FromPolygons(V.tolist(),F.tolist())
 def H(x,y): p=bv.ray_cast((x,y,300.),(0,0,-1))[0]; return p[2] if p else np.nan
@@ -18,16 +18,6 @@ h=np.array([H(*p) for p in P]); k=15; pad=np.pad(h,k,mode='edge'); z=np.array([p
 # ---- terrain
 def dist(xy):
     d=np.linalg.norm(xy[:,None]-P[None],axis=2); i=d.argmin(1); return d[np.arange(len(xy)),i],i
-def split(V,F,C,keep):
-    """divide the edges of all triangles for which keep(centre) holds; neighbours get the same middle points, so nothing tears"""
-    c=V[F].mean(1); on=keep(c); e=np.sort(np.stack([F,np.roll(F,-1,1)],-1),-1).reshape(-1,2); key=e[:,0].astype('i8')*len(V)+e[:,1]; marked=np.unique(key[np.repeat(on,3)]); q=np.searchsorted(marked,key); q[q==len(marked)]=0; hit=(marked[q]==key).reshape(-1,3); mid=np.where(hit,len(V)+q.reshape(-1,3),-1)
-    a,b=marked//len(V),marked%len(V); V2=np.r_[V,(V[a]+V[b])/2]; C2=np.r_[C,(C[a]+C[b])/2]; out=[F[hit.sum(1)==0]]
-    for f,m in zip(F[hit.any(1)],mid[hit.any(1)]):
-        n=(m>=0).sum()
-        if n==3: out.append(np.array([[f[0],m[0],m[2]],[m[0],f[1],m[1]],[m[2],m[1],f[2]],[m[0],m[1],m[2]]]))
-        elif n==1: s=int(np.argmax(m>=0)); A_,B_,C_=f[s],f[(s+1)%3],f[(s+2)%3]; out.append(np.array([[A_,m[s],C_],[m[s],B_,C_]]))
-        else: s=(int(np.argmax(m<0))+1)%3; A_,B_,C_=f[s],f[(s+1)%3],f[(s+2)%3]; ab,bc=m[s],m[(s+1)%3]; out.append(np.array([[ab,B_,bc],[A_,ab,bc],[A_,bc,C_]]))
-    return V2,np.concatenate(out),C2
 for r in(16,13,11):
     near=lambda c,r=r: (dist(c[:,:2])[0]<r)&(np.abs(c[:,0])<80)&(c[:,1]<-60)
     size=np.linalg.norm(V[F]-np.roll(V[F],-1,1),axis=2).max(1); V,F,C=split(V,F,C,lambda c: near(c)&(size>1.5)); print('faces',len(F))

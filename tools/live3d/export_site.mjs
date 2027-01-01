@@ -5,6 +5,7 @@ import { NodeIO, Document } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
 import { prune, dedup, quantize, reorder, mergeDocuments, unpartition } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
+import { overLand, roadRamps } from './road_ramps.mjs';
 import fs from 'node:fs';
 const D = LIVE, LMAX = 3;
 await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready]);
@@ -16,6 +17,9 @@ for (const s of scenes.slice(1)) { for (const c of s.listChildren()) scenes[0].a
 root.setDefaultScene(scenes[0]);
 const buffer = root.listBuffers()[0], J = JSON.parse(fs.readFileSync(D + 'raw/structures.json')), B = fs.readFileSync(D + 'raw/structures.bin'), AB = B.buffer.slice(B.byteOffset, B.byteOffset + B.length);
 const nodes = new Map(root.listNodes().map((n) => [n.getName(), n])), mats = new Map(root.listMaterials().map((m) => [m.getName(), m]));
+{ // the walls along the banks of earth (road_banks.py) are not in the project's model
+  const walls = doc.createNode('Bank_Walls').setExtras({ castShadow: true, receiveShadow: true }); nodes.get('Road_Kerbs').getParentNode().addChild(walls); nodes.set('Bank_Walls', walls);
+}
 const material = (name) => { if (!mats.has(name)) mats.set(name, doc.createMaterial(name)); return mats.get(name); };
 const inv = (m) => { // inverse of an affine column-major matrix
   const [a, b, c, , d, e, f, , g, h, i, , x, y, z] = m, A = e * i - f * h, Bq = f * g - d * i, C = d * h - e * g, t = 1 / (a * A + b * Bq + c * C);
@@ -86,7 +90,7 @@ console.log('structures: triangles', before, '->', after);
     part.setAttribute('POSITION', acc(V, 'VEC3'));
   }
 }
-{ // the strips of bare earth along the roads stop at gates, walks and junctions: there they fade out as well (the fourth colour says how much earth there is, see Ground_Shoulder in ground.js)
+{ // the strips of bare earth along the roads stop at gates, walks, junctions and walls (road_banks.py): there they fade out as well (the fourth colour says how much earth there is, see Ground_Shoulder in ground.js)
   const part = nodes.get('Road_Shoulders').getMesh().listPrimitives()[0], pos = part.getAttribute('POSITION'), col = part.getAttribute('COLOR_0'), idx = part.getIndices(), n = pos.getCount(), P = [], C = [];
   for (let i = 0; i < n; i++) { P.push(pos.getElement(i, [])); C.push(col.getElement(i, [])); }
   const most = Math.max(...C.map((c) => c[3])), key = (p) => `${Math.round(p[0] * 50)},${Math.round(p[2] * 50)}`, along = new Map(), count = idx ? idx.getCount() : n;
@@ -99,20 +103,26 @@ console.log('structures: triangles', before, '->', after);
     if (to.size !== 1) continue; ends++; const [q] = to.values(), l = Math.hypot(q[0] - at[0], q[2] - at[2]), u = [(q[0] - at[0]) / l, (q[2] - at[2]) / l];
     for (let i = 0; i < n; i++) { const d = [P[i][0] - at[0], P[i][2] - at[2]]; if (Math.abs(d[0] * u[0] + d[1] * u[1]) < 0.28 && Math.hypot(...d) < 2.3 && Math.abs(P[i][1] - at[1]) < 2) C[i][3] = 0; }
   }
+  const M = nodes.get('Road_Shoulders').getWorldMatrix(), walls = JSON.parse(fs.readFileSync(D + 'raw/road_banks.json')).flat(); let gone = 0;
+  for (let i = 0; i < n; i++) { const [x, y, z] = [0, 1, 2].map((k) => M[k] * P[i][0] + M[4 + k] * P[i][1] + M[8 + k] * P[i][2] + M[12 + k]); if (walls.some((w) => Math.hypot(w[0] - x, w[2] - z) < 2.2 && Math.abs(w[1] - y) < 0.6)) { C[i][3] = 0; gone++; } }
   const out = new Uint16Array(n * 4); C.forEach((c, i) => out.set(c.map((v) => Math.round(v * 65535)), i * 4));
-  part.setAttribute('COLOR_0', doc.createAccessor().setBuffer(buffer).setArray(out).setType('VEC4').setNormalized(true)); console.log('strips of earth: ends', ends);
+  part.setAttribute('COLOR_0', doc.createAccessor().setBuffer(buffer).setArray(out).setType('VEC4').setNormalized(true)); console.log('strips of earth: ends', ends, 'points at walls', gone, 'of', n);
 }
-{ // kerbs that stop short at junctions go on until they meet, with a low wall where one road lies higher (kerb_ends.py)
-  const E = JSON.parse(fs.readFileSync(D + 'raw/kerb_ends.json')), acc = (arr, type) => doc.createAccessor().setBuffer(buffer).setArray(arr).setType(type), roads = nodes.get('Road_Kerbs').getParentNode();
+{ // kerbs that stop short at junctions go on until they meet (kerb_ends.py); slopes where one road ends above another (road_ramps.mjs)
+  const E = JSON.parse(fs.readFileSync(D + 'raw/kerb_ends.json')), acc = (arr, type) => doc.createAccessor().setBuffer(buffer).setArray(arr).setType(type);
   const moved = (list, m, t = [0, 0, 0]) => list.map(([x, y, z]) => [m[0] * x + m[3] * y + m[6] * z + t[0], m[1] * x + m[4] * y + m[7] * z + t[1], m[2] * x + m[5] * y + m[8] * z + t[2]]);
+  const corners = (name) => { // the triangles of a part, where they are in the world
+    const node = nodes.get(name), M = node.getWorldMatrix(), part = node.getMesh().listPrimitives()[0], pos = part.getAttribute('POSITION'), idx = part.getIndices(), n = idx ? idx.getCount() : pos.getCount(), out = new Float64Array(n * 3), e = [];
+    for (let i = 0; i < n; i++) { pos.getElement(idx ? idx.getScalar(i) : i, e); for (let k = 0; k < 3; k++) out[i * 3 + k] = M[k] * e[0] + M[4 + k] * e[1] + M[8 + k] * e[2] + M[12 + k]; } return out;
+  };
+  const land = corners('Terrain'), ramps = roadRamps([...corners('Road_Surface'), ...corners('TurningHead_Surface')], land, [...corners('Road_Kerbs'), ...E.kerb.f.flat().flatMap((i) => E.kerb.p[i])]), caps = overLand(E.road, land), n0 = caps.p.length; console.log('roads: slopes between them', Math.round(ramps.length), 'm', ramps.f.length, 'triangles; asphalt added', caps.f.length, 'kerbs', E.kerb.f.length);
+  E.road = { p: [...caps.p, ...ramps.p], n: [...caps.n, ...ramps.n], f: [...caps.f, ...ramps.f.map((t) => t.map((i) => i + n0))] };
   for (const [name, kind] of [['Road_Kerbs', 'kerb'], ['Road_Surface', 'road']]) { // added to what is there
     const node = nodes.get(name), { r, t } = inv(node.getWorldMatrix()), part = node.getMesh().listPrimitives()[0], P = [], N = [], from = part.getAttribute('POSITION'), dir = part.getAttribute('NORMAL'), idx = part.getIndices(), n = from.getCount();
     for (let i = 0; i < n; i++) { P.push(...from.getElement(i, [])); N.push(...dir.getElement(i, [])); }
     const I = idx ? [...idx.getArray()] : Array.from({ length: n }, (_, i) => i); I.push(...E[kind].f.flat().map((i) => i + n)); P.push(...moved(E[kind].p, r, t).flat()); N.push(...moved(E[kind].n, r).flat());
     part.setIndices(acc(P.length / 3 > 65535 ? new Uint32Array(I) : new Uint16Array(I), 'SCALAR')).setAttribute('POSITION', acc(new Float32Array(P), 'VEC3')).setAttribute('NORMAL', acc(new Float32Array(N), 'VEC3'));
   }
-  const { r, t } = inv(roads.getWorldMatrix()), walls = doc.createPrimitive().setMaterial(material('Paving_Stone')).setIndices(acc(new Uint16Array(E.wall.f.flat()), 'SCALAR')).setAttribute('POSITION', acc(new Float32Array(moved(E.wall.p, r, t).flat()), 'VEC3')).setAttribute('NORMAL', acc(new Float32Array(moved(E.wall.n, r).flat()), 'VEC3'));
-  roads.addChild(doc.createNode('Road_Bank_Walls').setMesh(doc.createMesh('Road_Bank_Walls').addPrimitive(walls)).setExtras({ receiveShadow: true })); console.log('kerbs: triangles added', E.kerb.f.length + E.road.f.length + E.wall.f.length);
 }
 for (const n of root.listNodes()) if (/^(Rocks_|People_|Cars_)/.test(n.getName()) && n.getMesh()) n.dispose(); // delivered separately
 for (const n of root.listNodes()) { // the play equipment too (export_details.mjs); what moves stays as an empty node that turns, for the detailed parts to hang on

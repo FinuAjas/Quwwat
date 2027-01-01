@@ -28,7 +28,7 @@ const FILES = {
     'plants/low.webp': 251,
     'rocks.bin': 218,
     'rocks.json': 2,
-    'site.glb': 1279,
+    'site.glb': 1316,
     'sky/around.webp': 18,
     'sky/pool.webp': 26,
     'sky/sky-dome.webp': 51,
@@ -63,7 +63,7 @@ const FILES = {
     'trees/trees.bin': 186,
   },
   full: {
-    'ground-light.webp': 608,
+    'ground-light.webp': 611,
     'ground-valley.webp': 347,
     'plants/bark.webp': 13,
     'plants/trees.bin': 533,
@@ -72,7 +72,7 @@ const FILES = {
     'sky/sky-horizon.webp': 118,
   },
   small: {
-    'ground-light-small.webp': 216,
+    'ground-light-small.webp': 218,
     'ground-valley-small.webp': 95,
     'sky/sky-horizon-small.webp': 71,
   },

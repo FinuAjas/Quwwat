@@ -1,7 +1,7 @@
 """What lies on top at every half metre of the plot (cars, people, plants and rocks left out). -> raw/ground_kind.npz"""
 from live_paths import *
-import sys; import bpy,site_io,numpy as np,time; from mathutils.bvhtree import BVHTree
-V=[];F=[];tag=[];names=[];n=0; TC=None; G_=np.load(LIVE+'raw/gate_road.npz'); extra=[dict(name=a,inst=None,V=G_[k+'V'],F=G_[k+'F']) for a,k in(('Road_Outside','r'),('Road_Outside_Shoulders','s'),('Road_Wedge','w'))]
+import sys; import bpy,site_io,land,numpy as np,time; from mathutils.bvhtree import BVHTree
+V=[];F=[];tag=[];names=[];n=0; TC=None; G_=land.gate(); extra=[dict(name=a,inst=None,V=G_[k+'V'],F=G_[k+'F']) for a,k in(('Road_Outside','r'),('Road_Outside_Shoulders','s'),('Road_Wedge','w'))]+[dict(name=n,inst=None,V=V_,F=F_) for n,_,V_,F_,_ in land.added()]
 for o in site_io.load()+extra:
     k=o['name']
     if k.startswith(('Trees_','Cars_','Rocks_','People_','Fountain_Spray','Shade_','Street','Bollards','Hotspot')) or 'Ridge' in k or o['inst']: continue

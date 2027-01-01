@@ -64,6 +64,8 @@ STEPS = [
     ('scene', 'details_model', 'details.py model', 'the play equipment and everything on the wedding stage'),
     ('scene', 'world2', 'world2.py', 'world2.blend: the same scene with these people and things'),
     ('gate', 'gate_road', 'gate_road.py', 'the road outside the south gate'),
+    ('gate', 'kerb_ends', 'kerb_ends.py', 'kerbs that close the gaps at junctions'),
+    ('gate', 'road_banks', 'road_banks.py', 'the land cut back from kerbs and lanes, stone walls along the banks'),
     ('gate', 'ground_kind', 'ground_kind.py', 'what covers the ground where'),
     ('gate', 'gate_trees', 'gate_trees.py', 'trees and wall piers in the way of that road'),
     ('buildings', 'textures', 'textures.py', 'roof, stone, wood and noise textures'),
@@ -75,6 +77,7 @@ STEPS = [
     ('buildings', 'structures_garden',
      'structures_fix.py PrayerHall,Garden_,Pergola_3,Pergola_4,Pergola_5,Street_Lamps,Benches,PlotBoundary:1.0 auto 160 garden',
      'the two gardens and what stands in them, the wall around the plot'),
+    ('buildings', 'structures_banks', 'structures_fix.py Bank_Walls:.5,Bollards auto 160 banks', 'the walls along the banks, the posts beside them'),
     ('buildings', 'pool_bakes', 'pool_bakes.py 256 48 96', 'light on the fountain and the water, view from the pool'),
     ('buildings', 'pack_structures', 'pack.py structures', 'all baked parts in one file'),
     ('buildings', 'export_site', 'export_site.mjs {out}/site.glb', 'site.glb'),
@@ -124,9 +127,9 @@ STEPS = [
     ('ground', 'ground_light_gate', 'ground_light.py 18.2857143 16 -96 -112 128 -50', 'the same around the gate road'),
     ('ground', 'valley_part', 'valley_part.py', 'the valley floor around the gate road'),
     ('ground', 'ground_spots', 'ground_spots.py 32 -39,-49,-27,-40 43.5,-45.5,55.5,-36 -78,38,-12,84 -27,-18,48,58 '
-     '-83,23.8,-67,39.8 -44,-22.7,-20,1.3',
+     '-83,23.8,-67,39.8 -44,-22.7,-20,1.3 -40,-41,-20,-22.5 -38,-27,-6,-7.5 27,9.5,41,20',
      'finer: where wall piers were removed, the garden of the prayer hall, the garden of the long pergola and the roads around it, '
-     'the play area, the amphitheatre'),
+     'the play area, the amphitheatre, the walls along the banks'),
     ('ground', 'pack_light', 'pack_light.py', 'ground-light*.webp'),
     ('ground', 'pack_valley', 'pack_valley.py', 'ground-valley*.webp'),
     ('birds', 'birds_src', 'birds_src.py', 'egret and kite'),
