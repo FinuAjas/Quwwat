@@ -1,5 +1,5 @@
 """The mockup's three car bodies with wheels of our own, as plain arrays for the live scene (label per triangle). -> raw/cars_src.npz
-`near`: finer ones for close views, with lamps one looks into, seats, dashboard and lining behind the windows -> raw/cars_near_src.npz"""
+With them half of each in a plain version for the simpler levels of detail (`far`). `near`: finer ones for close views, with lamps one looks into, seats, dashboard and lining behind the windows -> raw/cars_near_src.npz"""
 from live_paths import *
 import sys,numpy as np,time
 import cars as K; D=LIVE; ALLOY=20; LINING=21; BOLT=22; BEAM=23; UNDER=99
@@ -60,6 +60,13 @@ def finewheel(R,kind,hw=.112):
     return out
 def lowwheel(R,hw=.112):
     r=.69*R; V,F=revolve([(r,hw*.80),(.9*R,hw),(R,hw*.7),(R,-hw)],12); out=[(V,F[:,::-1],K.RUB,False)]; V,F=revolve([(1e-3,hw*.62),(r*1.01,hw*.78)],12); return out+[(V,F[:,::-1],ALLOY,False)]
+def farwheel(R,kind,n,hw=.112):
+    """for cars seen from far away: tyre, rim, and spokes as flat blades before the dark; `n` = corners of the circle"""
+    r=.685*R; out=[]; V,F=revolve([(r,hw*.86),(.93*R,hw),(R,hw*.66),(R,-hw)][:: -1],n); out.append((V,F,K.RUB,False)); V,F=revolve([(r*.90,hw*.50),(r*1.01,hw*.84)],n); out.append((V,F[:,::-1],ALLOY,False))
+    V,F=revolve([(r*.92,hw*.1),(1e-3,hw*.1)],n); out.append((V,F,K.GAP,False)); m,w0,w1=dict(sedan=(10,.030,.040),hatch=(7,.045,.050),suv=(10,.060,.050))[kind]; m,w0,w1=(m,w0,w1) if n>14 else (5,.055,.085); q=[];f=[]
+    for i in range(m):
+        a=2*np.pi*(i+(.18 if i%2 else -.18)*(kind=='suv' and n>14))/m; c,s=np.cos(a),np.sin(a); k=len(q); q+=[(c*x-s*t,y,s*x+c*t) for x,t,y in((.0,-w0/2,hw*.66),(.0,w0/2,hw*.66),(.97*r,w1/2,hw*.78),(.97*r,-w1/2,hw*.78))]; f+=[(k,k+1,k+2),(k,k+2,k+3)]
+    q,f=np.array(q),np.array(f); g=fnorm(q,f); out.append((q,np.where((g[:,1]<0)[:,None],f[:,::-1],f),ALLOY,True)); return out
 def surf(b,x,z): q=b.V[:,1]>.35; V=b.V[q]; i=np.argmin((V[:,0]-x)**2+(V[:,2]-z)**2); return V[i,1]
 def surf_x(b,y,z,s): q=b.V[:,0]*s>.8; V=b.V[q]; i=np.argmin((V[:,1]-y)**2+(V[:,2]-z)**2); return V[i,0]
 def lean(G,at,deg):
@@ -105,8 +112,20 @@ def make(kind,h,near=False):
     if kind=='suv':
         zt=lambda x,y: b.V[(np.abs(b.V[:,0]-x)<.03)&(np.abs(b.V[:,1]-abs(y))<.03)&(b.N[:,2]>.2),2].max(); A.add(*tube([(x,.605-.02*abs(x+.5),zt(x,.58)+(.028 if -1.55<x<.12 else -.01)) for x in np.r_[.20,.12,np.linspace(.05,-1.5,8),-1.56,-1.64]],.013,6),K.CHROME,None,True)
     return np.concatenate(A.V),np.concatenate(A.F),np.concatenate(A.N),np.concatenate(A.L),p
+def far(kind,h):
+    """half a car (the other half is its mirror image) for the two simpler levels of detail: the body, and per level what stands apart from it"""
+    b,_,D_=K.build(kind,h,True); p=b.p; b.cut(np.maximum(b.N[:,2]+.6,(b.V[:,2]-.5)*4),UNDER); out=dict(body=(b.V,b.F,b.N,b.L)); top=p['belt']; x0=p['dlo'][0][0]-.24; y0=p['W']+.035; zt=lambda x,y: b.V[(np.abs(b.V[:,0]-x)<.03)&(np.abs(b.V[:,1]-y)<.03)&(b.N[:,2]>.2),2].max()
+    for l,(n,m) in enumerate((((6,8),20),((4,6),12)),1):
+        A=Acc(); V,F=superell((0,0,0),(.050,.105,.075),(.55,.62),n); A.add(V+[x0+.015,y0+.055,top+.075],F,np.where(V[F].mean(1)[:,2]>-.028,K.PAINT,K.TRIM))
+        for ax in p['ax']:
+            for V,F,lab,flat in farwheel(p['R'],kind,m): A.add(V+[ax,p['W']-.125,p['R']],F,lab,None,False,flat)
+        if l==1: A.add(*tube([(x0+.02,p['beltw']-.01,top+.02),(x0+.01,y0-.01,top+.03)],.022,4),K.TRIM)
+        if l==1 and kind=='suv': A.add(*tube([(x,.605-.02*abs(x+.5),zt(x,.58)+(.030 if -1.55<x<.12 else -.01)) for x in(.20,.10,-.35,-.9,-1.5,-1.64)],.014,3),K.CHROME)
+        out[f'l{l}']=tuple(np.concatenate(q) for q in(A.V,A.F,A.N,A.L))
+    return out
 if __name__=='__main__':
     h=float(sys.argv[1]) if len(sys.argv)>1 else .016; near='near' in sys.argv; out={}
     for k in('sedan','suv','hatch'):
         t=time.time(); V,F,N,L,p=make(k,h,near); out.update({k+'|V':V.astype('f4'),k+'|F':F.astype('i4'),k+'|N':N.astype('f4'),k+'|L':L.astype('i4')}); print(k,'tris',len(F),'size',(V.max(0)-V.min(0)).round(2),'low',V[:,2].min().round(3),'labels',np.bincount(L[L<100],minlength=22).tolist(),round(time.time()-t,1),'s',flush=True)
+        if not near: out.update({f'{k}|{part}|{c}':q.astype('i4' if c in 'FL' else 'f4') for part,g in far(k,h).items() for c,q in zip('VFNL',g)})
     np.savez(D+('raw/cars_near_src.npz' if near else 'raw/cars_src.npz'),**out)

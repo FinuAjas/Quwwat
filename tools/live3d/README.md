@@ -56,7 +56,9 @@ scene, too, or chins and sleeves would turn black.
 The bodies come from the library of the mockup pictures (`tools/mockups/lib/cars.py`). `cars_live.py` turns them into models for the
 browser, `cars_split.py` takes out what nobody can see, `cars_lod.mjs` thins them out, `cars_ao.py` adds the shade a car throws on itself.
 
-- `cars.glb` holds each car in three finenesses for the distance. `cars-near.glb` (the same steps with `near`) is the one for close
+- `cars.glb` holds each car in three finenesses for the distance. The two coarser ones come from a plain body of their own (`far` in
+  `cars.py`: no joints, no slats, lamps and number plates as areas on the body); `cars_lod.mjs` pins the borders between the colours
+  before it thins out half a car, then mirrors it. Thinned out like the finest one, white cars got black triangles. `cars-near.glb` (the same steps with `near`) is the one for close
   views: open lamps, seats and dashboard, brake discs, finer wheels. The browser loads it when somebody comes within 34 m of a car;
   `CLOSE`, `MANY` and `FETCH` in `src/hero/cars.js` say from where on it is used and for how many cars at once.
 - `cars_row.py` keeps parked neighbours apart. The bays of the curved rows are narrow, and with real mirrors some cars stood in each

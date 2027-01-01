@@ -15,16 +15,16 @@ import { LIVE, bytes } from './prefetch.js';
  */
 const KINDS = ['sedan', 'suv', 'hatch'];
 const PAINTS = [[0.60, 0.60, 0.585], [0.34, 0.35, 0.36], [0.005, 0.005, 0.006], [0.19, 0.005, 0.006], [0.008, 0.032, 0.125], [0.007, 0.070, 0.080], [0.135, 0.056, 0.020], [0.065, 0.07, 0.075]];
-/** Metres from the camera at which the next simpler model takes over. */
-const NEAR = QUALITY.fine ? [70, 150] : [45, 110];
+/** Metres from the camera at which the next simpler model takes over: the first one before the joints of the doors, finer than a dot of the screen, break up. */
+const NEAR = QUALITY.fine ? [52, 150] : [34, 110];
 /** The models for close views: for cars nearer than this (metres), at most so many at a time; phones ask for the file from FETCH metres. */
 const CLOSE = QUALITY.fine ? 27 : 16, MANY = QUALITY.fine ? 10 : 5, FETCH = 34;
 /** colour, roughness, metalness per part number; part 0 is the paint. Black parts are darker than one would measure them: in the sun the picture is bright enough to turn them grey. */
 const PARTS = [
-  [1, 1, 1, 0.38, 0], [0.004, 0.005, 0.005, 0.03, 0], [0.006, 0.006, 0.007, 0.08, 0], [0.1, 0.1, 0.11, 0.22, 0.7], [0.3, 0.3, 0.31, 0.18, 1], [0.11, 0.006, 0.005, 0.25, 0.3], [0.005, 0.005, 0.0055, 0.55, 0],
-  [0.006, 0.006, 0.0064, 0.62, 0], [0.003, 0.003, 0.003, 0.9, 0], [0.72, 0.72, 0.74, 0.09, 1], [0.34, 0.35, 0.37, 0.06, 0.35], [0.17, 0.010, 0.008, 0.06, 0], [0.48, 0.48, 0.47, 0.35, 0], [0.045, 0.04, 0.036, 0.8, 0],
+  [1, 1, 1, 0.38, 0], [0.0068, 0.0065, 0.0066, 0.03, 0], [0.006, 0.006, 0.007, 0.08, 0], [0.1, 0.1, 0.11, 0.22, 0.7], [0.3, 0.3, 0.31, 0.18, 1], [0.11, 0.006, 0.005, 0.25, 0.3], [0.005, 0.005, 0.0055, 0.55, 0],
+  [0.006, 0.006, 0.0064, 0.62, 0], [0.003, 0.003, 0.003, 0.9, 0], [0.72, 0.72, 0.74, 0.09, 1], [0.068, 0.068, 0.072, 0.06, 0.35], [0.10, 0.011, 0.008, 0.06, 0], [0.48, 0.48, 0.47, 0.35, 0], [0.045, 0.04, 0.036, 0.8, 0],
   [0.92, 0.96, 1, 0.3, 0], [0.62, 0.020, 0.012, 0.3, 0], [0.85, 0.86, 0.88, 0.02, 1], [0.0042, 0.0042, 0.0046, 0.78, 0], [0.2, 0.135, 0.085, 0.55, 0], [0.022, 0.021, 0.02, 0.6, 0], [0.42, 0.42, 0.44, 0.30, 0.95],
-  [0.20, 0.185, 0.16, 0.9, 0], [0.004, 0.004, 0.004, 0.7, 0], [0.020, 0.023, 0.028, 0.04, 0], // 18, 19, 21 = seats, dashboard, lining; 20 and 22 = rims and their bolts; 23 = lenses in the headlamps
+  [0.20, 0.185, 0.16, 0.9, 0], [0.004, 0.004, 0.004, 0.7, 0], [0.020, 0.023, 0.028, 0.04, 0], // 18, 19, 21 = seats, dashboard, lining; 20 and 22 = rims and their bolts; 23 = lenses in the headlamps; 1, 10, 11 = panes and lamps from afar, on average as bright as what one sees behind them from close up
 ];
 const WHEELS = [[1.325, 0.318], [1.31, 0.352], [1.225, 0.305]]; // per kind: distance of the axles from the middle, wheel radius
 const f = (n) => Number(n).toFixed(4);

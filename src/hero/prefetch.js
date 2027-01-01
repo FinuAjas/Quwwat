@@ -14,7 +14,7 @@ const FILES = {
   // <files>
   all: {
     'birds.bin': 44,
-    'cars.glb': 216,
+    'cars.glb': 204,
     'cars.json': 13,
     'details-far.bin': 104,
     'details-far.json': 2,
