@@ -95,7 +95,7 @@ def build(kind,h=.0105):
     b=Body(kind,h); p=b.p; D=DET[kind]; zz=b
     x=lambda:b.V[:,0]
     def pf(poly,U,V,ok): return np.where(ok,polyfield(poly,U,V),1.)
-    def side(poly,ymin=.35): return pf(poly,b.V[:,0],b.V[:,2],(b.V[:,1]>ymin)&(b.N[:,1]>.05))
+    def side(poly,ymin=.35,ny=.05): return pf(poly,b.V[:,0],b.V[:,2],(b.V[:,1]>ymin)&(b.N[:,1]>ny))
     def fr(poly,s=1): return pf(poly,b.V[:,1],b.V[:,2],(b.V[:,0]*s>.3)&(b.N[:,0]*s>.12))
     xc=max(q[0] for q in p['lower'])-1.05; xk=min(q[0] for q in p['lower'])+1.05
     def ang(poly,s=1): c=xc if s>0 else xk; a=np.degrees(np.arctan2(b.V[:,1],(b.V[:,0]-c)*s))/57.3; q=soft([(t[0]/57.3,*t[1:]) for t in poly],.01,8); return pf(q,a,b.V[:,2],((b.V[:,0]-c)*s>.15)&(b.N[:,2]<.93))
@@ -112,6 +112,7 @@ def build(kind,h=.0105):
     b.cut(side(soft(D_:=p['dlo'],.06)),TRIM,[PAINT]); 
     for q in p['side']: b.cut(side(soft(q)),GLASS,[TRIM])
     ws=soft(sym([(D['wt'],D['wtop'],.05),(D['wb'],D['cowl'],.06)]),.05); f=lambda g_:g_; b.cut(fr(ws)-.018,TRIM,[PAINT]); b.cut(fr(ws)+.012,GLASS,[TRIM,PAINT])
+    for a0,a1,l,on in((32,67,TRIM,[GLASS]),(36.5,61.5,PAINT,[TRIM,GLASS])): b.cut((np.abs(np.degrees(np.arctan2(b.N[:,1],b.N[:,0]))-(a0+a1)/2)-(a1-a0)/2)/57.3,l,on)   # the posts beside the windscreen, in the colour of the body with a black edge along the panes
     r=D['rear']
     if r['kind']=='z': q=soft(sym([(r['wt'],r['t'],.05),(r['wb'],r['b'],.06)]),.05); b.cut(fr(q,-1)-.012,TRIM,[PAINT]); b.cut(fr(q,-1)+.014,GLASS,[TRIM])
     else: q=soft(sym([(r['wt'],r['t'],.05),(r['wb'],r['b'],.06)]),.05); ge=lambda:pf(q,b.V[:,1],b.V[:,0],(b.N[:,2]>.3)&(b.V[:,2]>p['belt']+.02)); b.cut(ge()-.012,TRIM,[PAINT]); b.cut(ge()+.014,GLASS,[TRIM])
@@ -121,7 +122,7 @@ def build(kind,h=.0105):
     def lines(fn,w=.0024):
         for lab in (PAINT,PLAST):
             g=fn(); T=200+lab; b.cut(g-w,T,[lab]); g=fn(); b.cut(g+w,300+lab,[T]); b.L[b.L==T]=GAP; b.L[b.L==300+lab]=lab
-    for q in p['doors']: lines(lambda q=q:side(soft(q),.3))
+    for q in p['doors']: lines(lambda q=q:side(soft(q),.3,.42))   # on the sides only: on the roof the line would spread into a stain
     hood=soft(D['hood'],.05); lines(lambda:pf(hood,b.V[:,1],b.V[:,0],(b.N[:,2]>.2)&(b.V[:,0]>.8)&(b.V[:,2]>.55)),.0028)
     gate=soft(D['gate'],.05); lines((lambda:pf(gate,b.V[:,1],b.V[:,2],(b.N[:,0]<-.12)&(b.V[:,0]<-1.2))) if kind!='sedan' else (lambda:pf(gate,b.V[:,1],b.V[:,0],(b.N[:,2]>.2)&(b.V[:,0]<-1.3))),.0028)
     fx,fz=D['flap']; th=np.linspace(0,2*np.pi,40,endpoint=False); fl=np.c_[fx+.075*np.cos(th)*np.abs(np.cos(th))**-.3*.9,fz+.075*np.sin(th)*np.abs(np.sin(th)+1e-3)**-.3*.9]; lines(lambda:side(fl,.5),.0018)

@@ -16,9 +16,9 @@ Blender's Cycles engine, and the result is stored:
 | Buildings, walls, pergolas, cars, people, low plants, rocks | sky light and bounced light are stored per point or per object; direct sun is real time, with a real-time shadow |
 | Ground, roads, lawns, valley floor | a picture of the light seen from above (`ground-light*.webp`, `ground-valley*.webp`) |
 | Trees in the distance | photographs of each tree from 64 directions (`trees/`), on cards cut along the outline of the tree (`tree_outlines.py`) |
-| Trees close by, palms, shrubs, grass | modelled branches with photographed leaves (`plants/`) |
+| Trees close by, palms, shrubs, grass | modelled branches with photographed leaves (`plants/`); `pack_near.py` widens the trunks into root feet where they stand on the ground |
 | Paint, glass and water | a panorama from the middle of the site (`sky/around.webp`) |
-| The sky itself | two pictures (`sky/sky-dome.webp`, `sky/sky-horizon*.webp`); `tools/mockups/lib/skycode.py` stores them so that the compression leaves no coloured tiles in the blue |
+| The sky itself | two pictures (`sky/sky-dome.webp`, `sky/sky-horizon*.webp`); `tools/mockups/lib/skycode.py` stores them so that the compression leaves no coloured tiles in the blue, `tidy` in `tools/mockups/lib/cloudsky.py` leaves out scraps of cloud |
 | The play equipment and the wedding stage | sky light, bounced light and the share of the sun per point; what one stands on takes its light from the picture of the ground, which is three times as fine there (`details-*-light*.webp`) |
 
 All of it belongs to **one moment: a late afternoon, sun 20° above the horizon in the west-south-west**. Another time of
@@ -59,11 +59,12 @@ The roads of the model are separate sheets, and its land runs on below and besid
   slope leads down.
 - `kerb_ends.py`: kerbs go on at junctions until they close.
 - `road_banks.py` (with `land.py`): where earth lay on a kerb or a lane, it is cut back, and a low stone wall holds the bank.
-
 - `repairs.mjs` (used by `export_site.mjs`) mends small things of the model while it is written for the browser: the veranda gets its
   foundation down to the ground, sills that lay inside a roof go, the barrier at Nellamkandi Gate gets its post, strips of earth lie
-  on the land and end at the walls, and painted lines lie flat on the road.
-- `pack_light.py` takes the thin dark lines beside the painted ones out of the picture of the ground's light.
+  on the land and end at the walls, and painted lines lie flat on the road. It also closes what shows as a hairline from above: gaps
+  and low steps between two sheets of asphalt, and joints of the land where its triangles do not share their points.
+- `pack_light.py` takes the thin dark lines beside the painted ones, and those along the closed gaps, out of the picture of the
+  ground's light. `export_site.mjs` writes down where the gaps were (`raw/road_seams.json`), so run it first.
 
 The roadsides themselves (`src/hero/ground.js`) and the blades of grass on the lawns (`src/hero/lawn.js`) are made in the browser.
 

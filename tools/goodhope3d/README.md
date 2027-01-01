@@ -59,6 +59,8 @@ Only some plants changed: `plants_pack.py light own <names>`, then `write`; a ne
 `NOT_SOLID` in `plants_light.py`, or it stands in its own light and turns black (`plants_pack.py light place` works out only
 the light where each plant stands). Only one side of the surroundings changed:
 `around.py site <names>` (names in `SITE`), then `write`.
+Only the sky changed: `sky.py`, `around.py hills`, `around.py clouds`. Its pictures are stored the same way as those of Mountain
+Courtyard (`tools/mockups/lib/skycode.py`, read by `sky()` in `src/hero/lighting.js`).
 
 ## Good to know
 

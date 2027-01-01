@@ -232,8 +232,8 @@ function installSoftShadows() {
 	float softShadow( sampler2D map, vec2 mapSize, float packed, vec3 coord, bool asked ) {
 		float maxR = floor( packed ) / 16384.0 * mapSize.x, spread = fract( packed ) * mapSize.x; // in dots of the map: the widest blur, and the blur per unit of depth between blocker and receiver
 		vec3 cell = softCell(), dx = dFdx( coord ), dy = dFdy( coord ); int own = int( cell.x + 2.0 * cell.y ), n = cell.z > 0.5 ? 4 : 3; // the pixels of a block share the dots
-		vec2 at = coord.xy * mapSize - 0.5, last = mapSize - 1.0, mean = softShare( at, cell ), off = abs( mean - at ); float z = softShare( coord.zz, cell ).x;
-		if ( max( off.x, off.y ) < 12.0 ) at = mean; else z = coord.z; // and they look from one place, except across the outline of a thing
+		vec2 at = coord.xy * mapSize - 0.5, last = mapSize - 1.0, mean = softShare( at, cell ), way = at - mean; float z = softShare( coord.zz, cell ).x;
+		if ( max( abs( way.x ), abs( way.y ) ) < 12.0 ) at = mean; else { z = coord.z; way = vec2( 0.0 ); } // and they look from one place, except across the outline of a thing
 		// Depth slope of the surface being shaded, so a wide filter on a hillside does not shadow itself.
 		float det = dx.x * dy.y - dx.y * dy.x;
 		vec2 slope = abs( det ) > 1e-12 ? vec2( dy.y * dx.z - dx.y * dy.z, dx.x * dy.z - dy.x * dx.z ) / det : vec2( 0.0 );
@@ -244,7 +244,7 @@ function installSoftShadows() {
 		// What stands between this place and the sun: a wide grid, and a fine one in the middle for thin things close by. It comes in two layers, which
 		// share the light: near things (their blur would be narrower than some dots of the map) and far ones, like leaves. The map only knows the topmost thing at every dot, so
 		// what the near layer does behind a leaf is taken from the dots around it.
-		vec3 found = vec3( 0.0 ); vec4 near = vec4( 0.0 );
+		vec3 found = vec3( 0.0 ); vec4 near = vec4( 0.0 ), nearLean = vec4( 0.0 ), lean = vec4( 0.0 );
 		if ( asked ) for ( int pass = 0; pass < 2; pass ++ ) {
 			float gap = pass > 0 ? 1.0 : max( 1.0, floor( maxR * ${(0.6 / (around - 1)).toFixed(4)} ) ), far = gap * ( pass > 0 ? ${(close - 1).toFixed(1)} : ${(around - 1).toFixed(1)} ); vec2 first = floor( at / gap );
 			for ( int i = own, side = pass > 0 ? ${2 * close} : ${2 * around}; i < side * side; i += n ) {
@@ -252,14 +252,14 @@ function installSoftShadows() {
 				float away = length( o ), w = clamp( ( far - away ) / gap , 0.0, 1.0 ), k = pass > 0 ? max( 1.0 - away * away / ${(Math.min(2.68, close - 0.05) ** 2).toFixed(3)}, 0.0 ) : 0.0;
 				if ( w + k <= 0.0 ) continue;
 				float above = z + clamp( dot( slope, o ), -0.02, 0.02 ) - margin - unpackRGBAToDepth( texelFetch( map, ivec2( clamp( spot, vec2( 0.0 ), last ) ), 0 ) ), cone = above * spread, high = ${high}( cone );
-				vec2 low = ( 1.0 - high ) * vec2( step( -${gap}, above ), 1.0 ); if ( pass > 0 ) near.xy += k * low; else near.zw += w * low;
+				vec2 low = ( 1.0 - high ) * vec2( step( -${gap}, above ), 1.0 ); if ( pass > 0 ) { near.xy += k * low; if ( k > 0.0 ) nearLean += vec4( o * low.x, o * low.y ); } else near.zw += w * low;
 				found.xy += w * high * clamp( cone - away + 1.5, 0.0, 1.0 ) * vec2( 1.0, above ); found.z += w * low.y; // only what lies inside the sun's cone counts
 			}
 		}
 		found.xy = softShare( found.xy, cell ); found.z = softShare( found.zz, cell ).x; near = vec4( softShare( near.xy, cell ), softShare( near.zw, cell ) );
-		vec2 lit = vec2( 0.0, 1.0 );
+		vec2 lit = vec2( 0.0, 1.0 ); float radius = 2.2;
 		if ( found.x > 1e-4 ) {
-			float radius = clamp( found.y / found.x * spread, 2.2, maxR ); // narrower than about two dots of the map on either side, the dots themselves would show as steps
+			radius = clamp( found.y / found.x * spread, 2.2, maxR ); // narrower than about two dots of the map on either side, the dots themselves would show as steps
 			float open = max( min( found.z * float( n ), 1.0 ), smoothstep( 0.42, 0.6, radius / maxR ) ); // 0: everything around is blocked. Full shade, no need to look closer
 			if ( open > 1e-3 ) {
 				// for a wide blur every second, fourth, … dot; the dots that the next wider grid leaves out fade away before it takes over
@@ -267,16 +267,20 @@ function installSoftShadows() {
 				for ( int i = own; i < ${width * width}; i += n ) {
 					vec2 k = first + vec2( float( i % ${width} ), float( i / ${width} ) ) - ${(width / 2 - 1).toFixed(1)}, spot = k * gap, o = spot - at; float w = 1.0 - dot( o, o ) / ( radius * radius );
 					if ( w <= 0.0 ) continue;
-					vec2 odd = mod( k, 2.0 ); if ( odd.x + odd.y > 0.5 ) w *= fade;
+					vec2 odd = mod( k, 2.0 ); float part = odd.x + odd.y > 0.5 ? fade : 1.0;
 					float above = z + clamp( dot( slope, o ), -0.02, 0.02 ) - margin + ${gap} - unpackRGBAToDepth( texelFetch( map, ivec2( clamp( spot, vec2( 0.0 ), last ) ), 0 ) );
-					lit += w * vec2( 1.0 - ${high}( above * spread ), 1.0 );
+					vec2 light = part * vec2( 1.0 - ${high}( above * spread ), 1.0 ); lit += w * light; lean += vec4( o * light.x, o * light.y );
 				}
-				lit.x *= open;
+				lit.x *= open; lean.xy *= open;
 			}
-			lit.x = mix( lit.y, lit.x, min( found.x * float( n ), 1.0 ) ); // the first leaf that comes into sight starts to shade gradually
+			float seen = min( found.x * float( n ), 1.0 ); lit.x = mix( lit.y, lit.x, seen ); lean.xy = mix( lean.zw, lean.xy, seen ); // the first leaf that comes into sight starts to shade gradually
 		} else lit.x = 1.0;
 		lit = softShare( lit, cell );
-		return clamp( lit.x / max( lit.y, 1e-4 ), 0.0, 1.0 ) * ( 1.0 - ( near.x + 0.2 * near.z / max( near.w, 1e-4 ) ) / ( near.y + 0.2 ) );
+		// The block has looked from one place. How the shade changes from there (the weights' slope, 2 o / radius²) gives every pixel its own; without it the blocks show as a fine grid.
+		lean *= 2.0 / ( radius * radius ); lean = vec4( softShare( lean.xy + 99.0, cell ), softShare( lean.zw + 99.0, cell ) ) - 99.0; nearLean = vec4( softShare( nearLean.xy + 99.0, cell ), softShare( nearLean.zw + 99.0, cell ) ) - 99.0; // softShare only takes what is above zero
+		float off = max( length( way ), 1e-4 ); vec2 a = way * min( 1.0, 0.7 * radius / off ), b = way * min( 1.0, ${(Math.min(2.68, close - 0.05) / 2).toFixed(3)} / off ) * ${(2 / Math.min(2.68, close - 0.05) ** 2).toFixed(4)};
+		lit += vec2( dot( lean.xy, a ), dot( lean.zw, a ) ); near.xy = max( near.xy + vec2( dot( nearLean.xy, b ), dot( nearLean.zw, b ) ), 0.0 );
+		return clamp( lit.x / max( lit.y, 1e-4 ), 0.0, 1.0 ) * ( 1.0 - min( ( near.x + 0.2 * near.z / max( near.w, 1e-4 ) ) / ( near.y + 0.2 ), 1.0 ) );
 	}
 
 `;

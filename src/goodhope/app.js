@@ -127,7 +127,7 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
   if (dock) { ui = createUi({ hero, stage, app, dock }); prepare.order([ui.rings.mesh]); }
   if (!still) app.slow = !(await perf.calibrate(() => draw(0, 0))); // the first pictures are drawn behind the loading screen
   /** What nobody needs for the first look follows while the model is on screen: large pictures of the trees, all leaves of plants close by, people in full detail. */
-  async function finer() { for (const part of [forest, plants, people]) await part.finer(breathe).catch((err) => console.warn('A part for close views could not be loaded', err)); }
+  async function finer() { for (const part of [forest, plants, people, vehicles.cars]) await part.finer(breathe, { renderer, prepare }).catch((err) => console.warn('A part for close views could not be loaded', err)); }
   if (still) await finer(); onProgress(1); app.complete = Promise.resolve();
   if (!still) {
     renderer.setAnimationLoop(frame); const saving = navigator.connection?.saveData; let touched = false; stage.addEventListener('pointerdown', () => { touched = true; }, { once: true });

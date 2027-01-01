@@ -14,7 +14,7 @@ const FILES = {
   // <files>
   all: {
     'birds.bin': 44,
-    'cars.glb': 221,
+    'cars.glb': 216,
     'cars.json': 13,
     'details-far.bin': 104,
     'details-far.json': 2,
@@ -81,6 +81,7 @@ const FILES = {
 // Models are also stored gzipped, as <name>.gz, because many web hosts send .glb and .bin files uncompressed.
 const PACKED = new Set([
   // <packed>
+  'cars-near.glb',
   'cars.glb',
   'details-far.bin',
   'details-play-small.bin',

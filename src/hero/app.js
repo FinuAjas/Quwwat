@@ -112,7 +112,7 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   // Large pictures of the trees and people in full detail follow once the scene is on screen, on phones the trees with real leaves: nobody waits for them.
   const poster = new URLSearchParams(location.search).get('poster');
   let started; const running = new Promise((done) => { started = done; }); if (still || poster !== null) started();
-  const partsReady = forest.finer(createBreath(5, perf.ignoreFrame)).then(people.loadNear).then(details.loadNear).then(growTrees).catch((err) => console.warn('A part for close views could not be loaded', err));
+  const partsReady = forest.finer(createBreath(5, perf.ignoreFrame)).then(people.loadNear).then(details.loadNear).then(() => cars.finer(createBreath(5, perf.ignoreFrame), { renderer, prepare })).then(growTrees).catch((err) => console.warn('A part for close views could not be loaded', err));
   async function growTrees() {
     if (!QUALITY.treesLater) return; await running;
     const breathe = createBreath(5, perf.ignoreFrame), models = await createNearTrees({ renderer, forest, breathe, grow: !still && poster === null });
