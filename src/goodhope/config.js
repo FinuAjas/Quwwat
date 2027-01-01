@@ -45,7 +45,6 @@ export const CONFIG = {
   sun: { color: [1, 0.824, 0.604], intensity: 2.918, position: [-127.7, 101.7, 189.3], shadowExtent: 60, shadowFar: 500 },
   sky: { halo: true, path: `./public/goodhope3d/sky/${QUALITY.fullPictures ? '' : 'small/'}`, strip: [-1, 48], gain: UNIT, ground: [0.05, 0.05, 0.03], top: [0.03, 0.055, 0.1], horizon: [0.22, 0.2, 0.17] },
   haze: { density: 0.00022, height: 60, tint: [0.86, 1, 1.22], sun: [0.817, 0.673, 0.494], sky: [0.0282, 0.0507, 0.0926] },
-  ground: { brightest: 5 }, // only read by the shared ground module when it loads
   // the sun for the opened building stands higher, so that it shines into the rooms
   highSun: { color: [1, 0.897, 0.755], intensity: 2.7, position: [-90.4, 182.8, 144.6] },
   exposure: 2 ** -0.85 / UNIT,

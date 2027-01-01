@@ -12,7 +12,7 @@ import { LIVE, bitmap } from './prefetch.js';
  * that buildings, trees, cars and people throw on it. Outside that picture `ground-valley` gives the forest floor of the
  * whole valley, light and colour in one.
  */
-const G = CONFIG.ground;
+const G = { brightest: 1, brightestValley: 1, sun: [1, 1, 1], spread: 1, ...CONFIG.ground }; // Good Hope Flats has no such pictures and only takes the noise and the lawn's blades from here
 
 /** Cloudy noise from one small picture (mean 0.5); the largest features are 1 / s metres. A = soft, B = grainier, C = fine. */
 export const NOISE_GLSL = /* glsl */`
