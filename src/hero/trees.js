@@ -109,7 +109,7 @@ const VERT = /* glsl */`
   attribute vec4 aPos;   // x, y, z of the foot, scale
   attribute vec4 aKind;  // type, mirrored, brightness, hue
   attribute vec2 aEdge;  // cards that turn to the camera: from the middle to this corner (metres at scale 1); otherwise 0
-  uniform vec4 uShape[TYPES]; uniform float uCrown[TYPES]; uniform vec3 uMatchSun[TYPES], uMatchSky[TYPES]; uniform vec2 uSide, uFade, uWind; uniform float uNearer[TYPES];
+  uniform vec4 uShape[TYPES]; uniform float uCrown[TYPES]; uniform vec3 uMatchSun[TYPES], uMatchSky[TYPES]; uniform vec2 uSide, uFade, uWind;
   varying vec3 vMatchSun, vMatchSky, vWorld, vN, vT, vB, vTint; varying vec4 vLight, vCrown; varying vec2 vUv2, vVary; varying float vFade, vPart;
   ${OCT_GLSL}${CLEAR_GLSL}
   void main() {
@@ -123,7 +123,7 @@ const VERT = /* glsl */`
     vN = toWorld(mirrorTree(n, uSide, aKind.y)); vT = toWorld(mirrorTree(t, uSide, aKind.y)); vB = toWorld(mirrorTree(b, uSide, aKind.y));
     if (aEdge.x != 0.0) { vec3 d = normalize(cameraPosition - vWorld), x = normalize(vT - d * dot(vT, d) + 1e-3); vWorld += (x * aEdge.x + cross(d, x) * aEdge.y) * s; } // turns round its long side
     vec3 mid = aPos.xyz + toWorld(mirrorTree(uShape[type].xyz, uSide, aKind.y)) * s; vCrown = vec4(mid, uCrown[type] * s);
-    float away = distance(cameraPosition, mid); vFade = smoothstep(uFade.x, uFade.y, away * uNearer[int(aKind.x + 0.5)]);
+    float away = distance(cameraPosition, mid); vFade = smoothstep(uFade.x, uFade.y, away);
     vFade += clearOfSight(mid, uShape[type].w * s, uCrown[type] * s) - 1.0; // below zero: too close, dissolves
     vMatchSun = uMatchSun[type]; vMatchSky = uMatchSky[type];
     vUv2 = uv; vLight = aLight; vVary = aKind.zw; vTint = aTint.rgb * (255.0 / 64.0);
@@ -195,6 +195,20 @@ ${FRONDS}    vec3 matchSun = vMatchSun, matchSky = vMatchSky; if (vKind < 8) { c
     #include <fog_fragment>
   }`;
 
+// the models in the sun's shadow map, see `casters`: thin leaves cover a dot of the map only in part, so only some of those dots are filled
+const CAST_VERT = /* glsl */`
+  attribute vec4 aFace, aPos, aKind; uniform vec2 uSide; varying vec2 vUv2; varying float vPart;
+  ${OCT_GLSL}
+  void main() { vUv2 = uv; vPart = aFace.w * 127.0; gl_Position = projectionMatrix * viewMatrix * vec4(aPos.xyz + toWorld(mirrorTree(position, uSide, aKind.y)) * aPos.w, 1.0); }`;
+const CAST_FRAG = /* glsl */`
+  #include <packing>
+  uniform sampler2D tLeaf; uniform vec2 uSheet; varying vec2 vUv2; varying float vPart;
+  ${COVER_GLSL}
+  void main() {
+    if (vPart > 7.5 && leafCover(texture2D(tLeaf, vUv2).a, vUv2 * uSheet, vPart < 8.5) <= fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
+    gl_FragColor = packDepthToRGBA(gl_FragCoord.z);
+  }`;
+
 /**
  * How a tree gets simpler with its distance: `to` = metres up to which a level is used (in the camera's normal field of view; a wider one
  * shows everything smaller), share of the bunches of leaves, `turn` = one card that
@@ -228,7 +242,7 @@ export async function createNearTrees({ renderer, forest, sun = null, breathe = 
 
   const fade = new THREE.Vector2(...(grow ? [-2, -1] : [range * (1 - SHARP), range])), wind = { value: new THREE.Vector2(0, reducedMotion ? 0 : 1) };
   const uniforms = {
-    ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), tSite: F.tSite, uSiteRect: F.uSiteRect, uSunDir: F.uSunDir, uShape: F.uShape, uCrown: F.uCrown, uSide: F.uSide, uNearer: F.uNearer, uSunColor: F.uSunColor, uSkyColor: F.uSkyColor, uTune: F.uTune, uAway: F.uAway, uSight: F.uSight,
+    ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), tSite: F.tSite, uSiteRect: F.uSiteRect, uSunDir: F.uSunDir, uShape: F.uShape, uCrown: F.uCrown, uSide: F.uSide, uSunColor: F.uSunColor, uSkyColor: F.uSkyColor, uTune: F.uTune, uAway: F.uAway, uSight: F.uSight,
     tLeaf: { value: colour }, tFacing: { value: facing }, tBark: { value: barks.texture }, tFlecks: { value: createFlecks() }, uSheet: { value: new THREE.Vector2(...meta.size) }, uColour: { value: meta.colour }, uBounce: { value: meta.bounce }, uBounceTint: { value: new THREE.Color(0.62, 1, 0.2) }, uFade: { value: fade }, uWind: wind, ...(sun && { tSunMap: { value: null }, uSunMap: { value: sun.shadow.matrix }, uSunSoft: { value: new THREE.Vector3() } }),
     // small corrections per type, measured so that the average colour equals that of the photographs in forest.js
     ...Object.fromEntries([['uMatchSun', 0], ['uMatchSky', 3]].map(([k, o]) => [k, { value: types.map((t) => new THREE.Vector3(...(meta.types[t.name]?.match ?? [1, 1, 1, 1, 1, 1]).slice(o, o + 3))) }])),
@@ -238,12 +252,18 @@ export async function createNearTrees({ renderer, forest, sun = null, breathe = 
 
   // ---- levels per type: every bunch up close, ever fewer and larger ones further out, in the end without the thin branches ----
   const group = new THREE.Group(); group.name = 'NearTrees';
-  const level = (t, d, room, { share, turn, sun, wood, step }) => {
-    const b = createBuilder(meta, buffer); if (d.cards) b.cards(d, share, { turn, sun }); if (d.strips) b.strips(d, step); b.solid(d, true, wood);
-    const base = b.build(), g = new THREE.InstancedBufferGeometry(); g.index = base.index; g.instanceCount = 1; // (of size 0 so far)
+  /** A mesh for up to `room` trees; none stands there yet. `stand` puts one there, `placed` follows after the last one. */
+  function copies(base, room, name) {
+    const g = new THREE.InstancedBufferGeometry(); g.index = base.index; g.instanceCount = 1; // (of size 0 so far)
     for (const k in base.attributes) g.setAttribute(k, base.attributes[k]);
     for (const k of ['aPos', 'aKind']) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4).setUsage(THREE.DynamicDrawUsage));
-    const m = new THREE.Mesh(g, material); m.name = `Near_${t.name}`; m.frustumCulled = false; m.visible = false; m.layers.set(2); m.matrixAutoUpdate = false; group.add(m); return m;
+    const m = new THREE.Mesh(g, material); m.name = name; m.frustumCulled = false; m.visible = false; m.matrixAutoUpdate = false; return m;
+  }
+  const stand = ({ geometry: g }, t) => { const k = g.instanceCount++ * 4; g.attributes.aPos.array.set([t.x, t.y, t.z, t.s], k); g.attributes.aKind.array.set([t.type, t.mirror, t.light, t.hue], k); };
+  const placed = (m) => { const n = m.geometry.instanceCount; m.visible = n > 0; if (n) for (const k of ['aPos', 'aKind']) { const a = m.geometry.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } };
+  const level = (t, d, room, { share, turn, sun, wood, step }) => {
+    const b = createBuilder(meta, buffer); if (d.cards) b.cards(d, share, { turn, sun }); if (d.strips) b.strips(d, step); b.solid(d, true, wood);
+    const m = copies(b.build(), room, `Near_${t.name}`); m.layers.set(2); group.add(m); return m;
   };
   const sets = [];
   for (const [type, t] of types.entries()) {
@@ -254,7 +274,7 @@ export async function createNearTrees({ renderer, forest, sun = null, breathe = 
   // ---- which trees are near? ----
   const CELL = 30, grid = new Map(), key = (i, j) => i * 4096 + j;
   forest.trees.forEach((t) => { const k = key(Math.floor(t.x / CELL), Math.floor(t.z / CELL)); (grid.get(k) ?? grid.set(k, []).get(k)).push(t); });
-  const nearer = F.uNearer.value, most = Math.min(...nearer), frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere(), last = new THREE.Matrix4(), c = new THREE.Vector3(), rel = new THREE.Vector3(), found = [];
+  const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere(), last = new THREE.Matrix4(), c = new THREE.Vector3(), rel = new THREE.Vector3(), found = [];
   let seen = 1, band = SHARP, before = 0, reach = grow ? 0 : 1; // reach = the share of the range in use: it follows what is wanted little by little
   /** `share` of the usual distance: on slow devices more trees stay photographs. `aside`: a look from somewhere else (a mirror); the next one is the visitor's own again. */
   function update(time, camera, share = 1, aside = false) {
@@ -266,20 +286,33 @@ export async function createNearTrees({ renderer, forest, sun = null, breathe = 
     }
     const far = range * reach; fade.set(Math.min(far * (1 - band), far - 0.01), far); F.uFade.value.copy(fade); if (rests && !aside && reach === seen) return; seen = aside ? -1 : reach; frustum.setFromProjectionMatrix(m4); c.setFromMatrixPosition(camera.matrixWorld);
     found.length = 0; for (const s of sets) if (s) for (const m of s) m.geometry.instanceCount = 0;
-    const wide = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / NORMAL / share, r = Math.ceil((far / most + 9) / CELL), ci = Math.floor(c.x / CELL), cj = Math.floor(c.z / CELL);
+    const wide = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / NORMAL / share, r = Math.ceil((far + 9) / CELL), ci = Math.floor(c.x / CELL), cj = Math.floor(c.z / CELL);
     for (let i = ci - r; i <= ci + r; i++) for (let j = cj - r; j <= cj + r; j++) for (const t of grid.get(key(i, j)) ?? []) {
-      const s = sets[t.type]; if (!s) continue; const v = types[t.type], y = t.y + v.c[2] * t.s, d = Math.hypot(t.x - c.x, y - c.y, t.z - c.z); if (d * nearer[t.type] > far + 1 || forest.gone(rel.set(t.x - c.x, y - c.y, t.z - c.z), v.R * t.s, F.uCrown.value[t.type] * t.s)) continue;
+      const s = sets[t.type]; if (!s) continue; const v = types[t.type], y = t.y + v.c[2] * t.s, d = Math.hypot(t.x - c.x, y - c.y, t.z - c.z); if (d > far + 1 || forest.gone(rel.set(t.x - c.x, y - c.y, t.z - c.z), v.R * t.s, F.uCrown.value[t.type] * t.s)) continue;
       ball.center.set(t.x, y, t.z); ball.radius = v.R * t.s * 1.05; if (frustum.intersectsSphere(ball)) found.push({ t, d });
     }
     found.sort((a, b) => a.d - b.d); // nearest first: the graphics card skips what is behind
     for (const { t, d } of found) {
       let n = 0; while (d * wide > LEVELS[n].to) n++;
-      const g = sets[t.type][n].geometry, k = g.instanceCount;
-      g.attributes.aPos.array.set([t.x, t.y, t.z, t.s], k * 4); g.attributes.aKind.array.set([t.type, t.mirror, t.light, t.hue], k * 4); g.instanceCount++;
+      stand(sets[t.type][n], t);
     }
-    for (const s of sets) if (s) for (const m of s) { const n = m.geometry.instanceCount; m.visible = n > 0; if (n) for (const k of ['aPos', 'aKind']) { const a = m.geometry.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } }
+    for (const s of sets) if (s) s.forEach(placed);
   }
   /** No tree up close: all of them are photographs until the next `update`. For pictures nobody looks at closely. */
   function rest() { F.uFade.value.set(-2, -1); seen = -1; for (const s of sets) if (s) for (const m of s) m.visible = false; }
-  return { group, update, rest, uniforms, sheet: { colour, facing }, meta };
+  /**
+   * For a sun whose shadow map is drawn only now and then: the models themselves throw the shadows of the trees, leaf by leaf, in place of
+   * the outlines of forest.js. They are on a `layer` of their own. `cast()`, before the map is drawn, picks the trees whose shadow it can hold.
+   */
+  function casters(layer) {
+    const shades = new THREE.Group(), depth = new THREE.ShaderMaterial({ name: 'TreeShadows', uniforms: { tLeaf: uniforms.tLeaf, uSheet: uniforms.uSheet, uSide: F.uSide }, vertexShader: CAST_VERT, fragmentShader: CAST_FRAG, side: THREE.DoubleSide }); shades.name = 'TreeShadows';
+    const own = sets.map((s, type) => { if (!s) return null; const { geometry } = s[1], m = copies(geometry, geometry.attributes.aPos.count, `Shade_${types[type].name}`); m.castShadow = true; m.customDepthMaterial = depth; m.layers.set(layer); shades.add(m); return m; });
+    function cast() {
+      const { shadow } = sun; shadow.updateMatrices(sun); for (const m of own) if (m) m.geometry.instanceCount = 0;
+      for (const t of forest.trees) { const v = types[t.type]; ball.center.set(t.x, t.y + v.c[2] * t.s, t.z); ball.radius = v.R * t.s * 1.05; if (own[t.type] && shadow.getFrustum().intersectsSphere(ball)) stand(own[t.type], t); }
+      for (const m of own) if (m) placed(m);
+    }
+    return { group: shades, cast };
+  }
+  return { group, update, rest, casters, uniforms, sheet: { colour, facing }, meta };
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG, QUALITY, floorHeight } from './config.js';
 import { pack } from './files.js';
-import { GROUND_LIGHT_GLSL, MOVING_GLSL } from './light.js';
+import { GROUND_LIGHT_GLSL, MOVING_GLSL, ROUND_SHADOW_GLSL } from './light.js';
 import { track } from './traffic.js';
 import { viewMatrix } from '../hero/view.js';
 
@@ -48,12 +48,12 @@ const FRAG = /* glsl */`
   #include <lights_pars_begin>
   #include <shadowmap_pars_fragment>
   uniform vec3 uSun, uSunLight, uSix[6]; uniform float uOwn; uniform vec4 uPlace; varying vec3 vWorld, vN; centroid varying vec4 vCol;
-  ${GROUND_LIGHT_GLSL} ${MOVING_GLSL}
+  ${GROUND_LIGHT_GLSL} ${MOVING_GLSL} ${ROUND_SHADOW_GLSL}
   void main() {
     vec3 n = normalize(vN), v = normalize(cameraPosition - vWorld); if (!gl_FrontFacing) n = -n; vec4 g = groundLight(uPlace.xz); float sun = g.a;
     #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
       vec3 c = vDirectionalShadowCoord[0].xyz / vDirectionalShadowCoord[0].w; vec2 e = min(c.xy, 1.0 - c.xy); float k = smoothstep(0.0, 0.03, min(e.x, e.y));
-      if (k > 0.0) { vec2 t = 1.3 / directionalLightShadows[0].shadowMapSize; sun = mix(sun, 0.25 * (texture2DCompare(directionalShadowMap[0], c.xy + t * vec2(1.0, 0.3), c.z) + texture2DCompare(directionalShadowMap[0], c.xy - t * vec2(1.0, 0.3), c.z) + texture2DCompare(directionalShadowMap[0], c.xy + t * vec2(-0.3, 1.0), c.z) + texture2DCompare(directionalShadowMap[0], c.xy - t * vec2(-0.3, 1.0), c.z)), k); }
+      if (k > 0.0) sun = mix(sun, roundShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, c), k);
     #endif
     sun *= movingShade(vWorld + n * 0.03);
     vec3 up = g.rgb * ${UNIT}, back = 0.24 * (up + uSunLight * g.a * uSun.y), side = up * 0.60 + back * 0.55, w = n * n;

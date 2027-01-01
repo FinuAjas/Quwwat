@@ -44,7 +44,7 @@ export const FINE_LIGHT_GLSL = /* glsl */`
 /** Colour of the lawn: `paint` = colour of the land there, then two cloudy noises and the fine structure at three sizes. The blades (lawn.js) take theirs from here, too. */
 export const LAWN_GLSL = /* glsl */`
   vec3 lawnColour(vec3 paint, float noise, float dry, vec3 d, vec3 e, vec3 w) {
-    vec3 lawn = paint * vec3(0.46, 0.43, 0.33) * mix(0.88, 1.12, noise) * exp2(vec3(1.0, 0.92, 0.75) * (d.r * 1.9 + e.r * 1.5 + w.r * 1.3)) * (1.0 + (e.g + w.g) * vec3(0.30, 0.10, -0.1));
+    vec3 lawn = paint * vec3(0.46, 0.43, 0.33) * mix(0.88, 1.12, noise) * exp2(vec3(1.0, 0.92, 0.75) * (d.r * 4.6 + e.r * 1.7 + w.r * 1.3)) * (1.0 + (e.g + w.g) * vec3(0.30, 0.10, -0.1));
     return mix(lawn, lawn * vec3(1.42, 1.10, 0.86), smoothstep(0.42, 0.80, dry + e.g * 0.5 + w.g * 0.4) * 0.55);
   }`;
 
@@ -138,7 +138,7 @@ const SURFACE = {
     vec3 w = wideDetail(g); float share = vCol.g / (vCol.r + vCol.g + vCol.b + 1e-4) + (nB(g, 1.6) - 0.5) * 0.04 + (e.g + w.g) * 0.05, light = dot(vCol, vec3(0.2126, 0.7152, 0.0722)) * (0.8 + 0.4 * nB(g + 3.0, 1.1));
     float soil = 1.0 - smoothstep(0.46, 0.55, share), wood = (1.0 - smoothstep(0.055, 0.10, light)) * (1.0 - soil), n = nB(g, 0.9), dry = nA(g, 0.22);
     vec3 lawn = lawnColour(vCol, nB(g + 17.0, 0.45), dry, d, e, w);
-    float under = uLawn.y > 0.0 ? (1.0 - soil) * (1.0 - wood) * (1.0 - smoothstep(uLawn.x * 0.6, uLawn.y * 0.8, distance(cameraPosition, vFogWorld))) : 0.0; lawn *= 1.0 - 0.30 * under; // between the blades (lawn.js) it is darker, and they are the relief
+    float under = uLawn.y > 0.0 ? (1.0 - soil) * (1.0 - wood) * (1.0 - smoothstep(uLawn.x * 0.6, uLawn.y * 0.8, distance(cameraPosition, vFogWorld))) : 0.0; lawn *= 1.0 - 0.42 * under; // between the blades (lawn.js) it is darker, and they are the relief
     vec3 earth = mix(vec3(0.120, 0.058, 0.030), vec3(0.200, 0.110, 0.060), n) * exp2(d.g * 1.7 + e.g * 1.2 + w.g * 0.8) * (1.0 - 0.18 * smoothstep(0.4, 0.8, nB(g + 21.0, 2.6)));
     vec3 litter = mix(vec3(0.037, 0.0275, 0.0143), vec3(0.074, 0.0515, 0.0258), smoothstep(0.22, 0.78, n + (d.g + e.g) * 0.7 + w.g * 0.9)) * exp2(d.g * 1.9 + e.g * 1.5 + w.g * 1.0);
     litter = mix(litter, vec3(0.036, 0.047, 0.014) * exp2(d.r * 1.7 + e.r * 1.4 + w.r), smoothstep(0.44, 0.84, nB(g + 9.0, 0.7) + (d.r + e.r) * 0.9 + w.r * 0.8) * 0.55);
