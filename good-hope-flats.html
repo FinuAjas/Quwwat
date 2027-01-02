@@ -48,7 +48,7 @@
   <script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
-  <a class="skip" href="#main">Skip to content</a>
+  <a class="skip" href="#details">Skip to content</a>
   <header class="nav nav--page">
     <a class="nav__brand" href="good-hope-flats.html" aria-label="Quwwat Group — Good Hope Flats, home">
       <img src="./public/assets/logos/quwwat_group_logo_white.webp" width="136" height="32" alt="Quwwat Group" class="nav__logo nav__logo--group" />
@@ -104,7 +104,7 @@
       </div>
     </div>
   </section>
-  <section class="section"><div class="wrap">
+  <section class="section" id="details"><div class="wrap">
     <div class="split">
       <div class="reveal">
         <p class="eyebrow">The project</p>
@@ -176,7 +176,7 @@
       <p>Tell us how to reach you and we will get back to you with details.</p>
     </div>
     <div class="contact">
-      <form class="form reveal" id="enquiry" aria-labelledby="enquiry-title" data-subject="Flat enquiry — Good Hope Flats" novalidate>
+      <form class="form reveal" id="enquiry" aria-labelledby="enquiry-title" data-subject="Flat enquiry — Good Hope Flats" action="mailto:finudeveloper@gmail.com?subject=Flat%20enquiry%20%E2%80%94%20Good%20Hope%20Flats" method="post" enctype="text/plain">
         <div class="form__row">
           <div class="field"><label for="f-name">Full name <span aria-hidden="true">*</span></label>
             <input id="f-name" name="name" type="text" autocomplete="name" required aria-describedby="e-name" />
@@ -233,13 +233,13 @@
       </div>
     </div>
     <div class="footer__bottom">
-      <p>© 2026 Good Hope Flats. All rights reserved.</p>
+      <p>© <span class="footer__year">2026</span> Good Hope Flats. All rights reserved.</p>
       <p class="footer__credits">3D model: furniture from <a href="https://amazon-berkeley-objects.s3.amazonaws.com/index.html" target="_blank" rel="noopener">Amazon Berkeley Objects</a> (Amazon.com, UC Berkeley), car parts from <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept" target="_blank" rel="noopener">Car Concept</a> (© 2024 Darmstadt Graphics Group GmbH, by Eric Chadwick), both <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> and changed.</p>
       <p class="footer__by">A project of <img src="./public/assets/logos/quwwat_group_logo_white.webp" width="136" height="32" alt="Quwwat Group" /></p>
     </div>
+    <!-- WhatsApp: on the 3D model it has its place at the end of the buttons at the right edge (see .ctl--wa), and this one comes when those are gone -->
+    <a class="wa is-away" href="https://wa.me/918593990207?text=Hello%2C%20I%20would%20like%20to%20know%20more%20about%20Good%20Hope%20Flats." target="_blank" rel="noopener" title="Chat on WhatsApp" aria-label="Chat with us on WhatsApp"><img src="./public/assets/icons/whatsapp.svg" width="30" height="30" alt="" /></a>
   </footer>
-  <!-- WhatsApp: on the 3D model it has its place at the end of the buttons at the right edge (see .ctl--wa), and this one comes when those are gone -->
-  <a class="wa is-away" href="https://wa.me/918593990207?text=Hello%2C%20I%20would%20like%20to%20know%20more%20about%20Good%20Hope%20Flats." target="_blank" rel="noopener" title="Chat on WhatsApp" aria-label="Chat with us on WhatsApp"><img src="./public/assets/icons/whatsapp.svg" width="30" height="30" alt="" /></a>
   <script>
     // Browsers block ES modules on file:// pages, so the 3D model can never load there.
     if (location.protocol === 'file:') {

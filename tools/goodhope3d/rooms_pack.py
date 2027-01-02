@@ -12,6 +12,9 @@ import numpy as np
 from PIL import Image
 import charts
 from common import *
+import cover
+import fringe
+import railing
 from backstairs import MATS as BACK, OLD_BAY, OLD_STAIRS, after, carve
 from webfile import WebFile, oct8, to_three
 
@@ -22,6 +25,7 @@ THIN = ('linen', 'sheer', 'greencloth', 'ochrecloth')
 GLASS = ('glass', 'frost', 'mirror')
 BUILT = ('wall', 'ceiling', 'sage', 'subway', 'tile', 'greentile', 'whitetile', 'greenfloor', 'oak', 'lobbytile', 'marble', 'step', 'skirting')  # what the building itself is made of
 X0, X1, MID = 12.17, 16.24, 7.95
+LANDING = (12.5, 1.62, 15.03, 3.2)  # of the stairs, half way between two storeys
 CEIL, CUT = 2.80, 1.85  # height of the ceilings, and where the opened floor is cut (interior.py, rooms.py)
 
 
@@ -41,7 +45,40 @@ def reach(P, n):
     for inner, outer, far in ((2.662, 2.65, 2.87), (1.612, 1.6, 1.82)):
         q = (np.abs(n[:, 1]) < .1) & (np.abs(v - inner) < 1.5e-3).any(1) & (v > inner - .002).all(1) & (v < far + .002).all(1) & (np.abs(c[:, 0] - 14.5) > 2.6)
         P[..., 1] = np.where(q[:, None] & (np.abs(v - inner) < 1.5e-3), np.where(back[:, None], 2 * MID - outer, outer), P[..., 1])
+    # the same gap is between the side walls of the stairs and the yellow walls at the front
+    side = (np.abs(n[:, 0]) > .9) & ((np.abs(P[..., 0] - X0) < 1.5e-3).all(1) | (np.abs(P[..., 0] - X1) < 1.5e-3).all(1)) & ~back
+    P[..., 1] = np.where(side[:, None] & (np.abs(P[..., 1] - 2.662) < 1.5e-3), 2.65, P[..., 1])
+    # the landing between two storeys begins 2.5 mm above the last step before it: one would see the lawn through the slit
+    x0, y0, x1, y1 = LANDING
+    low = (np.abs(P[..., 2] - 1.375) < 1e-3) & (P[..., 0] > x0 - .01) & (P[..., 0] < x1 + .01) & (P[..., 1] > y0 - .01) & (P[..., 1] < y1 + .01)
+    P[..., 2] = np.where(low, 1.3625, P[..., 2])
+    # and the last step of the flight that comes up ends 1 cm before the edge of the floor and 2.5 mm under it
+    last = (np.abs(P[..., 1] - 5.74) < 1.5e-3) & (P[..., 0] > x0 - .01) & (P[..., 0] < 13.65) & (P[..., 2] > -.5) & (P[..., 2] < -.1)
+    P[..., 1] = np.where(last, 5.7505, P[..., 1])
+    edge = (np.abs(P[..., 1] - 5.75) < 1.5e-3).all(1) & (n[:, 1] < -.9)
+    P[..., 2] = np.where(edge[:, None] & (np.abs(P[..., 2] + .15) < 1.5e-3), -.154, P[..., 2])
     return P
+
+
+def stairwell(P, n, mat, flat):
+    """Two places at the stairs that the mockup leaves open: the wall beside them goes down only to the floor, 17 cm above
+    the wall of the storey below, and the floor ends 3 cm before the first step. Corners of the missing faces, and for
+    each of them the face it continues with its weights there: the light is the one at the edge of that face."""
+    (x0, _, x1, _), edge = LANDING, 5.75
+    at = P.mean(1)
+    parts = [((mat == 'wall') & (n[:, 0] > .9) & (np.abs(at[:, 0] - x0) < 1e-3) & (at[:, 2] < CEIL),
+              [(x0, 1.6, -.171), (x0, edge, -.171), (x0, edge, 0), (x0, 1.6, 0)], lambda q: q * [1, 1, 0]),
+             ((mat == 'lobbytile') & (n[:, 2] > .9) & (np.abs(at[:, 2]) < 1e-3) & (at[:, 1] > edge),
+              [(x1 - 1.1, 5.7195, -.0005), (x1 + .001, 5.7195, -.0005), (x1 + .001, edge + .002, -.0005), (x1 - 1.1, edge + .002, -.0005)], lambda q: np.c_[q[:, 0], np.full(4, edge + .001), np.zeros(4)])]
+    new, of, w, wl = [], [], [], []
+    for like, q, lit in parts:
+        like = np.flatnonzero(like & flat)
+        k = like[face_normals(P[like])[1].argmax()]
+        q = np.array(q)
+        bary = lambda p: np.linalg.lstsq(np.r_[P[k].T, np.ones((1, 3))], np.r_[p.T, np.ones((1, 4))], rcond=None)[0].T
+        for t in ([0, 1, 2], [0, 2, 3]):
+            new.append(q[t]), of.append(k), w.append(bary(q)[t]), wl.append(bary(lit(q))[t])
+    return np.array(new), np.array(of), np.array(w), np.array(wl)
 
 
 def ceiling_border(P, n, mat):
@@ -61,6 +98,11 @@ def ceiling_border(P, n, mat):
         for i in np.flatnonzero(below & (size[:, 0] > .1) & (size[:, 1] > .1) & (np.abs(c[:, 1] - (a + b)[1] / 2) < 1)):  # the two long pieces reach a little over the others
             P[i, :, 1] += np.sign(P[i, :, 1] - (a + b)[1] / 2) * .003
     log('sides of the ceiling border that nobody sees', int(unseen.sum()), 'of', int(border.sum()))
+    # the edges of the ceilings themselves stand in the planes of the walls and would show as a dark hairline at their top; only the stairwell has open ones
+    edge = (mat == 'ceiling') & (np.abs(n[:, 2]) < .1) & (lo[:, 2] > CEIL - .005)
+    open_ = (zone(c) == 4) & ((np.abs(c[:, 1] - 5.75) < .002) & (n[:, 1] < -.9) | (np.abs(c[:, 0] - 15.03) < .002) & (n[:, 0] < -.9))
+    unseen |= edge & ~open_
+    log('edges of the ceilings inside the walls', int((edge & ~open_).sum()), 'of', int(edge.sum()))
     return P, unseen
 
 
@@ -426,6 +468,12 @@ def main():
     keep = np.setdiff1d(np.arange(len(r['oP'])), carve(r['oP'], [OLD_STAIRS])[0])
     r.update({k: r[k][keep] for k in ('oP', 'oN', 'omat', 'ouv', 'or_')})
     log('old stairs and what was behind the lift', len(cut), 'faces cut into', len(of))
+    p2, of, w, wl = stairwell(P, face_normals(P)[0], mat, flat & ~gone)
+    more = lambda v: np.concatenate([v, v[of]])
+    mix = lambda v, w=w: np.concatenate([v, np.einsum('tcs,ts...->tc...', w, v[of]).astype(v.dtype)])
+    P, N, corner, light = np.concatenate([P, p2]), more(N), mix(corner, wl), {k: more(v) for k, v in light.items()}
+    mat, isl, z, flat, high, inner, gone = (more(v) for v in (mat, isl, z, flat, high, inner, gone))
+    r = dict(r, uv=mix(r['uv']), mat=more(r['mat']), r=more(r['r']))
     STEP = .0005
 
     def extra(name, p3, n3, m, l1, l2, uv=None, turn=0, **more):
@@ -468,9 +516,19 @@ def main():
     for name in ('ground', 'upper'):
         p, n_, m = (b[f'{name}.{k}'] for k in ('P', 'N', 'mat'))
         level = np.abs(n_[..., 2:]) > .7
-        p = lap(p.astype('f8'), np.array(BACK)[m])
+        p = p.astype('f8')
+        if name == 'ground':  # up to the frame of the back door, or one could look out beside it
+            p[..., 1] = np.where(np.abs(p[..., 1] - 14.185) < 1e-3, 14.1895, p[..., 1])
+        p = lap(p, np.array(BACK)[m])
         extra(f'back.{name}', p, n_, np.repeat([mats.index(BACK[i]) for i in m], 3), b[f'{name}.light'], sky * np.where(level, 1, .75) * (1 + .25 * p[..., 2:] / 1.84),
               uv=np.where(level, p[..., :2], np.stack([p[..., 0] + p[..., 1], p[..., 2]], -1)), turn=.37, zone=4, ground=name == 'ground')
+    # the railings of the stairs, in place of the old one
+    old = np.isin(mat, ('teak', 'black')) & (np.abs(P[..., 0] - 13.86) < .03).all(1) & (np.abs(P[..., 1] - 4.46) < 1.3).all(1)
+    lit = [railing.light(P[old & ~inner], N[old & ~inner], light[k][old & ~inner]) for k in 'AB']
+    gone |= old
+    for name, p, n_, t, m, how in railing.parts():
+        extra(name, p, n_, np.repeat([mats.index(i) for i in m], 3), *(l(p, n_) for l in lit), uv=t, turn=.37, zone=4, **how)
+    log('old handrail', int(old.sum()), 'faces, new railings', sum(len(v[1]) for v in railing.parts()))
     glass, thin = np.isin(mat, GLASS), np.isin(mat, THIN)
     w = np.flatnonzero(~gone & ~inner)
     P[w] = flush(P[w], mat[w])
@@ -502,6 +560,11 @@ def main():
     geo, uv, look = load('pieces'), load('pieces_uv'), load('pieces_look')
     pics = undump('pictures')
     names = sorted({k.split('.')[0] for k in geo})
+    relight = {}  # rugs with new fringes: how the light on their old corners becomes the light on the new ones
+    for name in fringe.RUGS:
+        rug, relight[name] = fringe.fringe(name, geo[name + '.P'], geo[name + '.N'], geo[name + '.I'], uv[name + '.uv'] if name + '.uv' in uv else geo[name + '.uv'], look[name])
+        look[name], uv[name + '.uv'] = rug.pop('look'), rug.pop('uv')
+        geo.update({f'{name}.{k}': v for k, v in rug.items()})
     jobs = []
     for name in names:
         f = os.path.join(WORK, 'order_' + name)
@@ -552,17 +615,18 @@ def main():
         a, b = start[i], start[i + 1]
         o = order[name]
         for l, bad, to in ((lA, badA, fA), (lB, badB, fB)):
-            v = l[a:b].copy()
-            to.append(rgbe(spread(v, bad[a:b], pP[a:b])[o]))
+            v = spread(l[a:b].copy(), bad[a:b], pP[a:b])
+            to.append(rgbe((relight[name](v) if name in relight else v)[o]))
         M3 = T @ np.array(M) @ T.T
         items.append(dict(name=name, zone=int(zone(np.array(M)[:3, 3])), low=bool(info['low'][i]), first=int(at), m=np.round(M3[:3].ravel(), 5).tolist()))
-        at += b - a
+        at += len(o)
     out.raw('lightA', dict(l=(np.concatenate(fA), 'u1')))
     out.raw('lightB', dict(l=(np.concatenate(fB), 'u1')))
     out.meta = dict(materials=mats, picture=[WIDTH, int(H)], white=8, share=SHARE, kinds=kinds, items=items, pictures=pics['files'])
     out.write()
     size = os.path.getsize(os.path.join(PUBLIC, 'rooms.bin'))
     log('rooms.bin', size // 1024, 'KB', {k: sum(m['indices'] for m in out.meshes if m['name'].startswith(k)) // 3 for k in ('flat', 'corner', 'cloth', 'glass', 'piece')})
+    cover.main(PUBLIC)
 
 
 if __name__ == '__main__':

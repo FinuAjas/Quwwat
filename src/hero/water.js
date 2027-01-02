@@ -77,10 +77,10 @@ const FRAG = /* glsl */`
     under = under * exp(-TAKES * path) + vec3(0.006, 0.060, 0.070) * dot(l, vec3(0.33)) * (1.0 - exp(-0.35 * path));
     under *= vec3(0.62, 0.74, 0.70) * (1.0 - 0.55 * exp(-down * 22.0)); // light lost at the surface, and the tide line
 
-    vec3 above = mirrored(P, r, 0.6 + 2.0 * smoothstep(0.02, 0.25, px));
+    vec3 above = mirrored(P, r, 1.0 + 2.6 * max(smoothstep(0.25, 0.75, nv), smoothstep(0.02, 0.25, px))); // seen from above, the ripples tilt the mirror image of a cloud so far that no outline is left of it
     // foam where the fountain's water comes down
     vec2 fd = P.xz - uFountain; float fr = length(fd), foam = smoothstep(0.9, 1.5, fr) * (1.0 - smoothstep(1.7, 3.0, fr));
-    foam *= smoothstep(0.50, 0.72, texture2D(tNoise, P.xz * 0.42 + vec2(0.05, 0.08) * t).g * 0.6 + texture2D(tNoise, P.zx * 0.61 - vec2(0.07, 0.04) * t).g * 0.5) * 0.75;
+    foam *= 0.10 + 0.75 * smoothstep(0.10, 0.75, texture2D(tNet, P.xz * 0.95 + vec2(0.05, 0.08) * t).r * 1.3 * texture2D(tNoise, P.zx * 0.35 - vec2(0.04, 0.03) * t).g); // a lace of bubbles
     vec3 lit = groundLight(P.xz); float open = sunShare(lit);
     vec3 c = mix(mix(under, above, F), lit * 0.62, foam);
 

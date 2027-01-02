@@ -91,7 +91,7 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   const obstacles = createObstacles({ root: site.root, heightAt, bulk: garden.bulk, breathe: createBreath(5, perf.ignoreFrame) });
   const rig = createCameraRig(camera, renderer.domElement, heightAt, obstacles);
   bindUI(rig, { hero });
-  const hotspots = createHotspots({ camera, dom: renderer.domElement, hero, site, rig, heightAt, treeTopAt: forest.site.topAt });
+  const hotspots = createHotspots({ camera, dom: renderer.domElement, hero, site, rig, heightAt });
   hotspots.addParts(people.group); // clicking somebody opens the hotspot they belong to
   const labels = createLabels({ scene, camera, stage, hero, hotspots, onResize });
 

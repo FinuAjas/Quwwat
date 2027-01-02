@@ -44,16 +44,16 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
 
   /** What is left standing: everything (null) or the building up to 1.85 m above a floor. */
   function cutAt(level) {
-    const y = level === null ? 1000 : floorHeight(level) + 1.85; shell.cut.constant = y; plants.below(y); people.below(y);
+    const y = level === null ? 1000 : floorHeight(level) + 1.85; shell.cut.constant = shell.uniforms.uCutAt.value = y; plants.below(y); people.below(y);
     const s = level === null ? 0 : ((CONFIG.highSun.intensity / Math.PI) * (CONFIG.highSun.position[1] / Math.hypot(...CONFIG.highSun.position)) + 0.95 * CONFIG.unit); shell.uniforms.uCutLight.value = s; if (rooms) rooms.uniforms.uCutLight.value = s;
   }
   /** Which storey shows its real rooms, and which flat the visitor is in (nobody else stands on its balconies). */
-  function storey(level, flat = null) { renderer.localClippingEnabled = level !== null; shell.uniforms.uStorey.value.set(...(level === null ? [-9, -8] : [floorHeight(level) - 0.05, floorHeight(level) + 2.95])); glass.uniforms.uMirror.value = level === null ? 1 : 0.3; glass.through(level !== null && flat === null ? 0.55 : 0); glass.inside(flat !== null); windows.leaveOut(level, flat === LOBBY); shell.furnish(level, flat === LOBBY); people.leaveOut(level, flat); soften(flat === null ? undefined : CONFIG.roomShadows); }
+  function storey(level, flat = null) { renderer.localClippingEnabled = level !== null; shell.uniforms.uStorey.value.set(...(level === null ? [-9, -8] : [floorHeight(level) - 0.05, floorHeight(level) + 2.95])); glass.uniforms.uMirror.value = level === null ? 1 : 0.3; glass.through(level !== null && flat === null ? 0.55 : 0); glass.inside(flat !== null); windows.leaveOut(level, flat === LOBBY); shell.furnish(level, flat === LOBBY, flat === null); people.leaveOut(level, flat); soften(flat === null ? undefined : CONFIG.roomShadows); }
   const near = (v) => { if (camera.near !== v) { camera.near = v; camera.updateProjectionMatrix(); } };
   /** The furnished floor; false if it cannot be loaded. */
   async function need() {
     if (rooms) return true; onStatus('Loading the rooms…');
-    try { const [a, b] = await Promise.all([loadRooms(), loadMap('rooms-walk')]); rooms = a; roomMap = b; onMap(b); onStatus(''); return true; } catch (err) { console.error(err); onStatus('The rooms could not be loaded. Please try again.'); return false; }
+    try { const [a, b] = await Promise.all([loadRooms(), loadMap('rooms-walk')]); rooms = a; roomMap = b; onMap(b); onStatus(''); return true; } catch (err) { console.error(err); onStatus('The rooms could not be loaded. Please try again.', 7); return false; }
   }
   const blocked = (x, z) => (traffic.covers(x, z) ? 1 : 0) | (people.covers(x, z) ? 2 : 0), onFoot = { ...map, blocked }; // what moves on the plot is not in the map
   const still = () => gone; // a newer wish has come in meanwhile: then nothing may change any more, also not behind the veil
@@ -63,7 +63,7 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
     const to = outsideView(view), from = state.mode, me = ++gone, jump = from === 'room' || from === 'walk', set = () => {
       rooms?.hide(); cutAt(null); storey(null); if (glass.back) glass.back.visible = false; near(1); setSun('day'); drawShadows(); rig.setWalkable(null); Object.assign(rig.limits, { minPitch: 0.02, maxPitch: 1.5, minDist: 14, maxDist: 150, floor: 1.1, box: BUILDING, area: AREA });
     };
-    const now = () => { want = OUT; Object.assign(state, { mode: 'outside', view, room: null }); }; // both at once: as long as `state` says room, update() wants the look of a room
+    onStatus(''); const now = () => { want = OUT; Object.assign(state, { mode: 'outside', view, room: null }); }; // both at once: as long as `state` says room, update() wants the look of a room
     if (jump) { await veil(async () => { if (me !== still()) return; set(); now(); await rig.go(to, { mode: 'orbit', seconds: 0 }); adapt(Infinity); }); if (me === still()) say(); return; }
     if (from === 'outside') near(1); else set(); now(); say(); await rig.go(to, { mode: 'orbit', seconds });
   }
@@ -71,7 +71,7 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
   async function walk({ at = null, seconds = 1.8 } = {}) {
     const me = ++gone, was = state.mode, to = at ?? (isNarrowView() ? WALK.phone : WALK.start), set = () => { rooms?.hide(); cutAt(null); storey(null); if (glass.back) glass.back.visible = false; near(0.1); setSun('day'); drawShadows(); };
     const now = async () => { want = LOOKS.walk; Object.assign(state, { mode: 'walk', view: null, room: null }); rig.setWalkable(onFoot); rig.eye.height = 1.62; rig.eye.ground = map.at(to.pos.x, to.pos.z) ?? 0; rig.eye.speed = 2.6; await rig.go(to, { mode: 'eye', seconds: 0 }); };
-    if (was === 'walk' && !at) return; if (was === 'outside' && seconds) { near(0.3); await rig.go(to, { mode: 'orbit', seconds, arc: 1.5 }); if (me !== still()) return; near(0.1); }
+    onStatus(''); if (was === 'walk' && !at) return; if (was === 'outside' && seconds) { near(0.3); await rig.go(to, { mode: 'orbit', seconds, arc: 1.5 }); if (me !== still()) return; near(0.1); }
     else if (was !== 'walk') { await veil(async () => { if (me !== still()) return; set(); await now(); adapt(Infinity); }); if (me === still()) say(); return; }
     await now(); say();
   }

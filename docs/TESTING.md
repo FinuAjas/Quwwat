@@ -6,6 +6,72 @@ forward until they are fixed.
 
 ---
 
+## Run 10 — 2027-01-01
+
+**Build:** pull request 29 (branch `claude/lucid-bardeen-bmotya`) merged with `main` after pull request 28 (Run 9). Both had rebuilt the drawing of
+the two 3D models in different ways, so only one could stay.
+**Kept from `main`:** how the models are drawn (shadows, speed control, sharpness, trees, lawns, cars, people, sky) and the model of Mountain Courtyard.
+**Kept from pull request 29:** the building, staircase and opened floors of Good Hope, the labels of Mountain Courtyard, and the repairs of the pages.
+**Left out:** its own versions of shadows, leaves, lawn, speed control and cars, and its repairs of the files of Mountain Courtyard.
+**Note:** scripted in headless Chromium **without a graphics card**. The long test series of both branches were made before the merge and were not repeated;
+below is only what was checked afterwards.
+
+### Kept from `claude/lucid-bardeen-bmotya`: the 3D models
+
+| Fault | Now | Files |
+|---|---|---|
+| Good Hope: thin dotted lines where two pieces of wall meet, daylight on the inner window frames | Gone | `tools/goodhope3d/charts.py`, `shell_pack.py`, `public/goodhope3d/shell.*` |
+| Good Hope, opened floor: stepped edges, small white triangles and gaps in the cut walls, dashed lines on louvres and pillars seen from behind, surfaces that flickered through each other | One closed cover over all cut walls, smooth edges | `tools/goodhope3d/cover.py` (new), `src/goodhope/rooms.js`, `src/goodhope/shell.js`, `src/hero/prepare.js` |
+| Good Hope, opened floor seen from behind: balconies, back stairs and the shafts between the bathrooms nearly black, although the storeys above them are gone | Daylight falls in from above. On the balconies, its brightness is now 10 to 15 % off an exact calculation instead of 40 to 65 % | `src/goodhope/shell.js`, `tools/goodhope3d/opened_light.py` (new) |
+| Good Hope, living rooms: the fringes of the rugs were hard, dark spikes | Threads | `tools/goodhope3d/fringe.py` (new), `public/goodhope3d/rooms.*` |
+| Once in more than 100 starts of the test browser, a room came up with the sun shining through its walls and with black lamps: the browser had lost what it had just drawn aside. The cause was not found; it may lie in the test browser. | Noticed and drawn again | `src/hero/prepare.js`, `src/goodhope/app.js`, `src/goodhope/reflections.js` |
+| Mirrors and glass did not show the trees; foam and mirrored clouds in the pool had hard outlines; cloud edges were square; on fast screens cars and people moved at half speed | Repaired | `src/goodhope/mirrors.js`, `reflections.js`, `src/hero/water.js`, `lighting.js`, both `app.js` |
+| Good Hope, name on the tower and on the plate at the gate: streaky, crumpled letters with stepped curves. They came from a coarse picture. | Real letters: same lettering, size and place, smooth curves, their own light | `tools/goodhope3d/lettering.py` (new), `public/goodhope3d/shell.*` |
+| Good Hope, staircase: looking down one saw a black hole; slots between the storeys, at the top step and at the back door; a dark outline beside the yellow walls; a large dark patch with a stepped edge on the yellow wall beside the entrance | Closed; the wall has one even tone | `tools/goodhope3d/rooms_pack.py`, `src/goodhope/rooms.js`, `shell.js`, `public/goodhope3d/rooms.*` |
+| Good Hope, staircase: the rods of the railing hung in the air beside the steps; no railing at the second flight, the landing and the passage; no handrail on an opened floor | One handrail from storey to storey, as on the floor plan, its rods bolted to the steps; railings beside the passage | `tools/goodhope3d/railing.py` (new) |
+| Good Hope, top of the staircase: the outlines of the sign and of a window showed through the yellow wall, a dark bar across the stairs, sunlight through a wall | Gone | `src/goodhope/shell.js`, `rooms.js` |
+| Good Hope, opened floor: through the stairwell one looked down to black and to the lawn | The real stairs of the two storeys below, with their own light | `src/goodhope/rooms.js`, `shell.js`, `tour.js` |
+| Good Hope, opened floor: a hair-thin dark red dotted line in the corner of two living rooms; a thin dark mark at the top of a wall in the lobby | Gone | `src/goodhope/shell.js`, `tools/goodhope3d/rooms_pack.py` |
+| Good Hope: walls of which one half was lighter than the other, with a slanted edge between them; a black strip under the beam over the front entrance, black thresholds | One even light on each wall; these narrow faces have light of their own | `tools/goodhope3d/halves.py` (new), `shell_pack.py`, `public/goodhope3d/shell*` |
+| Good Hope: edges of windows that faded to black, wood slats with dark streaks, smudges on the back stairs and on the edges of four back balconies | The light is measured on the faces and no longer only at their corners | `tools/goodhope3d/fit.py` (new), `backstairs.py` |
+| Good Hope: gaps one could look through. Below the glass of four ground-floor windows, at eye height, the view went metres deep into the hollow building; slots under all side windows, small triangles in the balcony walls beside the yellow tower, seen from outside and from the balcony, a corner above the back door, the inner sides of railing posts | Closed. Of 48 million lines of sight from missing pieces to visitors outside and on the balconies, 7,292 went through such gaps before; now 20 do, all at single dots | `tools/goodhope3d/sight.py` (new) |
+| Good Hope: thin dotted lines down the blue fins, the tower and under slabs, where hidden wall pieces came through a wall by a millimetre; a wrong blue band over the back door | Gone | `tools/goodhope3d/charts.py`, `src/goodhope/shell.js` |
+| Good Hope: slits as thin as a hair (0.1 to 0.5 mm) across balcony floors, the roof and the tower, where cut faces did not meet exactly: rows of faint dots from near | Closed: 25 m of them in the published version, 206 m after the hidden pieces in the line above were cut away, 2 m now, with the same colour behind | `tools/goodhope3d/weld.py` (new) |
+| Both models: the slanted joints of paving, tiles and brick broke up into chains of tiny dots | Clean lines | `src/hero/ground.js`, `src/goodhope/shell.js`, `rooms.js` |
+
+### Kept from `claude/lucid-bardeen-bmotya`: the pages
+
+| Fault | Now | Files |
+|---|---|---|
+| The Mountain Courtyard page told visitors to click for an info card that no longer exists. | "Drag to look around, and choose a label to go to that place." | `index.html`, `mountain-courtyard.html` |
+| The button "Fullscreen" did nothing on iPhones. | It is not shown where the browser cannot do it. | `src/hero/ui.js`, `src/styles/hero.css` |
+| Labels and footer headings too pale to read easily; the compass letter touched the rim on phones | Darker, moved | `src/styles/` |
+| No way past the menu with the keyboard; headings out of order; buttons without a name for screen readers | "Skip to" links, order, names | all pages |
+| Without JavaScript, empty boxes and forms that did nothing | Everything can be read, forms open the mail app | all pages, `src/styles/` |
+| Forms accepted phone numbers of one digit and dates in the past. | 7 to 15 digits, today or later | `src/pages/site.js` |
+| The note "The rooms could not be loaded" stayed for ever. | It goes after seven seconds or with the next click. | `src/goodhope/tour.js`, `ui.js` |
+| With "reduce motion" switched on, the rings round the labels still pulsed. | Nothing moves. | `src/styles/hero.css` |
+| Mountain Courtyard, labels in the model: "Visitor Parking" did nothing from some places or showed the whole site from far away; "Swimming Pool" showed a pool half hidden by a roof; from some sides, trees stood in front of the play area and the prayer hall. | Every label leads to the same view as the small picture of that place, which is then marked. Whoever is already there, and closer, stays. A tap beside the thin stem of a label means what one sees there. | `src/hero/hotspots.js`, `labels.js`, `controls.js`, `ui.js`, `config.js` |
+
+### Results
+
+| | Check | Result |
+|---|---|---|
+| ✅ | Good Hope at high, mid and low: front, back, from above, gate, on foot, living room, lobby, an opened floor | all start and draw, no errors from page or shaders; high and low looked at |
+| ✅ | Good Hope, moving: outside, opened floor, living room, on foot, outside again | arrives everywhere, no errors |
+| ✅ | Mountain Courtyard at high, mid and low | starts and draws, no errors |
+| ✅ | Mountain Courtyard, all 8 labels | each leads to its own view, and the right small picture is marked |
+| ✅ | All five pages without 3D at 390×844, 844×390 and 1280×800 | no errors, nothing sticks out, no broken picture, every link within a page has its target |
+| ✅ | `python tools/build_assets.py --report` | desktop 8.5 MB of 11, phone 7.0 MB of 7: **hardly any room left on phones** |
+| ✅ | Good Hope's still pictures and its preview for shared links | taken again, they show the merged building |
+
+### Open items (carry forward)
+
+1. **Real devices, Safari and Firefox** — speed and sharpness of the merged version have to be looked at there; `?debug` shows the numbers.
+2. The open items of Run 9.
+
+---
+
 ## Run 9 — 2027-01-01
 
 **Build:** branch `claude/quirky-faraday-ml6415`, after pull request 27: a complete test of all five pages and both 3D models, and everything fixed that was

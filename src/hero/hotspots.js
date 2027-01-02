@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG, isNarrowView } from './config.js';
+import { CONFIG } from './config.js';
 
 const HOVER = new THREE.Color(0xffd9a8);
 const GLOW = { selected: 0.034, hovered: 0.020 }; // in the scene's brightness units (full sunlight = 3.6)
@@ -9,13 +9,14 @@ const LIT = 5000, FADE = 800; // milliseconds a chosen place stays lit up, the f
 /**
  * Clickable zones (Main Building, Swimming Pool, Amphitheatre, Recreation Zone, …).
  * Any loaded node with `userData.hotspotId` becomes a hotspot. Hover highlights it,
- * a click flies there, lights it up for a few seconds and dispatches `hotspot:select` on `hero`
- * (detail: { id }); when the light goes out, or at a click on empty ground, `hotspot:clear` follows.
+ * a click flies to its view (the one of its small picture), lights it up for a few seconds and dispatches `hotspot:select` on `hero`
+ * (detail: { id, view: where the camera flies, null = no view of its own, undefined = it stays }); when the light goes out, or at a click on empty
+ * ground, `hotspot:clear` follows.
  * Meshes in a file that arrives later can belong to a hotspot too: `userData.hotspotZone = <its id>` (the people at
  * the play area and the amphitheatre). `addParts(root)` registers them; hovering or clicking one acts on that hotspot.
  */
-export function createHotspots({ camera, dom, hero, site, rig, heightAt, treeTopAt }) {
-  const raycaster = new THREE.Raycaster(), sight = new THREE.Raycaster();
+export function createHotspots({ camera, dom, hero, site, rig, heightAt }) {
+  const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   const anchors = new Map(site.anchors.map((a) => [a.userData.hotspotId, a]));
 
@@ -113,6 +114,9 @@ export function createHotspots({ camera, dom, hero, site, rig, heightAt, treeTop
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   }
 
+  /** The place at this point of the window, if nothing stands in front of it. */
+  function at(clientX, clientY) { setPointer({ clientX, clientY }); return pick(true); }
+
   // ---------- input ----------
   let down = null;
   dom.addEventListener('pointermove', (e) => {
@@ -126,47 +130,18 @@ export function createHotspots({ camera, dom, hero, site, rig, heightAt, treeTop
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), dt = performance.now() - down.t;
     down = null;
     if (moved > DRAG_PX || dt > CLICK_MS) return; // that was an orbit/pan drag, not a click
-    setPointer(e);
-    const spot = pick(true);
+    const spot = at(e.clientX, e.clientY);
     spot ? select(spot.id) : clear();
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') clear(); });
 
-  /** Direction to look at a place from: the one from now, or as much higher up as buildings, the hill and trees require. Places with a front (CONFIG.fronts) are seen from there. */
-  function clearView(spot, focus, distance) {
-    const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(rig.controls.target)), now = s.phi, front = CONFIG.fronts?.[spot.id];
-    if (front) { const [faces, side] = [front.faces, front.side].map(THREE.MathUtils.degToRad), off = Math.atan2(Math.sin(s.theta - faces), Math.cos(s.theta - faces)); if (Math.abs(off) > side) s.theta = faces + Math.sign(off) * side; }
-    const inTheWay = [...pickables.filter((o) => o !== spot.object), ...occluders], step = THREE.MathUtils.degToRad(6), highest = THREE.MathUtils.degToRad(30);
-    const from = (phi) => new THREE.Vector3().setFromSphericalCoords(1, phi, s.theta);
-    // the middle of the place and eight points around it
-    const middle = spot.box.getCenter(new THREE.Vector3()), half = spot.box.getSize(new THREE.Vector3()).multiplyScalar(0.3), p = new THREE.Vector3(), q = new THREE.Vector3();
-    const points = Array.from({ length: 9 }, (_, i) => {
-      const a = (i * Math.PI) / 4, k = i < 8 ? 1 : 0, x = middle.x + Math.cos(a) * half.x * k, z = middle.z + Math.sin(a) * half.z * k;
-      return new THREE.Vector3(x, Math.max(middle.y, heightAt(x, z) + 1), z);
-    });
-    const amongTrees = (phi) => { // how many of these points trees hide (one right at the camera dissolves, see forest.js)
-      q.copy(focus).addScaledVector(from(phi), distance);
-      return points.filter((a) => {
-        const far = a.distanceTo(q) - 14;
-        for (let d = 3; d < far; d += 2) if (p.copy(q).sub(a).setLength(d).add(a).y < treeTopAt(p.x, p.z)) return true;
-        return false;
-      }).length;
-    };
-    const behindWalls = (phi) => { // looks from the place towards the camera, so that a camera inside a building counts as well
-      const dir = from(phi);
-      sight.set(focus.clone().addScaledVector(dir, 4), dir);
-      sight.far = distance - 4;
-      return sight.intersectObjects(inTheWay, true).length > 0;
-    };
-    let best = now, fewest = Infinity;
-    for (let phi = now; phi > highest - step; phi -= step) {
-      const at = phi === now ? now : Math.max(highest, phi), n = amongTrees(at);
-      if (n >= fewest || behindWalls(at)) continue;
-      best = at; fewest = n;
-      if (n < 4) break; // most of it is in sight
-    }
-    return from(best === now ? now : Math.max(highest, best - step)); // a little more, so that it does not just peep over a roof
-  }
+  /** The view of a place: a preset, the one of its small picture. */
+  const nameOf = (spot) => CONFIG.viewOf[spot.id] ?? spot.id;
+  /** From what one is looking at now to the middle of that view (m, on the ground). */
+  const offset = (spot) => { const t = rig.controls.target, at = rig.preset(nameOf(spot))?.target ?? spot.sphere.center.toArray(); return Math.hypot(t.x - at[0], t.z - at[2]); };
+
+  /** On a phone held sideways the header and the small pictures leave half the height for the place and its label: the camera stays further away. */
+  const fitting = (view) => (view && innerHeight <= 480 ? { ...view, position: view.position.map((v, i) => view.target[i] + (v - view.target[i]) * 1.4) } : view);
 
   // ---------- API ----------
   function select(id, { fly = true } = {}) {
@@ -174,15 +149,15 @@ export function createHotspots({ camera, dom, hero, site, rig, heightAt, treeTop
     if (!spot) return;
     selected = spot; until = performance.now() + LIT; fade = 1;
     refreshHighlights();
-    if (fly) {
-      const focus = spot.sphere.center.clone();
-      focus.y = heightAt(focus.x, focus.z) + Math.min(6, spot.box.max.y - spot.box.min.y) * 0.4;
-      const room = innerHeight <= 480 ? 1.4 : 1; // on a phone held sideways the header and the small pictures leave half the height for the place and its label
-      const distance = room * ((!isNarrowView() && CONFIG.fronts?.[spot.id]?.distance) || THREE.MathUtils.clamp(spot.sphere.radius * 2.9, 30, 150));
-      // whoever is already there, and closer, stays where they are
-      if (camera.position.distanceTo(focus) > distance || rig.controls.target.distanceTo(focus) > spot.sphere.radius * 1.2) rig.focus(focus, distance, clearView(spot, focus, distance));
+    const name = nameOf(spot), view = fitting(rig.preset(name)); let flown;
+    if (fly && !view) { rig.focus(spot.sphere.center, THREE.MathUtils.clamp(spot.sphere.radius * 2.9, 30, 150)); flown = null; } // a new place without a view of its own
+    else if (fly) {
+      // whoever is already there, and closer, stays where they are; "there" = no other place is nearer to what one is looking at
+      const far = Math.hypot(...view.position.map((v, i) => v - view.target[i])), off = offset(spot);
+      const there = camera.position.distanceTo(rig.controls.target) < far * 1.05 && off < Math.min(spot.sphere.radius * 1.2, far / 2) && spots.every((s) => offset(s) >= off);
+      if (!there) { rig.flyTo(view); flown = name; }
     }
-    hero.dispatchEvent(new CustomEvent('hotspot:select', { detail: { id: spot.id } }));
+    hero.dispatchEvent(new CustomEvent('hotspot:select', { detail: { id: spot.id, view: flown } }));
   }
   function clear() {
     if (!selected) return;
@@ -226,5 +201,5 @@ export function createHotspots({ camera, dom, hero, site, rig, heightAt, treeTop
     }
   }
 
-  return { spots, select, clear, update, addParts, get selected() { return selected?.id ?? null; } };
+  return { spots, at, select, clear, update, addParts, get selected() { return selected?.id ?? null; } };
 }

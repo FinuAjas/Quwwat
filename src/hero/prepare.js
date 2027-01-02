@@ -57,13 +57,7 @@ export function createPreparation({ renderer, scene, camera, post }) {
     try { renderer.render(scene, view); } finally { renderer.setRenderTarget(before); renderer.localClippingEnabled = local; renderer.shadowMap.needsUpdate = needsUpdate; scene.matrixWorldAutoUpdate = auto; if (count === 0) o.count = 0; o.layers.mask = mask; o.frustumCulled = frustumCulled; for (const [p, v] of chain) p.visible = v; }
   }
 
-  /** Resolves when the graphics card has done what it was asked so far. (Any question to it before that would hold up the page.) */
-  const settled = () => new Promise((done) => {
-    const gl = renderer.getContext(), sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
-    const look = () => { if (gl.isContextLost() || gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.SIGNALED) { gl.deleteSync(sync); done(); } else setTimeout(look, 8); }; setTimeout(look, 0);
-  });
-
-  const calm = async (breathe) => { if (breathe.hurried) return; await settled(); breathe.rested(); };
+  const calm = async (breathe) => { if (breathe.hurried) return; await settled(renderer); breathe.rested(); };
 
   /** Hands a picture over to the graphics card, a large one in strips. */
   async function hand(t, breathe) {
@@ -99,6 +93,36 @@ export function createPreparation({ renderer, scene, camera, post }) {
     as,
   };
   return api;
+}
+
+/** Resolves when the graphics card has done what it was asked so far. (Any question to it before that would hold up the page.) */
+const settled = (renderer) => new Promise((done) => {
+  const gl = renderer.getContext(), sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+  const look = () => { if (gl.isContextLost() || gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.SIGNALED) { gl.deleteSync(sync); done(); } else setTimeout(look, 8); }; setTimeout(look, 0);
+});
+
+/**
+ * Did something that was just drawn aside, into a picture of its own, get lost? Once in about a hundred starts of the test browser it did, right after
+ * loading and without any error: the sun shone through the walls of a room and its lamps mirrored nothing, until the next room. So one row of such a
+ * picture is fetched back, as soon as the graphics card has time; true = there is nothing but `blank` in it, and whoever asks can draw it again.
+ */
+export async function isEmpty(renderer, target, { x = 0, y = 0, width = target.width - x, blank = 0 }) {
+  const gl = renderer.getContext(), bytes = target.texture.type === THREE.UnsignedByteType, dots = new (bytes ? Uint8Array : Float32Array)(width * 4).fill(blank ? 0 : 1), buffer = gl.createBuffer(), before = renderer.getRenderTarget();
+  renderer.setRenderTarget(target); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer); gl.bufferData(gl.PIXEL_PACK_BUFFER, dots, gl.STREAM_READ);
+  gl.readPixels(x, y, width, 1, gl.RGBA, bytes ? gl.UNSIGNED_BYTE : gl.FLOAT, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); renderer.setRenderTarget(before);
+  await settled(renderer); if (gl.isContextLost()) return false;
+  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, dots); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.deleteBuffer(buffer);
+  return dots.every((v, i) => i % 4 === 3 || v === blank);
+}
+
+/**
+ * Where something is cut open, every pixel is either in or out, so the edges of the cut are stairs. In these groups the
+ * graphics card's smoothing of edges is made to work there too, as long as something can be cut (otherwise it would only cost time).
+ */
+export function smoothCuts(renderer, groups) {
+  const chunk = THREE.ShaderChunk, width = 'fwidth( distanceToPlane ) / 2.0', safe = `max( ${width}, 1e-5 )`; // three.js divides by this width, which is nothing for ceilings and floors: they are parallel to the cut
+  if (!chunk.clipping_planes_fragment.includes(safe)) chunk.clipping_planes_fragment = chunk.clipping_planes_fragment.replaceAll(width, safe);
+  for (const group of groups) group.traverse((o) => { for (const m of [].concat(o.material ?? [])) if (m.isMeshStandardMaterial && m.clippingPlanes?.length && !m.transparent) Object.defineProperty(m, 'alphaToCoverage', { configurable: true, get: () => renderer.localClippingEnabled, set() {} }); });
 }
 
 /**

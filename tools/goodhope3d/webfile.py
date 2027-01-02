@@ -4,11 +4,13 @@
     f.mesh('walls', dict(position=(P, 'i2'), light=(L, 'u1', True)), scale=.001)
     f.write()
 
-makes public/goodhope3d/shell.bin and shell.json; src/goodhope/files.js reads them.
+makes public/goodhope3d/shell.bin and shell.json; src/goodhope/files.js reads them. Packed(name) reads such a file again and
+changes some of its meshes.
 """
 import json
 import os
 import subprocess
+import tempfile
 
 import numpy as np
 from common import PUBLIC, WORK, log
@@ -27,9 +29,22 @@ def oct8(n):
     return np.stack([np.round(x * 127), np.round(y * 127)], -1).astype('i1')
 
 
+def unit(q):
+    """the other way round"""
+    a = q[..., :2].astype('f8') / 127
+    c = 1 - np.abs(a).sum(-1)
+    low = np.maximum(-c, 0)[..., None] * np.where(a >= 0, 1, -1)
+    n = np.concatenate([a - low, c[..., None]], -1)
+    return n / np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-9)
+
+
 def to_three(p):
     """Blender axes -> three.js axes"""
     return np.stack([p[..., 0], p[..., 2], -p[..., 1]], -1)
+
+
+def from_three(p):
+    return np.stack([p[..., 0], -p[..., 2], p[..., 1]], -1)
 
 
 class WebFile:
@@ -71,11 +86,34 @@ class WebFile:
         """lists without triangles, such as places of plants"""
         s.mesh(name, streams, index=np.zeros(0, 'u4'), **info)
 
-    def write(s):
+    def write(s, change=False):
+        """change: the file is there, and only these meshes of it are new"""
         os.makedirs(os.path.dirname(os.path.join(PUBLIC, s.name)), exist_ok=True)
         job = os.path.join(s.tmp, 'job.json')
-        json.dump(dict(out=os.path.join(PUBLIC, s.name), meshes=s.meshes, meta=s.meta), open(job, 'w'))
+        json.dump(dict(out=os.path.join(PUBLIC, s.name), meshes=s.meshes, meta=s.meta, change=change), open(job, 'w'))
         subprocess.run(['node', os.path.join(HERE, 'encode.mjs'), job], check=True)
         for f in os.listdir(s.tmp):
             os.remove(os.path.join(s.tmp, f))
         log(s.name, os.path.getsize(os.path.join(PUBLIC, s.name + '.bin')) // 1024, 'KB', {m['name']: (m['vertices'], m['indices'] // 3) for m in s.meshes})
+
+
+class Packed:
+    """a finished file: its meshes as triangles, in metres and Blender's axes"""
+    def __init__(s, name):
+        s.name, s.file, s.out = name, json.load(open(os.path.join(PUBLIC, name + '.json'))), WebFile(name)
+
+    def read(s, name):
+        """-> what the file says about this mesh, its streams with three rows for every triangle, corners (n, 3, 3), the ways they look"""
+        m = next(m for m in s.file['meshes'] if m['name'] == name)
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(['node', os.path.join(HERE, 'decode.mjs'), os.path.join(PUBLIC, s.name), tmp, name], check=True)
+            index = np.fromfile(f'{tmp}/{name}.index', 'u4')
+            rows = {k['name']: np.fromfile(f"{tmp}/{name}.{k['name']}", TYPES[k['type']]).reshape(m['vertices'], k['size'])[index] for k in m['streams']}
+        P = from_three(rows['position'][:, :3] * np.array(m['scale']) + m['middle'])
+        return m, rows, P.reshape(-1, 3, 3), from_three(unit(rows['info'])).reshape(-1, 3, 3)
+
+    def change(s, m, rows):
+        s.out.mesh(m['name'], {k['name']: (rows[k['name']], k['type'], k['normalized']) for k in m['streams']})
+
+    def write(s):
+        s.out.write(change=True)
