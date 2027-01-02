@@ -1,6 +1,6 @@
 import { bindNav } from '../hero/nav.js';
-import { allowedAgain, hasWebGL2, markStart, pickTier, restartAfterLoss, wasLost } from '../hero/tier.js';
-import { createDock } from './dock.js';
+import { allowedAgain, hasWebGL2, markStart, pickTier, restartAfterLoss, wasLost, watchLine } from '../hero/tier.js';
+import { VIEWS, createDock } from './dock.js';
 
 /**
  * Start of the Good Hope page (small, no three.js). A picture of the model is on screen from the first paint; this script
@@ -24,15 +24,19 @@ async function turnTo(name) {
 }
 const dock = createDock(hero, {
   onMode(mode) { if (app) return mode === 'outside' ? app.tour.outside() : mode === 'walk' ? app.tour.walk() : app.tour.open(app.tour.state.level); Object.assign(book, mode === 'outside' ? { mode, view: 'front', room: null } : { mode: 'room', room: 'opened' }); show(); },
-  onPlace(name) { if (app) return app.tour.state.mode === 'outside' ? app.tour.outside(name) : app.tour.room(name === 'lobby' ? 4 : app.tour.state.flat === 4 ? 0 : app.tour.state.flat, name); if (book.mode === 'outside') book.view = name; else book.room = name; show(); },
+  onPlace(name) { // what is shown on the small pictures counts: while one place fades into the next, the tour may be somewhere else already
+    const view = VIEWS.some(([key]) => key === name); if (app) return view ? app.tour.outside(name) : app.tour.room(name === 'lobby' ? 4 : app.tour.state.flat === 4 ? 0 : app.tour.state.flat, name); if (view) book.view = name; else book.room = name; show();
+  },
 });
 function show() { hero.dataset.mode = book.mode; dock.set(book); turnTo(book.room ?? book.view); }
 
-/** Keep the pictures. `action` adds a button that starts the live model. */
-function stayStill(message, action, run = start) {
-  hero.classList.remove('is-loading'); hero.classList.add('is-static'); text.textContent = message; loader.querySelector('.loader__action')?.remove(); show(); if (!action) return;
+/** The button under the message, or none. */
+function offer(action, run) {
+  loader.querySelector('.loader__action')?.remove(); if (!action) return;
   const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn--sand loader__action', textContent: action }); b.addEventListener('click', () => { asked = true; b.remove(); run(); }); text.after(b);
 }
+/** Keep the pictures. `action` adds a button that starts the live model. */
+function stayStill(message, action, run = start) { hero.classList.remove('is-loading'); hero.classList.add('is-static'); text.textContent = message; show(); offer(action, run); }
 
 const STOPPED = ['The live 3D model was stopped by the device. You are seeing pictures of it.', 'Show it again', () => location.reload()];
 /** The browser has taken the graphics card away: the pictures come back, and the model by itself if that makes sense (see tier.js). */
@@ -42,15 +46,15 @@ function lost() {
 }
 
 async function start() {
-  hero.classList.remove('is-static'); hero.classList.add('is-loading'); text.textContent = 'Loading 3D model…'; Object.assign(book, { mode: 'outside', view: 'front', room: null }); hero.dataset.mode = 'outside'; turnTo('front'); let shown = 0, running = () => {}, gone = false; // gone = the graphics card was taken away while the model was on its way: the pictures stay
+  hero.classList.remove('is-static'); hero.classList.add('is-loading'); text.textContent = 'Loading 3D model…'; Object.assign(book, { mode: 'outside', view: 'front', room: null }); hero.dataset.mode = 'outside'; turnTo('front'); const arrived = watchLine(() => offer('Try again', () => location.reload())); let shown = 0, running = () => {}, gone = false; // gone = the graphics card was taken away while the model was on its way: the pictures stay
   try {
     pickTier(); running = markStart(); const { prefetchModel } = await import('./downloads.js'); prefetchModel(); // the model's files download alongside its code
     const { startGoodHope } = await import('./app.js');
-    const live = await startGoodHope({ hero, dock, onProgress: (p) => { if (p > shown) fill.style.width = `${Math.round((shown = p) * 100)}%`; }, onStatus: (msg) => { text.textContent = msg; }, onLost: () => { gone = true; running(); lost(); } }); if (gone) return;
+    const live = await startGoodHope({ hero, dock, onProgress: (p) => { arrived(p >= 0.85); if (p > shown) fill.style.width = `${Math.round((shown = p) * 100)}%`; }, onStatus: (msg) => { text.textContent = msg; }, onLost: () => { gone = true; arrived(true); running(); lost(); } }); if (gone) return;
     app = live; app.complete.then(() => setTimeout(running, 8000));
     const open = () => { app = live; live.perf.setPaused(false); hero.dataset.mode = 'outside'; dock.set({ mode: 'outside', view: 'front', room: null, flat: 0 }); hero.classList.remove('is-loading', 'is-static'); loader.classList.add('is-done'); };
     if (live.slow && !asked) { app = null; live.perf.setPaused(true); stayStill('The live 3D model is too slow on this device. You are seeing pictures of it.', 'Show 3D anyway', open); } else open();
-  } catch (err) { console.error(err); if (gone) return; app = null; stayStill('The 3D model could not be loaded.', 'Try again', () => location.reload()); }
+  } catch (err) { console.error(err); arrived(true); if (gone) return; app = null; stayStill('The 3D model could not be loaded.', 'Try again', () => location.reload()); }
 }
 
 const saveData = navigator.connection?.saveData === true || matchMedia('(prefers-reduced-data: reduce)').matches;

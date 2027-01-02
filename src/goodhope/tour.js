@@ -61,7 +61,7 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
   /** Turn round the building. */
   async function outside(view = 'front', { seconds = 2.4 } = {}) {
     const to = outsideView(view), from = state.mode, me = ++gone, jump = from === 'room' || from === 'walk', set = () => {
-      rooms?.hide(); cutAt(null); storey(null); if (glass.back) glass.back.visible = false; near(1); setSun('day'); drawShadows(); rig.setWalkable(null); Object.assign(rig.limits, { minPitch: 0.02, maxPitch: 1.5, minDist: 14, maxDist: 150, floor: 1.1, box: BUILDING, area: AREA });
+      rooms?.hide(); cutAt(null); storey(null); if (glass.back) glass.back.visible = false; near(1); setSun('day'); drawShadows(); rig.setWalkable(null); Object.assign(rig.limits, ROUND);
     };
     onStatus(''); const now = () => { want = OUT; Object.assign(state, { mode: 'outside', view, room: null }); }; // both at once: as long as `state` says room, update() wants the look of a room
     if (jump) { await veil(async () => { if (me !== still()) return; set(); now(); await rig.go(to, { mode: 'orbit', seconds: 0 }); adapt(Infinity); }); if (me === still()) say(); return; }
@@ -98,8 +98,9 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
     }
     if (dt) adapt(dt);
   }
-  adapt(Infinity);
+  Object.assign(rig.limits, ROUND); adapt(Infinity);
   return { state, blocked, on: (fn) => { listeners.add(fn); return () => listeners.delete(fn); }, outside, walk, open, room, update, look, LOOKS, setSun, get rooms() { return rooms; }, get roomMap() { return roomMap; }, set veil(fn) { veil = fn; }, need, wear, adapt };
 }
 const BUILDING = new THREE.Box3(new THREE.Vector3(-1.5, -1, -18.5), new THREE.Vector3(30.5, 21, 3)), AREA = new THREE.Box3(new THREE.Vector3(-14, 0, -28), new THREE.Vector3(38, 17, 18));
+const ROUND = { minPitch: 0.02, maxPitch: 1.5, minDist: 14, maxDist: 150, floor: 1.1, box: BUILDING, area: AREA }; // how far one may go in the views from outside
 export { FLATS, LOBBY };

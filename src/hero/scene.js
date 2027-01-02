@@ -57,5 +57,18 @@ export function createScene(container) {
   /** On slow devices the canvas gets fewer pixels than the screen has: this share of its width and height (see performance.js). Returns what `fit` does. */
   function setShare(v) { if (v === share) return false; share = v; return fit(); }
 
+  // The labels lie over the canvas. A short press on one is meant for it; the wheel, a drag that begins there, and both fingers of a gesture with two, for the model.
+  const canvas = renderer.domElement, down = new Set(), held = new Map(); // pointers that are down; those of them that went down on a label
+  const pass = (id) => { const start = held.get(id); if (!held.delete(id)) return; canvas.dispatchEvent(new PointerEvent('pointerdown', start)); canvas.setPointerCapture(id); };
+  container.addEventListener('pointerdown', (e) => {
+    if (!e.isTrusted) return; // the one that `pass` sends
+    if (e.isPrimary) { down.clear(); held.clear(); } // the first finger, or a mouse: nothing else is down, even if its end was not heard of
+    down.add(e.pointerId); if (e.target.closest('.labels')) held.set(e.pointerId, e); if (down.size > 1) for (const id of [...held.keys()]) pass(id);
+  }, true);
+  container.addEventListener('pointermove', (e) => { const start = held.get(e.pointerId); if (start && e.buttons && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 6) pass(e.pointerId); }, true);
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => { down.delete(e.pointerId); held.delete(e.pointerId); }, true);
+  container.addEventListener('wheel', (e) => { if (e.isTrusted && e.target.closest('.labels') && !canvas.dispatchEvent(new WheelEvent('wheel', e))) e.preventDefault(); }, { passive: false });
+  container.addEventListener('contextmenu', (e) => { if (e.target.closest('.labels')) e.preventDefault(); }); // as on the canvas: a drag with the right button moves the model
+
   return { renderer, scene, camera, setShare, onResize: (fn) => { listeners.add(fn); fn(container.clientWidth, container.clientHeight); }, onEmpty: (fn) => { redraw = fn; } };
 }

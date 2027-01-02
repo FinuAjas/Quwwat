@@ -126,6 +126,9 @@ export function stepDown(crashed = false) {
   try { sessionStorage.setItem(STORE_KEY, JSON.stringify(next ? { tier: next } : crashed && !lean ? { tier: 'low', lean: true } : { tier: 'low', lean: true, tooSlow: true, weak: true })); } catch { /* private mode */ }
 }
 
+/** The line may fall silent without any error, in a tunnel for instance. `offer` is called once nothing has arrived for a while. Call what this returns whenever something has, and with true when there is nothing more to come. */
+export function watchLine(offer) { let timer; const arrived = (all = false) => { clearTimeout(timer); if (!all) timer = setTimeout(offer, 45000); }; arrived(); return arrived; }
+
 const BUSY_KEY = 'mc-hero-busy'; let busy = 0;
 const mark = (on) => { try { if (on) sessionStorage.setItem(BUSY_KEY, '1'); else sessionStorage.removeItem(BUSY_KEY); } catch { /* private mode */ } }, look = () => mark(busy > 0 && !document.hidden); // pages in the background are closed for other reasons
 /**

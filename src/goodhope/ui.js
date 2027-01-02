@@ -16,6 +16,8 @@ const { clamp } = THREE.MathUtils;
  */
 const make = (tag, cls, html = '') => { const el = document.createElement(tag); el.className = cls; el.innerHTML = html; return el; };
 const touch = matchMedia('(pointer: coarse)').matches, still = matchMedia('(prefers-reduced-motion: reduce)').matches, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Is the pointer on this element? (never true for a click by keyboard) */
+const within = (el, { clientX: x, clientY: y }) => { const b = el.getBoundingClientRect(); return x > b.left && x < b.right && y > b.top && y < b.bottom; };
 const DOOR = { pos: [15.2, -6.0, 1.62], target: [15.0, 3, 1.62], mm: 20, shift: 0.05 }, SIDE = { pos: [32.3, -7.4, 1.62], target: [24, 6, 2.6], mm: 18, shift: 0.05 };
 // stops on the way round the building: x along the front, y into the plot
 const STOPS = [[7.84, -3.51], [11.85, -2.6], [18.2, -3.35], [24.5, -3.9], [30.8, -4.6], [32.6, 0.5], [32.6, 6], [32.4, 11.5], [32.0, 17], [27, 19], [21, 19], [14.5, 19], [8, 19], [2, 18.8], [-4.6, 17.4], [-6.0, 12], [-6.1, 6.5], [-5.8, 1.2], [-3.6, -3.6], [2.4, -4.4], [8.6, -7.2]];
@@ -36,10 +38,19 @@ export function createUi({ hero, stage, app, dock }) {
   let pins = [];
   function addPin({ at, text, sub, icon, go, onPick, when = () => true, flat }) {
     const el = make('button', flat ? 'flat' : `pin ${go ? 'pin--go' : ''}`, flat ? `<b>${text}</b><span>${sub}</span>` : `<span class="pin__label">${icon ? ICON[icon] : ''}${text}</span><span class="pin__stem"></span><span class="pin__dot"></span>`);
-    el.type = 'button'; el.addEventListener('click', onPick); layer.append(el); const pin = { el, at: new THREE.Vector3(...at), when, flat, shown: null, crowd: false, was: 0, x: NaN, y: NaN }; pins.push(pin); return pin;
+    el.type = 'button'; layer.append(el); const pin = { el, onPick, at: new THREE.Vector3(...at), when, flat, shown: null, crowd: false, was: 0, x: NaN, y: NaN }; pins.push(pin);
+    const hit = (p, e) => p.shown && !p.under && !p.crowd && !p.flat && within(p.el.firstElementChild, e); // the button is a rectangle: where its label has moved aside, one may see another one
+    el.addEventListener('click', (e) => ((!hit(pin, e) && pins.find((p) => hit(p, e))) || pin).onPick()); return pin;
   }
-  const words = document.createRange(), title = [...hero.querySelectorAll('.hero__logo, .hero__lead')], box = (el) => { if (!el.matches('.hero__lead')) return el.getBoundingClientRect(); words.selectNodeContents(el); return words.getBoundingClientRect(); };
-  let taken = []; const measure = () => { const o = stage.getBoundingClientRect(); taken = [where, look, here, controls, ...(hero.dataset.mode === 'outside' ? title : [])].filter((el) => el.offsetParent !== null && el.offsetWidth).map((el) => { const b = box(el); return { left: b.left - o.left, right: b.right - o.left, top: b.top - o.top, bottom: b.bottom - o.top }; }); }; // no labels half under a panel or the buttons, or across the name of the building
+  const bar = hero.querySelector('.dock'), down = hero.querySelector('.hero__down'), words = document.createRange(), title = [...hero.querySelectorAll('.hero__logo, .hero__lead')], box = (el) => { if (!el.matches('.hero__lead')) return el.getBoundingClientRect(); words.selectNodeContents(el); return words.getBoundingClientRect(); };
+  // no labels half under a panel, the buttons or the header, or across the name of the building; the bar at the bottom may cover the foot of a label (stem and dot)
+  const header = [...document.querySelectorAll('.nav__brand, .nav__links, .nav__cta, .nav__toggle')];
+  let taken = []; const measure = () => {
+    const o = stage.getBoundingClientRect(), pin = pins.find((p) => !p.flat)?.el, foot = pin ? pin.offsetHeight - pin.firstElementChild.offsetHeight : 36;
+    taken = [where, look, here, controls, bar, down, ...(hero.dataset.mode === 'outside' ? title : []), ...(document.fullscreenElement ? [] : header)].filter((el) => el.offsetParent !== null && el.offsetWidth && getComputedStyle(el).visibility !== 'hidden').map((el) => {
+      const b = box(el), up = header.includes(el) ? 0 : o.top; /* the header does not move with the page, and the model is at the top of it */ return { left: b.left - o.left, right: b.right - o.left, top: b.top - up + (el === bar ? foot : 0), bottom: b.bottom - up };
+    });
+  };
   // Two labels in the same place move aside, each as far as its stem reaches; where that is not enough, only the nearer one stays.
   const shown = [], apart = (a, b) => Math.abs(a.y - b.y) > a.tall + 3, side = (a, b) => (b.x >= a.x ? 1 : -1), room = (p, s) => (s > 0 ? p.hi - p.dx : p.dx - p.lo), need = (a, b) => a.half + b.half + 6;
   const push = (p, by) => { const to = clamp(p.dx + by, p.lo, p.hi), rest = by - (to - p.dx); p.dx = to; return rest; };
@@ -70,7 +81,7 @@ export function createUi({ hero, stage, app, dock }) {
 
   // ---- panels ----
   const seg = (list, label) => `<div><span>${label}</span><div class="seg" role="group" aria-label="${label}">${list.map(([k, short, long]) => `<button type="button" data-k="${k}" aria-label="${long}">${short}</button>`).join('')}</div></div>`;
-  const floors = seg(FLOORS.map((n, i) => [i, i || 'G', n]), 'Floor'), flats = seg(FLATS.map((f, i) => [i, f.name.slice(-1), f.name]), 'Flat');
+  const floors = seg(FLOORS.map((n, i) => [i, i || 'G', i ? `${i}, ${n}` : n]), 'Floor'), flats = seg(FLATS.map((f, i) => [i, f.name.slice(-1), f.name]), 'Flat');
   const here = make('div', 'panel-glass minimap', '<h2>You are here</h2>'), plot = plotPlan(); here.append(plot.el);
   const keys = make('div', 'panel-glass keys', '<div class="keys__pad" aria-hidden="true"><i>W</i><i>A</i><i>S</i><i>D</i></div><p><b>Walk</b> with the arrow keys or W A S D<br><b>Look round</b> by dragging<br><b>Jump</b> by choosing a circle on the ground</p>');
   const look = make('div', 'panel-glass look', `<h2>Look inside</h2><p>The building opens at the floor you choose. Choose a flat to step in.</p><div class="stack">${floors}${flats}</div>`);

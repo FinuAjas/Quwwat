@@ -1,5 +1,5 @@
 import { bindPage } from './page.js';
-import { allowedAgain, hasWebGL2, markStart, pickTier, restartAfterLoss, wasLost } from './tier.js';
+import { allowedAgain, hasWebGL2, markStart, pickTier, restartAfterLoss, wasLost, watchLine } from './tier.js';
 import { prefetchHero } from './prefetch.js';
 
 /**
@@ -22,20 +22,23 @@ const want3d = params.get('3d'); // ?3d=off previews the poster-only page (as da
 let app = null, asked = want3d !== null; // asked = the visitor wants the 3D scene in any case
 const page = bindPage(hero, { onViewChange: (view) => app?.onViewChange(view) });
 
+/** The button under the message, or none. */
+function offer(action, run) {
+  loaderEl.querySelector('.loader__action')?.remove();
+  if (!action) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn btn--sand loader__action';
+  btn.textContent = action;
+  btn.addEventListener('click', () => { asked = true; btn.remove(); run(); });
+  text.after(btn);
+}
 /** Keep the poster as the hero image. `action` adds a button (by default it starts the 3D scene). */
 function showStatic(message, action, run = start) {
   hero.classList.remove('is-loading');
   hero.classList.add('is-static');
   text.textContent = message;
-  loaderEl.querySelector('.loader__action')?.remove();
-  if (action) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn btn--sand loader__action';
-    btn.textContent = action;
-    btn.addEventListener('click', () => { asked = true; btn.remove(); run(); });
-    text.after(btn);
-  }
+  offer(action, run);
 }
 
 const STOPPED = ['The live 3D model was stopped by the device.', 'Show it again', () => location.reload()];
@@ -49,6 +52,7 @@ async function start() {
   hero.classList.remove('is-static');
   hero.classList.add('is-loading');
   text.textContent = 'Loading 3D model…';
+  const arrived = watchLine(() => offer('Try again', () => location.reload()));
   let shown = 0, running = () => {}, gone = false; // shown: the bar never goes back; gone: the graphics card was taken away while the model was on its way, the poster stays
   try {
     pickTier(); // already decided unless the visitor came through the poster-only page
@@ -57,9 +61,9 @@ async function start() {
     const { startHero } = await import('./app.js');
     const live = await startHero({
       hero, page,
-      onProgress: (p) => { if (p > shown) fill.style.width = `${Math.round((shown = p) * 100)}%`; },
+      onProgress: (p) => { arrived(p >= 0.85); if (p > shown) fill.style.width = `${Math.round((shown = p) * 100)}%`; },
       onStatus: (msg) => { text.textContent = msg; },
-      onLost: () => { gone = true; running(); lost(); },
+      onLost: () => { gone = true; arrived(true); running(); lost(); },
     });
     if (gone) return;
     app = live;
@@ -68,7 +72,7 @@ async function start() {
     if (app.slow && !asked) showStatic('The live 3D model is too slow on this device — showing a still image.', 'Show 3D anyway', () => { app.begin(); open(); });
     else { if (app.slow) app.begin(); open(); }
   } catch (err) {
-    console.error(err); if (gone) return;
+    console.error(err); arrived(true); if (gone) return;
     showStatic('The 3D model could not be loaded.', 'Try again', () => location.reload());
   }
 }
