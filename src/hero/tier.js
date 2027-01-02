@@ -132,3 +132,24 @@ export function markStart() {
   if (!busy) { document.addEventListener('visibilitychange', look); addEventListener('pagehide', () => mark(false)); }
   busy++; look(); let done = false; return () => { if (!done) { done = true; busy--; look(); } };
 }
+
+const LOST_KEY = 'mc-hero-lost', AGAIN = 10 * 60e3; let awake = -Infinity; // awake = when the page was last brought to the front
+document.addEventListener('visibilitychange', () => { if (!document.hidden) awake = performance.now(); });
+const lostAt = () => { try { return Number(sessionStorage.getItem(LOST_KEY)) || 0; } catch { return 0; } };
+/** The graphics card was taken away from the model a short while ago. (Browsers may then refuse WebGL for some time, although they know it.) */
+export const wasLost = () => Date.now() - lostAt() < AGAIN;
+/**
+ * The browser has taken the graphics card away. Often that has nothing to do with the model: the driver starts anew, the computer wakes up or changes to its other
+ * graphics card, another page asks too much; phones do it to pages in the background. So the page is loaded again by itself, as soon as the model (`hero`) is in view.
+ * Returns false if that is no use, because it has happened in the last ten minutes already or there is no simpler model left: then the visitor decides.
+ * So they do (`ask` is called) once something is typed into the enquiry form further down: loading the page again would throw it away.
+ */
+export function restartAfterLoss(hero, ask) {
+  const typed = () => [...document.querySelectorAll('form input, form textarea')].some((f) => f.value !== f.defaultValue), again = () => { if (typed()) ask(); else location.reload(); };
+  if (document.hidden) { document.addEventListener('visibilitychange', again, { once: true }); return true; }
+  const repeated = wasLost(), last = lean; if (repeated || performance.now() - awake > 5000) stepDown(true); // lost while the page was away, but only told now: not the model's fault
+  try { sessionStorage.setItem(LOST_KEY, String(Date.now())); } catch { return false; } // without this note it might go on for ever
+  if (repeated || last) return false;
+  setTimeout(() => new IntersectionObserver((seen, watch) => { if (seen.some((e) => e.isIntersecting)) { watch.disconnect(); again(); } }, { threshold: 0.2 }).observe(hero), 1500); // the driver needs a moment; somebody who reads further down is not disturbed
+  return true;
+}

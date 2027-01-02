@@ -1,5 +1,5 @@
 import { bindNav } from '../hero/nav.js';
-import { hasWebGL2, markStart, pickTier, stepDown } from '../hero/tier.js';
+import { hasWebGL2, markStart, pickTier, restartAfterLoss, wasLost } from '../hero/tier.js';
 import { createDock } from './dock.js';
 
 /**
@@ -34,11 +34,11 @@ function stayStill(message, action, run = start) {
   const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn--sand loader__action', textContent: action }); b.addEventListener('click', () => { asked = true; b.remove(); run(); }); text.after(b);
 }
 
-/** The browser has taken the graphics card away: phones do that to pages in the background, and computers when a picture takes far too long. */
+const STOPPED = ['The live 3D model was stopped by the device. You are seeing pictures of it.', 'Show it again', () => location.reload()];
+/** The browser has taken the graphics card away: the pictures come back, and the model by itself if that makes sense (see tier.js). */
 function lost() {
-  const again = () => location.reload(); app = null; loader.classList.remove('is-done');
-  if (document.hidden) document.addEventListener('visibilitychange', again, { once: true }); else stepDown(true);
-  Object.assign(book, { mode: 'outside', view: 'front', room: null }); stayStill('The live 3D model was stopped by the device. You are seeing pictures of it.', 'Show it again', again);
+  app = null; loader.classList.remove('is-done'); Object.assign(book, { mode: 'outside', view: 'front', room: null });
+  if (restartAfterLoss(hero, () => stayStill(...STOPPED))) stayStill('The live 3D model is starting again…'); else stayStill(...STOPPED);
 }
 
 async function start() {
@@ -54,7 +54,7 @@ async function start() {
 }
 
 const saveData = navigator.connection?.saveData === true || matchMedia('(prefers-reduced-data: reduce)').matches;
-if (!hasWebGL2()) stayStill('Interactive 3D is not available in this browser.');
+if (!hasWebGL2()) wasLost() ? stayStill(...STOPPED) : stayStill('Interactive 3D is not available in this browser.');
 else if (want3d === 'off' || (saveData && want3d === null)) stayStill(saveData ? 'Data saver is on. You are seeing pictures of the model.' : 'You are seeing pictures of the model.', 'Load 3D model');
 else {
   const tier = pickTier(); if (params.has('debug')) console.info('Quality tier', tier);

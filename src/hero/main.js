@@ -1,5 +1,5 @@
 import { bindPage } from './page.js';
-import { hasWebGL2, markStart, pickTier, stepDown } from './tier.js';
+import { hasWebGL2, markStart, pickTier, restartAfterLoss, wasLost } from './tier.js';
 import { prefetchHero } from './prefetch.js';
 
 /**
@@ -38,11 +38,11 @@ function showStatic(message, action, run = start) {
   }
 }
 
-/** The browser has taken the graphics card away: phones do that to pages in the background, and computers when a picture takes far too long. */
+const STOPPED = ['The live 3D model was stopped by the device.', 'Show it again', () => location.reload()];
+/** The browser has taken the graphics card away: the poster comes back, and the model by itself if that makes sense (see tier.js). */
 function lost() {
-  const again = () => location.reload();
-  if (document.hidden) document.addEventListener('visibilitychange', again, { once: true }); else stepDown(true);
-  loaderEl.classList.remove('is-done'); showStatic('The live 3D model was stopped by the device.', 'Show it again', again);
+  loaderEl.classList.remove('is-done');
+  if (restartAfterLoss(hero, () => showStatic(...STOPPED))) showStatic('The live 3D model is starting again…'); else showStatic(...STOPPED);
 }
 
 async function start() {
@@ -72,7 +72,7 @@ async function start() {
 }
 
 const saveData = navigator.connection?.saveData === true || matchMedia('(prefers-reduced-data: reduce)').matches;
-if (!hasWebGL2()) showStatic('Interactive 3D is not available in this browser.');
+if (!hasWebGL2()) wasLost() ? showStatic(...STOPPED) : showStatic('Interactive 3D is not available in this browser.');
 else if (want3d === 'off' || (saveData && want3d === null)) showStatic(saveData ? 'Data saver is on — showing a still image.' : 'Showing a still image.', 'Load 3D model');
 else {
   const tier = pickTier();

@@ -6,6 +6,23 @@ forward until they are fixed.
 
 ---
 
+## Run 11 — 2027-01-02
+
+**Reason:** on a computer, Good Hope showed "The live 3D model was stopped by the device" and stayed on pictures until the button was clicked.
+**Cause:** the browser took the graphics card away from the page. Why it did so is not known; it did not happen in the test browser.
+**Note:** scripted in headless Chromium **without a graphics card**; the loss was brought about with `WEBGL_lose_context`.
+
+| | Checked | Result |
+|---|---|---|
+| ✅ | Graphics memory asked for by Good Hope (estimate from the WebGL calls, 2000 x 975 page, 2 pixels per point) | mid 0.44 GB, with the opened floor 0.60 GB; ultra 0.98 and 1.14 GB |
+| ✅ | Graphics card taken away once, both projects | the model starts again by itself, in a simpler version |
+| ✅ | A second time within ten minutes, both projects | pictures with the button, no endless loading; the button brings the model back |
+| ✅ | While the visitor reads further down (Good Hope) | the page is left alone until the model is in view again |
+| ✅ | With something typed into the enquiry form (Good Hope) | not loaded again by itself: the button appears, the text stays |
+| ✅ | The browser refuses WebGL after the loss (Good Hope) | pictures with the button, not "not available in this browser" |
+
+---
+
 ## Run 10 — 2027-01-01
 
 **Build:** pull request 29 (branch `claude/lucid-bardeen-bmotya`) merged with `main` after pull request 28 (Run 9). Both had rebuilt the drawing of
