@@ -35,9 +35,10 @@ OLD_BAY = ((12.16, LIFT - .0005, -.2), (16.25, 14.75, 2.95))
 PASSAGE = ((15.40, 10.15, 0), (16.24, LIFT, 2.8))  # beside the lift shaft, from the lobby to the bay
 
 
-def carve(P, boxes, only=None):
+def carve(P, boxes, only=None, order=None):
     """Cuts boxes (lower corner, upper corner) out of triangles. Returns the numbers of the triangles that go and, for the new
-    ones, which they came from and their corners as shares of the old corners. What lies on the side of a box stays."""
+    ones, which they came from and their corners as shares of the old corners. What lies on the side of a box stays.
+    order: for each box, the axes in the order in which it cuts."""
     def clip(q, axis, at, keep):
         """the part of a convex polygon (rows: x, y, z, shares) on one side of a plane"""
         out = []
@@ -57,11 +58,11 @@ def carve(P, boxes, only=None):
     gone, of, shares = [], [], []
     for i in np.flatnonzero(near if only is None else near & only):
         parts, hit = [np.c_[P[i], np.eye(3)]], False
-        for a, b in boxes:
+        for box, (a, b) in enumerate(boxes):
             left = []
             for q in parts:
                 inside, outside = q, []
-                for axis in range(3):
+                for axis in order[box] if order else range(3):
                     for at, way in ((a[axis], -1), (b[axis], 1)):
                         if inside is not None:
                             o = clip(inside, axis, at, way)
@@ -338,17 +339,17 @@ def stairs():
     out, made = {}, pieces()
     for n, k in enumerate(STOREYS):
         d = made[k]
-        out.update({f'{n}.{q}': v for q, v in dict(P=d['P'] + [0, 0, F(n)], N=d['N'], mat=d['mat'], light=light_of(d, F(n), 256)).items()})
+        out.update({f'{n}.{q}': v for q, v in dict(P=d['P'] + [0, 0, F(n)], N=d['N'], mat=d['mat'], light=light_of(d, F(n), 1024)).items()})
     solid = np.concatenate([out[f'{n}.P'] for n in range(5)])
     bv = BVHTree.FromPolygons(solid.reshape(-1, 3).tolist(), np.arange(len(solid) * 3).reshape(-1, 3).tolist())
-    near = lambda P: ((P > [16.30, 13.20, .5]) & (P < [22.20, 15.20, 15.4])).all(1) | ((P > [16.25, 15.05, -.2]) & (P < [19.6, 16.8, .55])).all(1)  # the second: where loose steps stood on the lawn
+    near = lambda P: ((P > [16.30, 13.20, .5]) & (P < [22.20, 15.75, 15.4])).all(1) | ((P > [16.25, 15.05, -.2]) & (P < [19.6, 16.8, .55])).all(1)  # the second: where loose steps stood on the lawn
     a, d = load('light_building'), load('shell_building')
     u = a['L_used']
     for part, (P, N) in dict(flat=(a['L_pos'][u] + a['L_nor'][u] * .004, a['L_nor'][u]), corner=corners(d['P'].astype('f8'), d['N'].astype('f8'), a['rest'])[:2]).items():
         q = np.flatnonzero(near(P) & ~load('baked_building.' + part)['hid'])
         hid = buried(bv, P[q], N[q], 3.)
         e = np.zeros((len(q), 3), 'f4')
-        e[~hid] = lightbake.without_sunlight(P[q][~hid], N[q][~hid], 128)
+        e[~hid] = lightbake.without_sunlight(P[q][~hid], N[q][~hid], dict(flat=256, corner=2048)[part])  # the picture is cleaned afterwards, the corners are not
         log(part, 'light again at', len(q), 'places, inside the stairs', int(hid.sum()))
         out.update({part + '.at': q, part + '.light': e, part + '.hid': hid})
     x0, y0, x1, y1 = undump('ground_rects')['near']['rect']

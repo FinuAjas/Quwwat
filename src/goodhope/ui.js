@@ -30,7 +30,7 @@ export function createUi({ hero, stage, app, dock }) {
   tour.veil = async (change) => {
     covered++; veil.classList.add('is-on'); if (!still) await wait(260); try { await change(); app.draw(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); } finally { if (!--covered) veil.classList.remove('is-on'); }
   };
-  const status = (text) => { note.textContent = text; note.hidden = !text; };
+  let noteTimer = 0; const status = (text, seconds = 0) => { clearTimeout(noteTimer); note.textContent = text; note.hidden = !text; if (seconds) noteTimer = setTimeout(status, seconds * 1000, ''); }; // `seconds`: then it goes away by itself
 
   // ---- labels in the scene ----
   let pins = [];

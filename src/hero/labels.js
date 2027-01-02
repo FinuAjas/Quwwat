@@ -34,6 +34,7 @@ export function createLabels({ scene, camera, stage, hero, hotspots, onResize })
   onResize((w, h) => css.setSize(w, h));
 
   // ---------- labels ----------
+  const touch = matchMedia('(hover: none)');
   const labels = hotspots.spots.map((spot) => {
     const [name, priority] = PLACES[spot.id] ?? [spot.title, 2];
     const el = document.createElement('button');
@@ -42,7 +43,13 @@ export function createLabels({ scene, camera, stage, hero, hotspots, onResize })
     el.style.opacity = '0'; // until the first picture is there, see update()
     el.innerHTML = `<span class="pin__label">${esc(name)}</span><span class="pin__stem"></span><span class="pin__dot"></span>`;
     el.setAttribute('aria-label', `Go to ${name}`);
-    el.addEventListener('click', (e) => { e.stopPropagation(); hotspots.select(spot.id); });
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      // The button is a rectangle. Beside its thin stem one sees, and on a touch screen means, what is behind it.
+      const pill = el.firstElementChild.getBoundingClientRect(), dot = el.lastElementChild.getBoundingClientRect();
+      const beside = touch.matches && e.clientY > pill.bottom + 6 && Math.abs(e.clientX - (dot.left + dot.right) / 2) > 16;
+      hotspots.select(((beside && hotspots.at(e.clientX, e.clientY)) || spot).id);
+    });
     css.domElement.appendChild(el); // at once, so its size is known before it shows for the first time
     const obj = new CSS2DObject(el);
     obj.center.set(0.5, 1); // stem tip sits on the anchor

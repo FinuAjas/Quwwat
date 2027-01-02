@@ -90,30 +90,30 @@
 
     <div class="map-controls" role="group" aria-label="Map controls">
       <div class="compass" id="compass" title="North"><span>N</span><i></i></div>
-      <button class="ctl" data-action="fullscreen" title="Fullscreen" aria-label="Fullscreen">⛶</button>
-      <button class="ctl" data-action="reset" title="Reset view" aria-label="Reset view">⟳</button>
+      <button class="ctl" type="button" data-action="fullscreen" title="Fullscreen" aria-label="Fullscreen">⛶</button>
+      <button class="ctl" type="button" data-action="reset" title="Reset view" aria-label="Reset view">⟳</button>
       <div class="ctl-group">
-        <button class="ctl" data-action="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
-        <button class="ctl" data-action="zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+        <button class="ctl" type="button" data-action="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+        <button class="ctl" type="button" data-action="zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
       </div>
-      <button class="ctl" data-action="layers" title="Labels" aria-label="Toggle labels">◈</button>
+      <button class="ctl" type="button" data-action="layers" title="Labels" aria-label="Toggle labels">◈</button>
       <a class="ctl ctl--wa" href="https://wa.me/918593990207?text=Hello%2C%20I%20would%20like%20to%20know%20more%20about%20Mountain%20Courtyard." target="_blank" rel="noopener" title="Chat on WhatsApp" aria-label="Chat with us on WhatsApp"><img src="./public/assets/icons/whatsapp.svg" width="26" height="26" alt="" /></a>
     </div>
 
     <div class="shots" role="group" aria-label="Camera presets">
-      <button class="shots__arrow" data-dir="-1" aria-label="Previous">‹</button>
+      <button class="shots__arrow" type="button" data-dir="-1" aria-label="Previous">‹</button>
       <div class="shots__track" id="shots">
-        <button class="shot is-active" data-preset="aerial"><span>Aerial View</span></button>
-        <button class="shot" data-preset="main-building"><span>Main Building</span></button>
-        <button class="shot" data-preset="recreation"><span>Recreation Zone</span></button>
-        <button class="shot" data-preset="swimming-pool"><span>Swimming Pool</span></button>
-        <button class="shot" data-preset="amphitheater"><span>Amphitheatre</span></button>
-        <button class="shot" data-preset="prayer-hall"><span>Prayer Hall</span></button>
-        <button class="shot" data-preset="parking"><span>Visitor Parking</span></button>
-        <button class="shot" data-preset="gate-south"><span>Nellamkandi Gate</span></button>
-        <button class="shot" data-preset="gate-west"><span>West Pergola Gate</span></button>
+        <button class="shot is-active" type="button" data-preset="aerial"><span>Aerial View</span></button>
+        <button class="shot" type="button" data-preset="main-building"><span>Main Building</span></button>
+        <button class="shot" type="button" data-preset="recreation"><span>Recreation Zone</span></button>
+        <button class="shot" type="button" data-preset="swimming-pool"><span>Swimming Pool</span></button>
+        <button class="shot" type="button" data-preset="amphitheater"><span>Amphitheatre</span></button>
+        <button class="shot" type="button" data-preset="prayer-hall"><span>Prayer Hall</span></button>
+        <button class="shot" type="button" data-preset="parking"><span>Visitor Parking</span></button>
+        <button class="shot" type="button" data-preset="gate-south"><span>Nellamkandi Gate</span></button>
+        <button class="shot" type="button" data-preset="gate-west"><span>West Pergola Gate</span></button>
       </div>
-      <button class="shots__arrow" data-dir="1" aria-label="Next">›</button>
+      <button class="shots__arrow" type="button" data-dir="1" aria-label="Next">›</button>
     </div>
 
     <!-- Poster: a still of the 3D scene, on screen from the first paint; it stays when the 3D cannot or should not load -->
@@ -208,12 +208,12 @@
       </div>
     </div>
     <div class="footer__bottom">
-      <p>© 2026 Mountain Courtyard. All rights reserved.</p>
+      <p>© <span class="footer__year">2026</span> Mountain Courtyard. All rights reserved.</p>
       <p class="footer__by">A project of <img src="./public/assets/logos/quwwat_group_logo_white.webp" width="136" height="32" alt="Quwwat Group" /></p>
     </div>
+    <!-- WhatsApp: on the 3D model it has its place at the end of the buttons at the right edge (see .ctl--wa), and this one comes when those are gone -->
+    <a class="wa is-away" href="https://wa.me/918593990207?text=Hello%2C%20I%20would%20like%20to%20know%20more%20about%20Mountain%20Courtyard." target="_blank" rel="noopener" title="Chat on WhatsApp" aria-label="Chat with us on WhatsApp"><img src="./public/assets/icons/whatsapp.svg" width="30" height="30" alt="" /></a>
   </footer>
-  <!-- WhatsApp: on the 3D model it has its place at the end of the buttons at the right edge (see .ctl--wa), and this one comes when those are gone -->
-  <a class="wa is-away" href="https://wa.me/918593990207?text=Hello%2C%20I%20would%20like%20to%20know%20more%20about%20Mountain%20Courtyard." target="_blank" rel="noopener" title="Chat on WhatsApp" aria-label="Chat with us on WhatsApp"><img src="./public/assets/icons/whatsapp.svg" width="30" height="30" alt="" /></a>
 
   <script>
     // Browsers block ES modules on file:// pages, so the 3D scene can never load there.

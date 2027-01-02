@@ -220,7 +220,7 @@ export function createCameraRig(camera, dom, heightAt, obstacles) {
     let r = p.distanceTo(t), close = closeness(r);
     controls.maxPolarAngle = deg(lerp(c.maxPolar, c.maxPolarClose, close));
     if (!tween && !reducedMotion && !controls.autoRotate && r > c.idleDistance && now - lastInput > c.idleSeconds * 1000) controls.autoRotate = true; // whoever looks at something closely wants to stay there
-    controls.update();
+    controls.update(dt); // dt: it turns by itself at the same speed on slow devices
 
     // keep the orbit centre on the site, between the ground (close up: at eye level) and the top of whatever stands there
     const cx = clamp(t.x, b.minX, b.maxX), cz = clamp(t.z, b.minZ, b.maxZ), land = heightAt(cx, cz), step = obstacles.wideAt(cx, cz) - land;
@@ -244,12 +244,16 @@ export function createCameraRig(camera, dom, heightAt, obstacles) {
   // ---------- public API ----------
   const presetFor = (name) => {
     const p = CONFIG.presets[name];
-    return isNarrow() && p.mobile ? p.mobile : p;
+    return (isNarrow() && p?.mobile) || p;
   };
   const api = {
     controls,
     update,
+    /** Does the view only turn slowly by itself? */
+    get drifts() { return controls.autoRotate && !tween && !intro; },
     flyTo,
+    /** Target and position of a preset on this screen. */
+    preset: presetFor,
     goTo: (name, seconds) => flyTo(presetFor(name), seconds),
     /** Cinematic opener: fly the configured path and land exactly on the aerial preset. Any input skips it. */
     intro() {
@@ -287,8 +291,9 @@ export function createCameraRig(camera, dom, heightAt, obstacles) {
       const s = new THREE.Spherical().setFromVector3(off); s.theta = 0;
       return flyTo({ target: controls.target.toArray(), position: new THREE.Vector3().setFromSpherical(s).add(controls.target).toArray() }, 1);
     },
-    /** Focus a world point (used by the hotspots), seen from the direction `dir`; without it from the side one is looking from now. */
-    focus(point, distance = 70, dir = camera.position.clone().sub(controls.target).normalize()) {
+    /** Look at a point from the side one is looking from now. */
+    focus(point, distance = 70) {
+      const dir = camera.position.clone().sub(controls.target).normalize();
       return flyTo({ target: point.toArray(), position: point.clone().addScaledVector(dir, distance).toArray() }, 1.4);
     },
     /** Compass heading in radians (0 = looking north). */

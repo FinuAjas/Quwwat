@@ -10,6 +10,7 @@ import numpy as np
 from common import *
 import house
 import interior
+import lettering
 import lightbake
 import shots_gh
 
@@ -56,35 +57,12 @@ def spread(P, N, step):
     return tuple(np.concatenate(x) for x in zip(*out))
 
 
-def fewer(o, angle):
-    """straighten curves a little: corners that turn less than `angle` degrees go"""
-    import bmesh
-    import math
-    bm = bmesh.new()
-    bm.from_mesh(o.data)
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-5)
-    bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(angle), use_dissolve_boundaries=False, verts=bm.verts, edges=bm.edges)
-    bmesh.ops.triangulate(bm, faces=bm.faces)
-    bm.normal_update()
-    me = bpy.data.meshes.new(o.name)
-    bm.to_mesh(me)
-    bm.free()
-    for m in o.data.materials:
-        me.materials.append(m)
-    o.data = me
-
-
 if __name__ == '__main__':
     w = stage()
     w.building()
     w.ground()
+    lettering.replace()
     site = [o for o in bpy.data.collections['site'].objects if o.type == 'MESH']
-    for o in site:  # letters: far too many corners on their curves
-        for part, angle in (('gold', 14), ('letters', 9)):
-            if o.name.endswith(part):
-                before = len(o.data.polygons)
-                fewer(o, angle)
-                log(o.name, before, '->', len(o.data.polygons), 'faces')
     parts = {}
     for name, objects in (('building', [o for o in site if o.name.startswith('building')]), ('ground', [o for o in site if not o.name.startswith('building')])):
         d, names = harvest(objects)

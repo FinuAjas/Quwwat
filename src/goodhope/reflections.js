@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isEmpty } from '../hero/prepare.js';
 import { QUALITY } from './config.js';
 import { LOBBY, PLAN_GLSL, ROOMS, place, roomBoxes } from './plan.js';
 
@@ -50,12 +51,12 @@ const FILTER = /* glsl */`
 export function createReflections({ renderer, scene, sky, leaveOut = [], outside = (eye, draw) => draw() }) {
   const face = QUALITY.fullPictures ? 256 : 128;
   const atlas = new THREE.WebGLRenderTarget(ATLAS, ATLAS, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
-  const cube = new THREE.WebGLCubeRenderTarget(face, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), eye = new THREE.CubeCamera(0.05, 4000, cube);
+  const cube = new THREE.WebGLCubeRenderTarget(face, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), eye = new THREE.CubeCamera(0.05, 4000, cube); eye.layers.enable(2); // the trees outside, see hero/scene.js
   const fill = (make) => Array.from({ length: N }, make);
   const uniforms = { tRooms: { value: atlas.texture }, uRoomMid: { value: fill(() => new THREE.Vector4(0, 0, 0, 0)) }, uRoomMin: { value: fill(() => new THREE.Vector3()) }, uRoomMax: { value: fill(() => new THREE.Vector3()) }, uFlat: { value: -1 } };
   const filter = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { tCube: { value: cube.texture }, uTile: { value: new THREE.Vector4() }, uRough: { value: 0 }, uFace: { value: face } }, vertexShader: 'in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: FILTER, depthTest: false, depthWrite: false });
   const quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), filter), flat = new THREE.Scene(), cam = new THREE.Camera(); quad.frustumCulled = false; flat.add(quad);
-  let todo = [], side = 0; const black = new THREE.Color(0, 0, 0), dim = new THREE.Color();
+  let todo = [], side = 0, visit = 0, tries = 8; const black = new THREE.Color(0, 0, 0), dim = new THREE.Color();
 
   /** One of the six pictures that together show a room in all directions. */
   function look(k, i) {
@@ -74,6 +75,7 @@ export function createReflections({ renderer, scene, sky, leaveOut = [], outside
       filter.uniforms.uTile.value.set(x, y, size, size); filter.uniforms.uRough.value = r; atlas.viewport.set(x, y, size, size); atlas.scissor.set(x, y, size, size); atlas.scissorTest = true; renderer.setRenderTarget(atlas); renderer.render(flat, cam);
     });
     renderer.autoClear = auto; renderer.setRenderTarget(before); uniforms.uRoomMid.value[k].w = 1;
+    const now = visit; isEmpty(renderer, atlas, { x: (k % 2) * 512, y: Math.floor(k / 2) * 256 + 128, width: 256 }).then((lost) => { if (lost && now === visit && tries > 0) { tries--; photograph(k); } });
   }
   const photograph = (k) => { for (let i = 0; i < 6; i++) look(k, i); keep(k); };
 
@@ -81,14 +83,14 @@ export function createReflections({ renderer, scene, sky, leaveOut = [], outside
     uniforms, gain: sky.uniforms.gain.value,
     /** A flat (or the lobby) on a floor is entered: photograph its rooms, the one the visitor is in first. */
     enter(flatNo, level, first) {
-      uniforms.uFlat.value = flatNo; for (const m of uniforms.uRoomMid.value) m.w = 0; todo = []; side = 0;
+      uniforms.uFlat.value = flatNo; for (const m of uniforms.uRoomMid.value) m.w = 0; todo = []; side = 0; visit++;
       for (const [name, [u0, v0, u1, v1]] of Object.entries(roomBoxes(flatNo))) {
         const k = ROOMS.indexOf(name), a = place(flatNo, u0, v0, 0, level), b = place(flatNo, u1, v1, 2.8, level), lo = a.map((v, i) => Math.min(v, b[i])), hi = a.map((v, i) => Math.max(v, b[i]));
         uniforms.uRoomMin.value[k].fromArray(lo); uniforms.uRoomMax.value[k].fromArray(hi); uniforms.uRoomMid.value[k].set((lo[0] + hi[0]) / 2, lo[1] + 1.4, (lo[2] + hi[2]) / 2, 0); if (name === first) todo.unshift(k); else todo.push(k);
       }
       if (first && ROOMS.indexOf(first) >= 0) photograph(todo.shift());
     },
-    leave() { todo = []; side = 0; uniforms.uFlat.value = -1; },
+    leave() { todo = []; side = 0; visit++; uniforms.uFlat.value = -1; },
     /** The other rooms follow while the visitor looks round: one direction per frame. */
     update() { if (todo.length) { look(todo[0], side++); if (side === 6) { side = 0; keep(todo.shift()); } } return todo.length; },
     again(name) { const k = ROOMS.indexOf(name); if (k >= 0) photograph(k); },

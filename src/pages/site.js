@@ -44,6 +44,9 @@ addEventListener('resize', reveal, { passive: true });
 frame(); // header state and back-to-top
 reveal();
 
+// ---------- the year in the footer ----------
+for (const e of document.querySelectorAll('.footer__year')) e.textContent = String(Math.max(+e.textContent, new Date().getFullYear()));
+
 // ---------- WhatsApp ----------
 // The pages with the 3D model have a second button in the row at the model's right edge: the one in the corner of the screen
 // would lie on the small pictures there. It comes when the other has gone under the header.
@@ -63,13 +66,15 @@ if (form) {
   const status = document.getElementById('form-status');
   const now = new Date(), pad = (n) => String(n).padStart(2, '0');
   const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`; // local date, not UTC
-  if (form.elements.date) form.elements.date.min = today;
+  const last = `${now.getFullYear() + 10}-12-31`; // also keeps the year at four digits
+  if (form.elements.date) Object.assign(form.elements.date, { min: today, max: last });
+  form.noValidate = true; // the messages below take the place of the browser's own
   const rules = {
     name: (v) => (v.trim().length >= 2 ? '' : 'Please enter your name.'),
-    phone: (v) => (/^[+()\d\s-]{7,20}$/.test(v.trim()) ? '' : 'Please enter a phone number (digits, spaces, + or -).'),
+    phone: (v) => (/^[+()\d\s./-]+$/.test(v) && /^(\D*\d){7,15}\D*$/.test(v) ? '' : 'Please enter a phone number (digits, spaces, + or -).'),
     email: (v) => (!v.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim()) ? '' : 'Please enter a valid email address.'),
     event: (v) => (v ? '' : 'Please choose an occasion.'),
-    date: (v) => (!v || v >= today ? '' : 'Please choose a date from today on.'),
+    date: (v) => (!v || (v >= today && v <= last) ? '' : 'Please choose a date from today on.'),
     guests: (v) => (!v || (Number.isInteger(+v) && +v >= 1 && +v <= 10000) ? '' : 'Please enter a number of guests.'),
   };
   const check = (el) => {
@@ -97,7 +102,7 @@ if (form) {
       '', d.message || '',
     ].join('\n');
     const subject = form.dataset.subject ?? `${d.event} enquiry — Mountain Courtyard`;
-    location.href = `mailto:${ENQUIRY_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    location.href = `mailto:${ENQUIRY_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replace(/\r?\n/g, '\r\n'))}`; // mail wants both characters at the end of a line
     const instead = Object.assign(document.createElement('a'), { href: `${WHATSAPP}?text=${encodeURIComponent(`${subject}\n\n${body.trim()}`)}`, target: '_blank', rel: 'noopener', textContent: 'send it on WhatsApp' });
     status.replaceChildren('Opening your email app with your enquiry. If nothing opens, ', instead, ' instead.');
     status.hidden = false;

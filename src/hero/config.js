@@ -87,9 +87,8 @@ export const CONFIG = {
     'play-closeup': { target: [-75.4, 8.3, -32.6], position: [-67.4, 11.6, -24.4], after: 'recreation', caption: "Children's Play Area — close-up", alt: 'Children playing on the slide, swings and roundabout, with parents on the benches' },
     'wedding-closeup': { target: [-33.4, 5.5, 9.4], position: [-40.4, 9.4, 3.6], after: 'amphitheater', caption: 'A wedding in the Amphitheatre — close-up', alt: 'A bride and groom under a flower arch on the amphitheatre stage, with guests on the tiers' },
   },
-  // Places that have a front: the direction it faces, how far to either side of it a click may put the camera
-  // (degrees, 0 = south, 90 = east), and from how many metres it is shown (not on phones: too narrow).
-  fronts: { amphitheater: { faces: -135, side: 62, distance: 38 } },
+  // A click on a place or its label leads to the preset of the same name. This one has another name there.
+  viewOf: { 'recreation-zone': 'recreation' },
   // Camera presets: [target], [position]. `mobile` overrides apply to portrait/narrow screens.
   // The desktop positions below are brought DESKTOP_ZOOM times closer to their targets (see `closer`).
   presets: {

@@ -47,7 +47,7 @@ function findTops(meshes, tops) {
 }
 
 export function createMirrors({ renderer, scene, camera, post, group, meshes, id, solid = [], tops = [], leaveOut = [], outside = (eye, draw) => draw() }) {
-  const list = [...find(meshes, id), ...findTops(solid, tops)], sights = createSights({ renderer, camera, group }), target = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: QUALITY.fullPictures ? 4 : 2 }), eye = new THREE.PerspectiveCamera();
+  const list = [...find(meshes, id), ...findTops(solid, tops)], sights = createSights({ renderer, camera, group }), target = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: QUALITY.fullPictures ? 4 : 2 }), eye = new THREE.PerspectiveCamera(); eye.layers.enable(2); // the trees outside, see hero/scene.js
   const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true; // while the mirror's picture is drawn, nothing may read from it
   const uniforms = { tMirror: { value: target.texture }, uMirrorView: { value: new THREE.Matrix4() }, uMirrorPlane: { value: new THREE.Vector4(0, 0, 0, 9999) } };
   const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), v = new THREE.Vector3(), at = new THREE.Vector3(), up = new THREE.Vector3(), box = new THREE.Box3(), plane = new THREE.Plane(), clip = new THREE.Vector4(), q = new THREE.Vector4(); let turn = 0;
