@@ -6,6 +6,56 @@ forward until they are fixed.
 
 ---
 
+## Run 13 — 2027-01-02
+
+**Reason:** on the owner's computer both live models were still stopped after Run 12: Good Hope with "The live 3D model was stopped by the device", Mountain Courtyard, open in a second tab, with "Interactive 3D is not available in this browser".
+**Scope:** **both 3D models** (Mountain Courtyard on `index.html` and `mountain-courtyard.html`, Good Hope on `good-hope-flats.html`) in every test below.
+**Note:** for the first time also in the **Windows version of Chrome** (152, 158, 159, 160) with Direct3D 11 and Microsoft's shader compiler. It ran under Wine, and a processor did the work of the graphics card. The stop itself could not be
+brought about there, so the cause on the owner's computer (very probably a laptop with an RTX 5050) is **not proven**. Most likely it is the program for soft shadows that came with releases 28 and 29 on 1 and 2 January, together with the
+graphics driver: until then the live model ran on that computer, and the reports came after them. Still not tested: a real NVIDIA card.
+
+### How the two screenshots came about
+
+1. The graphics card is taken away from the model once. The automatic restart of Run 12 took the level `high`, which draws its shadows with the same program as `ultra`: it was stopped again.
+2. After two such faults within two minutes Chrome refuses 3D to every page, so also to the other model in the second tab. That page did not know why and said that 3D is not available.
+
+### Repaired
+
+| Fault or risk | Now | Files |
+|---|---|---|
+| Both: the loops of the soft shadows had changing starts and steps and skipped turns, which graphics drivers can trip over | Plain loops that count one by one up to a fixed number. The picture is the same | `src/hero/lighting.js` |
+| Both: all 70 to 80 shader programs were translated at the same time; every processor core was busy, and the page stood still for up to 3 seconds | At most half as many as there are processor cores (3 to 8), after a stop two. If one program cannot be built, the others go on; before, the model then did not start at all | `src/hero/prepare.js`, both `config.js` |
+| Both: on very fast screens (120 pictures a second and more) the strongest cards drew every single one, also while nothing moved | At rest every second one, about half the work; while the view moves as before | `src/hero/performance.js` |
+| Both: after a stop the model came back in nearly the same quality | It comes back in the **safest version**: simple shadows, fewer points, trees as photographs (Good Hope: only the nearest are real) | `src/hero/tier.js`, both `config.js` |
+| Both: every tab had to find out for itself that the model gets stopped | The site remembers it for both models and all tabs, for two weeks, as long as graphics card and browser version stay the same. After a minute without trouble the next page starts one step better, but not above `low`. Where Chrome has just refused 3D, the safest version comes too | `src/hero/tier.js` |
+| Both: "Interactive 3D is not available in this browser", also where the browser had only switched it off after several faults | "Your browser has switched off its 3D graphics. Close all of its windows and open it again to see the live model." | `src/hero/tier.js`, both `main.js` |
+| Both: a screenshot of the message did not show what had happened | Small print below it: model, level, second of each stop, graphics card, browser | the same, `hero.css`, `flats.css` |
+
+To look at the safest version: `?tier=low&lean` at the end of the address.
+
+### Checked
+
+| | Checked, both models unless stated | Result |
+|---|---|---|
+| ✅ | Windows Chrome 160: the graphics process really ended once, as after a crash of the driver | Back by itself in the safest version after 7 (Good Hope) and 9 to 10 seconds |
+| ✅ | The same with both models open in two tabs, the case of the owner | Both back by themselves after 10 to 12 seconds |
+| ✅ | The same twice in a row | Message, button and small print; then Chrome refuses 3D for two minutes, the page says so, and the model comes back by itself |
+| ✅ | Windows Chrome 160: first visit at `ultra`, old and new version in turns, a fresh browser each time, two rounds | Good Hope 5.3 and 5.2 seconds (before 5.3 and 5.5), standstill of the page 0.2 (before 0.5). Mountain Courtyard 8.5 and 8.1 (before 8.8 and 8.7), standstill 0.3 (before 3.0) |
+| ✅ | The shader programs in Microsoft's compiler | No errors; the largest ones are as big as before (within 1 %) |
+| ✅ | Shadows, four places of each model at `ultra` and three at `mid`, old and new version compared point by point | Equal: ten of fourteen pictures to the last point; in the others at most 0.2 % of the points differ, as much as between two runs of the old version |
+| ✅ | What the site remembers, 14 cases as real visits: first and second stop, second tab, both tabs at once, a minute without trouble, after ten minutes, an hour, two weeks, another browser version, another card, 3D refused, card switched off, page closed by a phone | As described above |
+| ✅ | Graphics card taken away in 57 tests while loading, in every kind of view, hidden, after waking up, while typing | First time back by itself, second time message and button; typed text is kept |
+| ✅ | All messages in eight sizes from 320 × 568 to 1920 × 1080 | Nothing overlaps |
+| ✅ | Every control of both models (views, labels, mouse, keys, phone; all rooms, floors, on foot), in the safest version and at `ultra` | All work, no errors |
+| ✅ | The safest version on a computer, three views of each model beside the level `low` | Close to it; trees right in front of the camera are softer |
+| ✅ | The tests of Run 12 again, 156 in all: files missing, slow line, update of the site from the version that is online now, Firefox, the engine of Safari, going back to a page, all window sizes, forms, print | As in Run 12 |
+| ⏳ | The owner's computer | To be looked at once this is online. If the model is stopped there again, a screenshot with the small print shows where to go on |
+
+### Worth knowing
+
+- After several faults in a row Chrome keeps 3D switched off until **all** of its windows are closed and it is opened again. No page can change that.
+- For RTX 50 cards NVIDIA has published repaired drivers after freezes and black screens in browsers (hotfix 621.12, newer: 621.47 of 1 December 2026). Updating the driver is worth a try on such a computer.
+
 ## Run 12 — 2027-01-02
 
 **Reason:** after Run 11 the whole project was to be checked again for faults like "The live 3D model was stopped by the device", or any other.
