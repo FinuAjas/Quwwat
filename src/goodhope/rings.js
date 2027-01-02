@@ -18,7 +18,7 @@ export function createRings({ scene, renderer }) {
       }`,
   });
   const mesh = new THREE.InstancedMesh(geometry, material, MOST); mesh.name = 'Rings'; mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.count = 0; scene.add(mesh);
-  let spots = []; const m = new THREE.Matrix4(), p = new THREE.Vector3(), hover = { x: 0, y: 0, z: 0, size: 0.4, on: false }; let over = null;
+  let spots = []; const m = new THREE.Matrix4(), p = new THREE.Vector3(), hover = { x: 0, y: 0, z: 0, size: 0.4, on: false }; let over = null, on = true;
 
   /** list of { x, y, z, size, ... } in three.js axes; size = radius in metres */
   function set(list) { spots = list.slice(0, MOST - 1); over = null; }
@@ -30,7 +30,7 @@ export function createRings({ scene, renderer }) {
     material.uniforms.bright.value = 2.6 / renderer.toneMappingExposure; let n = 0;
     const put = (s, strong) => { mesh.setMatrixAt(n, m.makeScale(s.size, 1, s.size).setPosition(s.x, s.y + 0.02, s.z)); strength.array[n++] = strong; };
     for (const s of spots) { const d = Math.hypot(s.x - from.x, s.z - from.z), k = Math.min(1, Math.max(0, (d - 0.9) / 0.6)) * Math.min(1, Math.max(0, (far - d) / (far * 0.2))); s.seen = k > 0.3; if (k > 0.01) put(s, k + (s === over ? 1 : 0)); }
-    if (hover.on && !over) put(hover, 0.55); mesh.count = n; mesh.visible = n > 0; mesh.instanceMatrix.needsUpdate = strength.needsUpdate = true;
+    if (hover.on && !over) put(hover, 0.55); mesh.count = n; mesh.visible = on && n > 0; mesh.instanceMatrix.needsUpdate = strength.needsUpdate = true;
   }
   /** the ring under a point of the screen (-1..1), or null */
   function pick(x, y, camera, aspect) {
@@ -39,5 +39,5 @@ export function createRings({ scene, renderer }) {
       const d = Math.hypot(((x - cx) * aspect) / (r * 1.15), (y - cy) / (r * flat * 1.3)); if (d < d0) { d0 = d; best = s; }
     } return best;
   }
-  return { mesh, set, follow, update, pick, highlight(s) { over = s; }, get spots() { return spots; } };
+  return { mesh, set, follow, update, pick, /** hidden together with the labels */ show(v) { on = v; mesh.visible = v && mesh.count > 0; }, highlight(s) { over = s; }, get spots() { return spots; } };
 }

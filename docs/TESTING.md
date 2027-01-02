@@ -6,6 +6,78 @@ forward until they are fixed.
 
 ---
 
+## Run 14 — 2027-01-02
+
+**Reason:** with Run 13 online, Good Hope was still stopped on the owner's computer, and Chrome then refused 3D to both models for a while. On the owner's phone the 3D works. New wish: the 3D has to run on **any device, also on weak ones**.
+**Scope:** **both 3D models** (Mountain Courtyard on `index.html` and `mountain-courtyard.html`, Good Hope on `good-hope-flats.html`) in every test below.
+**Note:** again no real NVIDIA card, so the stop itself could not be brought about, and its cause is **not proven**. Weak devices were imitated: a processor that draws everything, a processor made six times slower, a graphics card made artificially slow, little memory,
+old browser versions. Still not tested: a real RTX 50 card, a real cheap phone, an old iPhone.
+
+### What the new screenshot shows
+
+The small print of Run 13 said: "Good Hope, ultra, on screen, 8 s · Web page caused context loss and was blocked · NVIDIA GeForce RTX 5050 Laptop GPU, Chrome 159, 2561 × 1255".
+
+1. The gentler shadows of Run 13 were not enough. The 8 seconds count from opening the page; the model had been on screen for three to five of them.
+2. At that moment Good Hope prepared its rooms in the background: about 25 shader programs and dozens of pictures, while the model was being drawn. While a model loads, 60 to 80 programs are built without any trouble. So building **while drawing** is the most likely trigger.
+3. Mountain Courtyard has only been refused on that computer, never stopped by itself: Chrome refuses 3D to the whole site for two minutes after such a fault.
+
+### Repaired
+
+| Fault or risk | Now | Files |
+|---|---|---|
+| Both, RTX 50 cards under Windows: began with `ultra` and were stopped | They begin with the **safe version**, as sharp as the better ones and with real trees. Everything is ready before the model appears, nothing is built while it is drawn; the rooms come when somebody opens them, and the model stands still for that moment | `src/hero/tier.js`, `prepare.js`, both `config.js`, both `app.js` |
+| Both: the restart after a stop used the same graphics card again | First the safe version, then the **second graphics card** that most laptops have, then the lightest version, and only then pictures | `src/hero/tier.js`, `scene.js` |
+| Both: "Your browser has paused 3D for a few minutes" did not say how long, nor what exactly helps | A countdown ("The model starts again by itself in 1:45") and the name of the button that ends the pause at once: the reload button of the browser | `src/hero/tier.js`, both `main.js` |
+| Both, weaker phones and laptops: the speed control measured with the wrong number of pixels. The picture was blurrier than necessary, and some devices were shown photographs although they can draw the model | It measures correctly: at the lower levels 1.4 to 2 times as many points in each direction, at the same speed or a little faster | `src/hero/performance.js` |
+| Both: devices with hardly any graphics power (the cheapest phones, old office laptops), and browsers without a graphics card, got pictures, or a model that stuttered | The new **lightest version**: blurrier while the view moves, sharp as soon as it rests, and nothing is drawn while nothing changes. It starts by itself, also without any graphics card | `src/hero/tier.js`, `performance.js`, both `config.js`, both `app.js` |
+| Both: the short speed test of the site gave up at a value that many cheap phones exceed | The limit follows from measurements with the lightest version | `src/hero/tier.js` |
+| Both: phones with little memory | 2 GB: the safe version. 1 GB: the lightest one | `src/hero/tier.js` |
+| Both: older browsers that do not know import maps, `OffscreenCanvas` or `Array.at` (Chrome before 92, Firefox before 108, Safari before 16.4) got pictures | They get the model (tested down to Chromium 88 of January 2021) | `src/hero/modules.js` (new), `fresh.js`, `ground.js` |
+| Good Hope: the table with the looks of the rooms lay inside the shader, one of the largest programs | It is a small picture now; no point differs by more than one step of brightness | `src/goodhope/rooms.js` |
+| Both: one picture that failed ended the animation for good | It goes on with the next one | `src/hero/performance.js`, both `app.js` |
+| Both: a browser that goes on without its graphics card after faults gave no sign of it | The lightest version, and a line over it that says what to do: close all windows of the browser and open it again | `src/hero/tier.js`, both `main.js`, `hero.css` |
+| Both: the small print did not say what the graphics card was doing | Level, second, the last program or picture it was busy with, and how long ago the last picture was drawn | `src/hero/tier.js` |
+
+The order, from the best version to none: `ultra`, `high`, `mid`, `low`, `safe`, `second card`, `lightest`, pictures. To look at the new ones: `?tier=low&lean=strong` (the safe one on a good card), `?tier=low&lean` (on other devices), `?tier=low&lean=second`, `?tier=low&lean=weak` at the end of the address.
+
+### Checked
+
+| | Checked, both models unless stated | Result |
+|---|---|---|
+| ✅ | The case of the owner: a card that calls itself RTX 5050, with and without the note that the version online has left in the browser | Both models begin with the safe version, sharp, with everything ready |
+| ✅ | Programs built while the model is drawn, in tours through all views, floors and rooms of the safe version | None (before, Good Hope: about 25 in the seconds of the stop) |
+| ✅ | Size of the largest shader program in Microsoft's compiler, in steps | Good Hope: stopped version 1,777, safe version 1,215; the version of 31 December, which ran on the owner's card, 1,508. Mountain Courtyard: 1,436 and 736; 31 December 735 |
+| ✅ | Windows Chrome 160, the graphics process really ended, as after a crash of the driver | Back by itself after 7 (Good Hope) and 10 seconds (Mountain Courtyard); with both models in two tabs after 11 and 13 |
+| ✅ | Good Hope there, the rooms in the safe version, where nothing of them is prepared any more | Open 6 seconds after the first press on "Inside", every further flat or room within 1 second |
+| ✅ | The same crash twice in a row | Countdown, then back by itself; with the reload button of the browser at once (live after 3 and 5 seconds) |
+| ✅ | What a page begins with, 25 cases for each model as real visits: first, second and third stop, one or two graphics cards, second tab, notes of earlier versions, other browser version or card, 3D refused, little memory, slow card, no card | As described above |
+| ✅ | **No graphics card at all**, the processor draws everything (4 cores), real clicks | On screen after 5 (Good Hope) and 8 seconds; 3 to 4.5 pictures a second while dragging, sharp 1 to 2 seconds after it; every view, all rooms, on foot, labels work |
+| ✅ | Graphics cards made artificially slow, phone size, 2 pixels per point | Where the version online gave up and showed photographs (15 ms + 110 ms per million pixels), the model now runs with 19 pictures a second; with a third of that power still 7 a second |
+| ✅ | Speed control, version online and now, on three pretended weaker cards | Good Hope `low` 0.95 → 1.87 points per point of the page at 30 pictures a second; Mountain Courtyard `mid` 0.62 → 0.90 (41 → 45 a second), `low` 0.95 → 1.32 (53 a second) |
+| ✅ | A processor six times slower | On screen after 10 seconds |
+| ✅ | Memory on a phone with 360 × 800 points, estimate from the WebGL calls | Good Hope 164 MB on the graphics card (209 in the rooms), Mountain Courtyard 146 (158) |
+| ✅ | The lightest version never shows an old picture: after every control compared with one drawn anew | Up to date everywhere; what still differs is less than a tenth of a point of movement |
+| ✅ | The lightest version in Firefox and in the engine of Safari, really drawn | Runs, rests when nothing moves, no errors |
+| ✅ | Chromium 88, 95 and 106, and a browser without import maps | Both models with rooms start in 3 to 5 seconds |
+| ✅ | What the models ask of a graphics card at most | 70 of 224 values, 9 of 16 pictures, 10 of 16 inputs: within what every card with WebGL 2 has to offer |
+| ✅ | Look of `ultra`, `mid` and `low`, version online and now, 18 places compared point by point | The same; only people who walk and labels that fade in differ |
+| ✅ | Every control of both models (views, labels, mouse, keys, phone; rooms, floors, on foot) in the safe and in the lightest version, and the most important ones at `ultra` | All work, no errors |
+| ✅ | In the two new versions: two presses in a row, also into the middle of a change; 45 seconds of random use on computer and phone; the graphics card taken away at any moment | No errors; the last press counts |
+| ✅ | 100 flights begun at any millisecond, and a picture that fails on purpose | The model goes on |
+| ✅ | The line over the model in nine sizes from 320 × 568 to 1920 × 1080, and all messages in eight | Nothing overlaps |
+| ✅ | The site updated while somebody is on it, from the version that is online now, in Chromium, Firefox and the engine of Safari | Live again by itself |
+| ✅ | The tests of Runs 12 and 13 again, about 300 jobs with the new ones: files missing, slow line, all window sizes, forms, menu, print, going back to a page | As before |
+| ⏳ | The owner's computer, and a real cheap phone | To be looked at once this is online. If the model is stopped again, one screenshot with the small print is enough |
+
+### Worth knowing
+
+- **Not proven:** that building programs while drawing was what the driver of the RTX 5050 broke down over. If the model is stopped there again, it comes back by itself with the second graphics card or in the lightest version, and the small print names the last thing the card was busy with.
+- The safe version has fewer points, simpler shadows and (Mountain Courtyard) two cars that drive instead of five. Once it has held on the owner's computer for some days, `?tier=ultra` shows whether the best one can come back there.
+- Pictures instead of the model remain where a browser has no WebGL 2 at all: iPhones with iOS 14 or older, for instance, or a computer whose browser has neither a graphics card nor a replacement for it. With the data saver of a phone switched on, the button "Load 3D model" comes first.
+- After several faults in a row Chrome refuses 3D for two minutes, and after more of them until all of its windows are closed. Driver news for RTX 50 cards: see Run 13.
+
+---
+
 ## Run 13 — 2027-01-02
 
 **Reason:** on the owner's computer both live models were still stopped after Run 12: Good Hope with "The live 3D model was stopped by the device", Mountain Courtyard, open in a second tab, with "Interactive 3D is not available in this browser".

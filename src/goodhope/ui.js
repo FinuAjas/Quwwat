@@ -30,7 +30,7 @@ export function createUi({ hero, stage, app, dock }) {
   const veil = make('div', 'veil'), note = make('p', 'hero__note'); veil.setAttribute('aria-hidden', 'true'); note.setAttribute('role', 'status'); note.hidden = true; stage.append(veil); hero.append(note);
   let covered = 0;
   tour.veil = async (change) => {
-    covered++; veil.classList.add('is-on'); if (!still) await wait(260); try { await change(); app.draw(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); } finally { if (!--covered) veil.classList.remove('is-on'); }
+    covered++; veil.classList.add('is-on'); if (!still) await wait(260); try { await change(); await app.perf.arrive(() => app.draw()); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); } finally { if (!--covered) veil.classList.remove('is-on'); }
   };
   let noteTimer = 0; const status = (text, seconds = 0) => { clearTimeout(noteTimer); note.textContent = text; note.hidden = !text; if (seconds) noteTimer = setTimeout(status, seconds * 1000, ''); }; // `seconds`: then it goes away by itself
 
@@ -116,7 +116,7 @@ export function createUi({ hero, stage, app, dock }) {
   const walkStart = () => (innerHeight > innerWidth ? WALK.phone : WALK.start);
   act('reset').addEventListener('click', back); act('zoom-in').addEventListener('click', () => rig.zoom(0.8)); act('zoom-out').addEventListener('click', () => rig.zoom(1.25));
   if (document.fullscreenEnabled) act('fullscreen').addEventListener('click', () => (document.fullscreenElement ? document.exitFullscreen() : hero.requestFullscreen())?.catch?.((err) => console.info('Full screen is not available here:', err.message))); else act('fullscreen').hidden = true;
-  act('layers').addEventListener('click', () => { const off = layer.classList.toggle('labels--off'); rings.mesh.visible = !off; act('layers').setAttribute('aria-pressed', String(!off)); });
+  act('layers').addEventListener('click', () => { const off = layer.classList.toggle('labels--off'); rings.show(!off); app.perf.ignoreFrame(); act('layers').setAttribute('aria-pressed', String(!off)); });
 
   // ---- wheel: turns into zoom once the visitor has touched the model, so that the page still scrolls ----
   const hint = make('div', 'zoom-hint', 'Click the model, then scroll to zoom'); stage.append(hint); let hintTimer = 0; rig.wheel = false; const dom = renderer.domElement;
@@ -143,15 +143,16 @@ export function createUi({ hero, stage, app, dock }) {
   });
   function under(p) { ray.setFromCamera(p, camera); plane.constant = -(floorHeight(tour.state.level) + 0.4); return ray.ray.intersectPlane(plane, hit) ? roomAt(hit.x, hit.z) : null; }
   if (!touch) dom.addEventListener('pointermove', (e) => {
-    if (e.buttons || rig.gliding) { rings.follow(null); return; } const p = at2(e.clientX, e.clientY); let hand = false; if (standing()) { const ring = rings.pick(p.x, p.y, camera, camera.aspect); rings.highlight(ring); const g = ring ? null : ground(p); rings.follow(g, tour.state.mode === 'room' ? 0.2 : 0.3); hand = !!(ring || g); } else if (tour.state.mode === 'opened') { const r = under(p); hand = !!r; light(r ? r[0] : -1); } dom.style.cursor = hand ? 'pointer' : '';
+    if (e.buttons || rig.gliding) { rings.follow(null); return; } const p = at2(e.clientX, e.clientY); let hand = false; if (standing()) { const ring = rings.pick(p.x, p.y, camera, camera.aspect); const g = ring ? null : ground(p); if (app.perf.holds === null) { rings.highlight(ring); rings.follow(g, tour.state.mode === 'room' ? 0.2 : 0.3); } /* not worth a picture on the weakest devices */ hand = !!(ring || g); } else if (tour.state.mode === 'opened') { const r = under(p); hand = !!r; light(r ? r[0] : -1); } dom.style.cursor = hand ? 'pointer' : '';
   });
   dom.addEventListener('pointerleave', () => { rings.follow(null); light(-1); });
   const light = (flat) => pins.forEach((p) => { if (p.flat) p.el.classList.toggle('is-active', p.flat.n === flat); });
 
   // ---- what is shown where ----
   const enter = (level = 0) => tour.room(LOBBY, 'lobby', { level }), porch = [15.2, 2.35, -1.5], gate = new THREE.Vector3(32.1, 2.75, 8.4);
+  let ringed = false;
   function dress(s) {
-    pins.forEach((p) => p.el.remove()); pins = []; rings.follow(null); let spots = [];
+    const before = ringed; pins.forEach((p) => p.el.remove()); pins = []; rings.follow(null); let spots = [];
     if (s.mode === 'outside' || s.mode === 'walk') addPin({ at: porch, text: 'Go inside', icon: 'door', go: true, onPick: () => enter(0), when: throughPorch });
     if (s.mode === 'outside') addPin({ at: gate, text: 'Side gate', onPick: () => tour.walk({ at: fromPlan(SIDE) }), when: clearView(gate) });
     if (s.mode === 'walk') spots = STOPS.map(([x, y]) => ({ x, y: map.at(x, -y) ?? 0, z: -y, size: 0.52 }));
@@ -165,13 +166,13 @@ export function createUi({ hero, stage, app, dock }) {
       const stops = Object.entries(roomViews(s.flat)).filter(([k]) => k !== s.room).map(([, r]) => r.eye); if (s.flat !== LOBBY) stops.push(FLATS[s.flat].side === 'L' ? [5.61, 3.95] : [5.95, 3.95]); else stops.push([14.2, 7.4]);
       spots = stops.map(([a, b]) => { const [x, , z] = place(s.flat, a, b); return { x, y, z, size: 0.3 }; });
     }
-    rings.set(spots);
+    rings.set(spots); ringed = spots.length > 0; if (ringed || before) app.perf.ignoreFrame(); // the weakest devices do not draw a resting view again by themselves
   }
   let drawn = '';
   function change(s) {
     hero.dataset.mode = s.mode; hero.classList.toggle('in-lobby', s.mode === 'room' && s.flat === LOBBY); const key = [s.mode, s.level, s.flat, s.room].join(); if (key !== drawn) { drawn = key; dress(s); }
     mark(look, 0, s.level); mark(look, 1, -1); mark(where, 0, s.level); mark(where, 1, s.flat); if (s.mode === 'room') { plan.show(s.flat); where.querySelector('h2').textContent = `${s.flat === LOBBY ? 'Lift lobby' : FLATS[s.flat].name}, ${FLOORS[s.level].toLowerCase()}`; }
-    dock.set(s); measure(); live.textContent = s.mode === 'outside' ? '' : s.mode === 'walk' ? 'Walking around the building' : s.mode === 'opened' ? `${FLOORS[s.level]}, seen from above` : `${roomViews(s.flat)[s.room]?.name ?? 'Bathroom'}, ${where.querySelector('h2').textContent}`;
+    dock.set(s); measure(); placePins(); live.textContent = s.mode === 'outside' ? '' : s.mode === 'walk' ? 'Walking around the building' : s.mode === 'opened' ? `${FLOORS[s.level]}, seen from above` : `${roomViews(s.flat)[s.room]?.name ?? 'Bathroom'}, ${where.querySelector('h2').textContent}`;
   }
   tour.on(change); change({ ...tour.state }); addEventListener('resize', measure);
 

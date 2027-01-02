@@ -5,6 +5,7 @@ import { WALK, opened, outsideView, roomView, roomViews } from './views.js';
 import { loadMap } from './walkmap.js';
 import { shadeInView } from './eyes.js';
 import { renew } from '../hero/fresh.js';
+import { isWeak } from '../hero/tier.js';
 
 /**
  * Where the visitor is, and what that changes: `outside` (turning round the building), `walk` (on foot around it),
@@ -95,9 +96,9 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
 
   function update(dt) {
     if (state.mode === 'room') {
-      const at = roomAt(rig.eye.at.x, rig.eye.at.z), name = at?.[0] === LOBBY ? 'lobby' : at?.[1]; if (at && name !== state.room) { state.room = name; say(); } want = lookIn(at?.[1] === 'backstairs' ? 'sitout' : state.room, rig.eye.at.z); rooms.update();
+      const at = roomAt(rig.eye.at.x, rig.eye.at.z), name = at?.[0] === LOBBY ? 'lobby' : at?.[1]; if (at && name !== state.room) { state.room = name; say(); } want = lookIn(at?.[1] === 'backstairs' ? 'sitout' : state.room, rig.eye.at.z);
     }
-    if (dt) adapt(dt);
+    if (dt) adapt(isWeak() ? Infinity : dt); // the weakest devices do not draw every step on the way
   }
   Object.assign(rig.limits, ROUND); adapt(Infinity);
   return { state, blocked, on: (fn) => { listeners.add(fn); return () => listeners.delete(fn); }, outside, walk, open, room, end() { gone++; listeners.clear(); }, update, look, LOOKS, setSun, get rooms() { return rooms; }, get roomMap() { return roomMap; }, set veil(fn) { veil = fn; }, need, wear, adapt };

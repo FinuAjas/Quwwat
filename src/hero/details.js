@@ -144,12 +144,12 @@ export async function createDetails({ site, ground }) {
     update(camera, share = 1, visiting = false) {
       for (const p of places.values()) {
         const d = p.box.distanceToPoint(camera.position);
-        if (visiting && !p.coming && !QUALITY.fine && d < FETCH) fetchNear(p).catch((err) => console.warn('A part for close views could not be loaded', err));
+        if (visiting && !p.coming && !QUALITY.early && d < FETCH) fetchNear(p).catch((err) => console.warn('A part for close views could not be loaded', err));
         const close = !!p.near && d / share < NEAR * (p.close ? 1.06 : 1); if (close !== p.close) { p.close = close; for (const m of p.far) m.visible = !close; for (const m of p.near ?? []) m.visible = close; }
       }
     },
     /** Once the scene is on screen: petals for the garlands, and on desktops both places in full detail. */
-    async loadNear() { await bloom(); if (QUALITY.fine) for (const p of places.values()) await fetchNear(p); },
+    async loadNear() { await bloom(); if (QUALITY.early) for (const p of places.values()) await fetchNear(p); },
   };
   return api;
 }

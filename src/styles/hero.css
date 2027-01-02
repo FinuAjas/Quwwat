@@ -104,6 +104,11 @@ button { font: inherit; color: inherit; }
 .loader__action { border: 0; cursor: pointer; padding: 9px 18px; font-size: 14px; }
 .loader__why { max-width: 520px; font-size: 11px; line-height: 1.45; letter-spacing: .02em; color: var(--ink-soft); opacity: .75; text-align: center; text-wrap: balance; overflow-wrap: anywhere; } /* what is known about a stop (tier.js) */
 .hero:not(.is-static) .loader__why { display: none; }
+/* A line over the model for a while: the browser works without its graphics card (tier.js) */
+.hero__hint { position: absolute; z-index: 4; left: clamp(16px, 100vw - 420px, 72px); right: 72px; top: 104px; width: fit-content; max-width: 470px; margin: 0 auto; padding: 12px 18px; border-radius: 14px; background: rgba(14, 22, 16, .94); border: 1px solid var(--line); font-size: 13px; line-height: 1.5; text-align: center; text-wrap: balance; cursor: pointer; }
+/* Hardly any graphics power (tier.js, isWeak): blurring what lies behind the glass would take a good part of the time for every picture */
+.is-weak, .is-weak * { backdrop-filter: none !important; }
+.is-weak { --glass: rgba(14, 22, 16, .66); --glass-strong: rgba(14, 22, 16, .8); }
 /* 3D controls only make sense once the scene is running */
 .hero.is-loading .shots, .hero.is-loading .map-controls, .hero.is-static .shots, .hero.is-static .map-controls { visibility: hidden; }
 .hero.is-static .loader__bar { display: none; }

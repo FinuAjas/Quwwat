@@ -186,5 +186,5 @@ export async function createPeople({ site }) {
       await new Promise((r) => setTimeout(r, 0));
     }
   }
-  return { group, update, async loadNear() { if (QUALITY.fine) await fetchNear(); }, garlands, sets, material };
+  return { group, update, async loadNear() { if (QUALITY.early && REACH[0]) await fetchNear(); }, garlands, sets, material };
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isWeak } from '../hero/tier.js';
 import { CONFIG, lens } from './config.js';
 
 /**
@@ -8,7 +9,7 @@ import { CONFIG, lens } from './config.js';
  * A `view` is { pos, target, fov, shift }: positions in three.js axes, fov = vertical angle at 16 : 9, shift = picture moved up by this share of its width.
  */
 const V = (a) => (a.isVector3 ? a.clone() : new THREE.Vector3(...a)), ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2), TAU = Math.PI * 2;
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reducedMotion = isWeak() || matchMedia('(prefers-reduced-motion: reduce)').matches; // on the weakest devices a flight would be three or four blurred pictures
 
 /** A view given in the numbers of the design pictures: x along the front, y into the plot, z up; lens in mm. */
 export const fromPlan = ({ pos: p, target: t, mm, shift = 0, ...more }) => ({ pos: new THREE.Vector3(p[0], p[2], -p[1]), target: new THREE.Vector3(t[0], t[2], -t[1]), fov: lens(mm), shift, ...more });

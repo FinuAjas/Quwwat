@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { CONFIG, QUALITY } from './config.js';
 import { createScene } from '../hero/scene.js';
-import { freeWhenLeft, markStart } from '../hero/tier.js';
+import { doing, freeWhenLeft, isCalm, markStart } from '../hero/tier.js';
 import { setSoftness, setupLighting } from '../hero/lighting.js';
 import { createPost } from '../hero/post.js';
-import { createPerformance } from '../hero/performance.js';
+import { createPerformance, steadily } from '../hero/performance.js';
 import { createBreath, createPreparation, isEmpty, smoothCuts } from '../hero/prepare.js';
 import { createForest } from '../hero/forest.js';
 import { createNearTrees } from '../hero/trees.js';
@@ -45,7 +45,7 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
   const post = createPost(renderer, scene, camera);
   onResize(() => post.setSize());
   let share = 1; // of the distances at which things get simpler; less on devices that are too slow (see performance.js)
-  const perf = createPerformance({ renderer, container: stage, camera, post, setShare, details: 2, setDetail(n) { share = [1, 0.62, 0.36][n]; post.setGlow(!n); } }), prepare = createPreparation({ renderer, scene, camera, post }), still = new URLSearchParams(location.search).has('still');
+  const perf = createPerformance({ renderer, container: stage, camera, post, setShare, details: 2, setDetail(n) { share = [1, 0.62, 0.36, 0.22][n]; post.setGlow(!n); } }), prepare = createPreparation({ renderer, scene, camera, post }), still = new URLSearchParams(location.search).has('still');
   renderer.shadowMap.autoUpdate = false; // nothing in the big shadow map moves: it is drawn once
   renderer.info.autoReset = false;
 
@@ -91,13 +91,13 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
   let drawn = 0, tries = 3;
   function drawShadows(onRepeat = () => {}) {
     const away = new THREE.PerspectiveCamera(1, 1, 0.01, 0.02), tiny = new THREE.WebGLRenderTarget(1, 1), before = renderer.getRenderTarget(); away.position.set(0, 4000, 0); away.lookAt(0, 8000, 0.1); away.layers.enableAll(); away.updateMatrixWorld();
-    shades?.cast(); renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(tiny); renderer.render(scene, away); renderer.setRenderTarget(before); tiny.dispose();
+    shades?.cast(); doing('shadows'); renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(tiny); renderer.render(scene, away); renderer.setRenderTarget(before); tiny.dispose();
     const { map } = lights.sun.shadow, mine = ++drawn; if (map) isEmpty(renderer, map, { y: map.height / 2, blank: 255 }).then((lost) => { if (!lost || mine !== drawn || tries < 1) return; tries--; drawShadows(onRepeat); onRepeat(); });
   }
   vehicles.cars.update(camera); trees.update(0, camera); drawShadows();
 
-  /** The furnished floor: fetched, built and got ready a little at a time while the visitor looks at the outside, or at once when somebody wants to look inside. */
-  let rooms = null, loading = null, ui = null; const breathe = createBreath(5, perf.ignoreFrame);
+  /** The furnished floor: fetched, built and got ready a little at a time while the visitor looks at the outside, or at once when somebody wants to look inside. Where the graphics card has to be spared (`calm`), only then, still a little at a time, and the view stands still meanwhile. */
+  let rooms = null, loading = null, ui = null, resting = false; const calm = isCalm(), breathe = createBreath(5, perf.ignoreFrame);
   const outlook = createOutlook({ walls: [shell.group, glass.group, windows.mesh], rest: [forest.group, trees.group, plants.group, grass.group, lawn.group, vehicles.group, people.group, birds.mesh].filter(Boolean), still: [shell.group, glass.group, forest.group, grass.group, vehicles.cars.group], cut: ['building.corner', 'ground.corner', 'ground.far.corner'].map((name) => shell.parts[name]), moving: vehicles.traffic.group.children });
   /** Draws what a mirror shows, or (`round`) what one sees in all directions from the middle of a room; there trees may be photographs. */
   function outside(eye, draw, round = false) {
@@ -110,33 +110,42 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
     await prepare.ready(); await prepare.warm([r.group], { cut: true, pictures: r.pictures, breathe }); await prepare.warm(cutting.slice(0, 3), { cut: true, breathe }); return (rooms = r);
   }
   function loadRooms(now = true) {
-    if (now) breathe.hurry(); if (loading) return loading; const running = still || QUALITY.ahead ? () => {} : markStart(); // on phones the rooms may be too much for the memory
-    return (loading = makeRooms().catch((err) => { loading = null; throw err; }).finally(() => setTimeout(running, 6000)));
+    if (now && !calm) breathe.hurry(); if (loading) return loading; if (calm) { resting = true; perf.setPaused(true); } const running = still || QUALITY.ahead ? () => {} : markStart(); // on phones the rooms may be too much for the memory
+    return (loading = makeRooms().catch((err) => { loading = null; throw err; }).finally(() => { setTimeout(running, 6000); if (resting) { resting = false; perf.setPaused(false); perf.ignoreFrame(); } }));
   }
   const tour = createTour({ renderer, scene, camera, lights, post, light, shell, glass, windows, plants, people, traffic: vehicles.traffic, rig, map, loadRooms, fitSun, soften, drawShadows, onMap: (m) => outlook.learn(m.sight), onStatus: (...note) => { if (!lost) ui?.status(...note); } });
 
   vehicles.traffic.guest = people.guest = () => (tour.state.mode === 'walk' ? rig.eye.at : null); // cars and people heed a visitor on foot
   const clock = new THREE.Clock(); let now = 0;
-  function draw(t = now, dt = 0) {
-    renderer.info.reset(); rig.update(dt); tour.update(dt);
+  /** Moves the view on, in steps that do not go through walls. */
+  function aim(dt) {
+    do { const step = Math.min(dt, 0.1); rig.update(step); tour.update(step); dt -= step; } while (dt > 1e-4);
+    const s = tour.state; return [s.mode, s.level, s.flat, Math.round(Math.log2(renderer.toneMappingExposure) * 20), rooms?.waiting].join(); // what is to be seen, besides the place of the camera
+  }
+  function draw(t = now, dt = 0, aimed = false) {
+    renderer.info.reset(); if (!aimed) aim(dt); if (tour.state.mode === 'room') rooms.update(perf.holds === null);
     const seen = outlook.aim(camera), low = tour.state.mode === 'room' && tour.state.level === 0; // from a room: does a window show anything of what follows? On the ground floor people and cars may also throw shadows into it.
     if (seen) { trees.update(t, camera, share); forest.update(camera); plants.update(t, camera, post.picture.height * share); grass.update(t, camera, post.picture.height * share); lawn.update(t, camera, share, post.picture.height, still); }
     vehicles.traffic.update(dt); vehicles.update(camera, share); people.update(dt, camera, share, low); birds.update(t, camera); ui?.update(dt);
     if (seen || low) light.drawMoving([...vehicles.moving.filter((car) => low || outlook.near(car.parent.position, 6)), ...people.moving]); post.update(t); perf.look(); outlook.draw(() => post.render());
   }
-  let due = 0; // seconds since the last picture: not every refresh of the screen gets one, and everything has to move at the same speed all the same
-  function frame() { due = Math.min(due + clock.getDelta(), 0.1); if (!perf.tick()) return; let dt = due; due = 0; now += dt; perf.frame(() => { draw(now, dt); dt = 0; }); } // dt = 0: now and then the same moment is drawn more than once, to time it
+  let due = 0, since = 0; // seconds since the last time it was our turn, and since the last picture: not every refresh of the screen gets one, and everything has to move at the same speed all the same
+  function frame() {
+    due = Math.min(due + clock.getDelta(), perf.holds === null ? 0.1 : 0.5); if (!perf.tick()) return; const dt = due; let aimed = false; due = 0; since = Math.min(since + dt, 0.5);
+    perf.frame(() => { const step = perf.holds ? 0 : since; since = 0; now += step; draw(now, step, aimed); aimed = false; }, () => { aimed = true; return aim(dt); }, () => tour.state.mode === 'room' && rooms.photograph()); // step = 0: now and then the same moment is drawn more than once, to time it; and while the weakest devices show a resting view, people and leaves stand still
+  }
   const app = { THREE, CONFIG, QUALITY, OUTSIDE, renderer, scene, camera, lights, light, shell, glass, windows, forest, trees, plants, grass, lawn, vehicles, people, map, birds, post, perf, rig, tour, outlook, draw, drawShadows, fit, fitSun, get rooms() { return rooms; }, get ui() { return ui; } };
   if (dock && !lost) { ui = createUi({ hero, stage, app, dock }); prepare.order([ui.rings.mesh]); leave = () => { tour.end(); ui.status(''); }; } // without the graphics card the page shows pictures: what is still under way here must not change it
-  if (!still) app.slow = !(await perf.calibrate(() => draw(0, 0))); // the first pictures are drawn behind the loading screen
-  /** What nobody needs for the first look follows while the model is on screen: large pictures of the trees, all leaves of plants close by, people in full detail. */
+  /** What nobody needs for the first look follows while the model is on screen: large pictures of the trees, all leaves of plants close by, people in full detail. (Where the graphics card has to be spared it comes before.) */
   async function finer() { for (const part of [forest, plants, people, vehicles.cars]) if (!lost) await part.finer(breathe, { renderer, prepare }).catch((err) => console.warn('A part for close views could not be loaded', err)); }
-  if (still) await finer(); onProgress(1); app.complete = Promise.resolve();
+  if (still || calm) await finer();
+  if (!still) app.slow = !(await perf.calibrate(() => draw(0, 0))); // the first pictures are drawn behind the loading screen
+  onProgress(1); app.complete = Promise.resolve();
   if (!still && !lost) {
-    onEmpty(() => { if (!lost && perf.on) { perf.ignoreFrame(); draw(now, 0); } }); renderer.setAnimationLoop(frame); const saving = navigator.connection?.saveData; let touched = false; stage.addEventListener('pointerdown', () => { touched = true; }, { once: true });
-    app.complete = finer(); app.complete.then(() => {
+    onEmpty(() => { if (!lost && (perf.on || resting)) { perf.ignoreFrame(); draw(now, 0); } }); renderer.setAnimationLoop(steadily(frame)); const saving = navigator.connection?.saveData; let touched = false; stage.addEventListener('pointerdown', () => { touched = true; }, { once: true });
+    if (!calm) app.complete = finer(); app.complete.then(() => {
       if (saving || lost) return; if (QUALITY.ahead) { setTimeout(() => { if (!lost) loadRooms(false).catch(() => {}); }, 1500); return; }
-      const fetchAhead = () => setTimeout(() => { if (!loading) prefetchRooms(); }, 800); if (touched) fetchAhead(); else stage.addEventListener('pointerdown', fetchAhead, { once: true }); // phones: only the files, and only for those who look around
+      const fetchAhead = () => setTimeout(() => { if (!loading) prefetchRooms(); }, 800); if (touched || calm) fetchAhead(); else stage.addEventListener('pointerdown', fetchAhead, { once: true }); // phones: only the files, and only for those who look around
     });
   }
   window.__gh = app; // for tests

@@ -226,7 +226,7 @@ const FRAG = (surface, fine, wild) => /* glsl */`
 let kinds = null;
 /** What lies on top at every quarter of a metre of the site (see tools/live3d/pack_kind.py for the numbers), row by row from the north-west. Read once for all. */
 export const groundKinds = () => (kinds ??= bitmap(`${LIVE}ground-kind.png`).then((image) => {
-  const { width, height } = image, ctx = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true });
+  const { width, height } = image, ctx = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d', { willReadFrequently: true });
   ctx.drawImage(image, 0, 0); image.close(); const px = ctx.getImageData(0, 0, width, height).data; return { kinds: Uint8Array.from({ length: width * height }, (_, k) => px[k * 4]), width, height };
 }));
 

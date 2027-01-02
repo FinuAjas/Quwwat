@@ -246,5 +246,5 @@ export function createCars({ model, places, open }) {
     if (lod === undefined) driving.push({ car, body, kind });
     return car;
   }
-  return { group, pick, update, moving, shape, levelAt, async finer(breathe, { renderer, prepare }) { tools = { breathe, renderer, prepare }; if (QUALITY.fine) await fetchClose(); } };
+  return { group, pick, update, moving, shape, levelAt, async finer(breathe, { renderer, prepare }) { tools = { breathe, renderer, prepare }; if (QUALITY.early) await fetchClose(); } };
 }

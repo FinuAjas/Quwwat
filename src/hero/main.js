@@ -1,14 +1,15 @@
 import { begun, renew } from './fresh.js';
 import { bindPage } from './page.js';
-import { SWITCHED_OFF, allowedAgain, hadCard, hasWebGL2, markStart, nowLive, pickTier, restartAfterLoss, smallPrint, tooOld, tryAgain, wasLost, watchLine } from './tier.js';
+import { SWITCHED_OFF, WITHOUT_CARD, account, allowedAgain, hadCard, hasWebGL2, hint, markStart, nowLive, pickTier, restartAfterLoss, smallPrint, tooOld, tryAgain, wasLost, watchLine } from './tier.js';
 import { prefetchHero } from './prefetch.js';
+import { load } from './modules.js';
 
 /**
  * Bootstrap (small, no three.js). The poster image in the loader is on screen from the first paint;
  * this script then decides whether the interactive scene should replace it:
  *  - no WebGL 2                → poster stays, with a short note
  *  - data saver / reduced data → poster stays until the visitor asks for the 3D model
- *  - no graphics acceleration  → the same (the scene would crawl or crash the tab on software rendering)
+ *  - hardly any graphics power → the lightest model, drawn only while the view moves (see tier.js)
  *  - otherwise                 → pick a quality tier, download the 3D code and model, fade the poster out
  *                                (it stays if the device turns out to be far too slow for the model)
  * Menu, view tabs and gallery work in every case.
@@ -20,7 +21,7 @@ const text = document.getElementById('loader-text');
 const params = new URLSearchParams(location.search);
 const want3d = params.get('3d'); // ?3d=off previews the poster-only page (as data-saver visitors see it); ?3d forces the scene on
 
-let app = null, asked = want3d !== null; // asked = the visitor wants the 3D scene in any case
+let app = null, asked = want3d !== null, without = false; // asked = the visitor wants the 3D scene in any case; without = the browser no longer uses the graphics card
 const page = bindPage(hero, { onViewChange: (view) => app?.onViewChange(view) });
 
 /** The button under the message, or none. */
@@ -46,7 +47,7 @@ function showStatic(message, action, run = start, why = false) {
 const STOPPED = ['The live 3D model was stopped by the device.', 'Show it again', tryAgain, true];
 /** The browser has taken the graphics card away: the poster comes back, and the model by itself if that makes sense (see tier.js). */
 function lost(reason) {
-  const why = `${app ? 'on screen' : 'starting'}, ${Math.round(performance.now() / 1000)} s${reason ? `: ${reason}` : ''}`; loaderEl.classList.remove('is-done');
+  const why = account(Boolean(app), reason); loaderEl.classList.remove('is-done');
   if (restartAfterLoss(hero, () => showStatic(...STOPPED), why)) showStatic('The live 3D model is starting again…'); else showStatic(...STOPPED);
 }
 
@@ -60,7 +61,7 @@ async function start() {
     pickTier(); // already decided unless the visitor came through the poster-only page
     running = markStart(); // only now: pickTier looks for the mark of the last try
     prefetchHero(); // model files + three.js download alongside app.js instead of after it
-    const { startHero } = await import('./app.js');
+    const { startHero } = await load('./src/hero/app.js');
     const live = await startHero({
       hero, page,
       onProgress: (p) => { arrived(p >= 0.85); if (p > shown) fill.style.width = `${Math.round((shown = p) * 100)}%`; },
@@ -70,7 +71,7 @@ async function start() {
     if (gone) return;
     app = live;
     app.complete.then(() => setTimeout(running, 8000));
-    const open = () => { hero.classList.remove('is-loading', 'is-static'); loaderEl.classList.add('is-done'); nowLive(); };
+    const open = () => { hero.classList.remove('is-loading', 'is-static'); loaderEl.classList.add('is-done'); nowLive(); if (without) hint(hero, WITHOUT_CARD); };
     if (app.slow && !asked) showStatic('The live 3D model is too slow on this device — showing a still image.', 'Show 3D anyway', () => { app.begin(); open(); });
     else { if (app.slow) app.begin(); open(); }
   } catch (err) {
@@ -87,13 +88,11 @@ function decide(able, old = false) {
   else {
     const tier = pickTier();
     if (params.has('debug')) console.info('Quality tier', tier);
-    if (tier.stopped && want3d === null) showStatic(...STOPPED);
-    else if (tier.off && want3d === null) showStatic(SWITCHED_OFF, 'Load 3D anyway', start, true);
-    else if (tier.tooSlow && want3d === null) showStatic(tier.weak ? 'The live 3D model is too much for this device — showing a still image.' : 'This device has no 3D graphics acceleration — showing a still image.', 'Load 3D anyway');
-    else start();
+    without = tier.off; hero.classList.toggle('is-weak', Boolean(tier.weak)); // no blurred glass: see hero.css
+    if (tier.stopped && want3d === null) showStatic(...STOPPED); else start();
   }
 }
 const able = hasWebGL2();
 if (able || !wasLost()) decide(able);
-else { showStatic('Your browser has paused 3D for a few minutes. Reload the page to see the model sooner.', '', start, true); allowedAgain().then((able) => decide(able)); }
+else { showStatic('', '', start, true); allowedAgain((message) => { text.textContent = message; }).then((able) => decide(able)); }
 begun();

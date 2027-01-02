@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { QUALITY } from './config.js';
+import { doing } from './tier.js';
 
 /**
  * Gets the model's shader programs ready before they are needed.
@@ -35,7 +36,7 @@ export function createPreparation({ renderer, scene, camera, post }) {
     renderer.setRenderTarget(tiny); renderer.render(stage, eye); renderer.localClippingEnabled = local;
   }
   const queue = [], atOnce = QUALITY.together ?? THREE.MathUtils.clamp((navigator.hardwareConcurrency || 4) / 2, 3, 8); let next = 0;
-  const underWay = () => renderer.info.programs.reduce((n, p) => n + !p.isReady(), 0);
+  const underWay = () => { const list = renderer.info.programs.filter((p) => !p.isReady()); if (list.length) doing(`building ${list.slice(0, 2).map((p) => p.name || p.type).join(', ')}${list.length > 2 ? ` + ${list.length - 2}` : ''}`); return list.length; };
   /** Goes on as soon as there is room. (Pages in the background may only look once a second: they order more at a time.) */
   function work() {
     next = 0;
@@ -66,7 +67,7 @@ export function createPreparation({ renderer, scene, camera, post }) {
   const LAYER = 30, view = new THREE.PerspectiveCamera(), small = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: QUALITY.msaa, resolveDepthBuffer: false }); view.layers.set(LAYER); scene.traverse((o) => { if (o.isLight) o.layers.enable(LAYER); });
   function once(o, cut) {
     const chain = [], { frustumCulled, count } = o, { mask } = o.layers, auto = scene.matrixWorldAutoUpdate, before = renderer.getRenderTarget(), local = renderer.localClippingEnabled, { needsUpdate } = renderer.shadowMap;
-    renderer.shadowMap.needsUpdate = false; // a shadow map drawn now would show this one thing only
+    renderer.shadowMap.needsUpdate = false; doing(`first drawing of ${materials(o)[0]?.name || o.name || o.type}`); // a shadow map drawn now would show this one thing only
     for (let p = o; p && p !== scene; p = p.parent) { chain.push([p, p.visible]); p.visible = true; } o.frustumCulled = false; o.layers.enable(LAYER); if (count === 0) o.count = 1;
     scene.matrixWorldAutoUpdate = false; renderer.localClippingEnabled = cut; renderer.setRenderTarget(small);
     try { renderer.render(scene, view); } finally { renderer.setRenderTarget(before); renderer.localClippingEnabled = local; renderer.shadowMap.needsUpdate = needsUpdate; scene.matrixWorldAutoUpdate = auto; if (count === 0) o.count = 0; o.layers.mask = mask; o.frustumCulled = frustumCulled; for (const [p, v] of chain) p.visible = v; }
@@ -76,7 +77,7 @@ export function createPreparation({ renderer, scene, camera, post }) {
 
   /** Hands a picture over to the graphics card, a large one in strips. */
   async function hand(t, breathe) {
-    const { image, source } = t, { width, height } = image, rows = Math.ceil(7e5 / width), gl = renderer.getContext(), { state } = renderer;
+    const { image, source } = t, { width, height } = image, rows = Math.ceil(7e5 / width), gl = renderer.getContext(), { state } = renderer; doing(`picture ${width} × ${height}`);
     if (!('ImageBitmap' in globalThis && image instanceof ImageBitmap) || rows >= height) { renderer.initTexture(t); return; }
     source.dataReady = false; renderer.initTexture(t); source.dataReady = true; // room for it, still empty
     for (let y = 0; y < height; y += rows) {
@@ -96,7 +97,7 @@ export function createPreparation({ renderer, scene, camera, post }) {
     },
     orderPasses() { for (const [pass, target] of post.passes) compile([pass.mesh], target, pass.mesh, false); return api; },
     /** Resolves when all programs that were ordered are there. */
-    ready: () => new Promise((done) => { const look = () => (!queue.length && renderer.info.programs.every((p) => p.isReady()) ? done() : setTimeout(look, 8)); look(); }),
+    ready: () => new Promise((done) => { const look = () => (!underWay() && !queue.length ? done() : setTimeout(look, 8)); look(); }),
     /** Puts pictures and parts into the graphics card's memory, a few at a time (see `createBreath`). Their programs should be ready. When somebody is waiting it stops: the first real picture does the rest. */
     async warm(objects, { cut = false, pictures = [], breathe }) {
       for (const t of pictures) { if (breathe.hurried) return; if (t?.isTexture && t.image) await hand(t, breathe); await breathe(); }

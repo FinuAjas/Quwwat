@@ -201,5 +201,5 @@ export function createHotspots({ camera, dom, hero, site, rig, heightAt }) {
     }
   }
 
-  return { spots, at, select, clear, update, addParts, get selected() { return selected?.id ?? null; } };
+  return { spots, at, select, clear, update, addParts, get selected() { return selected?.id ?? null; }, /** what shines now, in a word */ get sign() { return [hovered?.id, selected?.id, Math.ceil(fade * 2), Math.round(apart * 4)].join(); } };
 }

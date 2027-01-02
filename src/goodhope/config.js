@@ -1,7 +1,7 @@
 // Settings of the Good Hope Flats 3D model. The shared modules in src/hero read them too: the import map in
 // good-hope-flats.html sends their './config.js' here. Metres; x runs along the front of the building from its left
 // corner, y is up, z points from the building to the road (the front wall is z = 0).
-import { getTier, isComputer, isLean } from '../hero/tier.js';
+import { getTier, isCalm, isComputer, isLean, isStrong, isWeak } from '../hero/tier.js';
 
 // 'ultra' | 'high' | 'mid' | 'low', chosen by a short test of the graphics card (see src/hero/tier.js); ?tier=low forces one.
 export const TIER = getTier();
@@ -15,7 +15,12 @@ export const QUALITY = {
   low: { pixelRatio: 2.25, maxPixels: 2.2e6, calm: 30, msaa: 4, bloom: false, fine: false, shadows: true, shadowMapSize: 2048, nearTrees: 220, treePx: 64, fullPictures: false, plants: 0.36, grass: 12000, lawn: [1900, 4.5, 23, 1], tufts: 1, moving: 768, reach: 240 },
 }[TIER];
 // The safest one, after a device has stopped the model (src/hero/tier.js), phones with little memory for instance: blurrier, and only the nearest trees are real. together = shader programs that may be translated at the same time (src/hero/prepare.js).
-if (isLean()) Object.assign(QUALITY, { pixelRatio: 1.5, maxPixels: isComputer ? 2.2e6 : 1.2e6, msaa: isComputer ? 4 : 2, together: 2, nearTrees: 36, plants: 0.25, grass: 6000, lawn: null, tufts: 0.6 });
+// On a strong card it is nearly as good as `high`, but with plain shadows, no blades of grass, and rooms only when somebody wants to see them: no more than the version of 31 December asked for, which ran where later ones were stopped.
+if (isLean()) Object.assign(QUALITY, isStrong()
+  ? { pixelRatio: 2, maxPixels: 4.2e6, calm: 0, bloom: true, fine: true, shadowMapSize: 4096, nearTrees: 118, treePx: 128, fullPictures: true, plants: 0.7, grass: 50000, moving: 1536, reach: 330, lawn: null, together: 2 }
+  : { pixelRatio: 1.5, maxPixels: isComputer ? 2.2e6 : 1.2e6, msaa: isComputer ? 4 : 2, together: 2, nearTrees: 36, plants: 0.25, grass: 6000, lawn: null, tufts: 0.6 });
+if (isWeak()) Object.assign(QUALITY, { maxPixels: isComputer ? 1.1e6 : 8e5, msaa: 0, nearTrees: 0, plants: 0.15, grass: 3000, early: true }); // the weakest devices: what costs most there are the extra points for smooth edges
+else QUALITY.early = QUALITY.fine || isCalm(); // the parts for close views come with the model, not only when somebody is near
 
 export const LOOKS = {}, LOOK_NAME = 'day', DESKTOP_ZOOM = 1;
 export const isNarrowView = () => innerHeight >= innerWidth; // = (orientation: portrait), like the first picture
