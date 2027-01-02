@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createScene } from './scene.js';
+import { freeWhenLeft } from './tier.js';
 import { setupLighting } from './lighting.js';
 import { createHills } from './hills.js';
 import { loadSite } from './loader.js';
@@ -43,8 +44,8 @@ import { CONFIG, QUALITY } from './config.js';
  */
 export async function startHero({ hero, page, onProgress = () => {}, onStatus = () => {}, onLost = () => {} }) {
   const stage = hero.querySelector('#stage');
-  const { renderer, scene, camera, setShare, onResize } = createScene(stage);
-  renderer.domElement.addEventListener('webglcontextlost', () => { renderer.setAnimationLoop(null); onLost(); });
+  const { renderer, scene, camera, setShare, onResize, onEmpty } = createScene(stage);
+  let lost = false; renderer.domElement.addEventListener('webglcontextlost', () => { lost = true; renderer.setAnimationLoop(null); onLost(); }); freeWhenLeft(renderer);
   onDownload((share) => onProgress(share * 0.85));
   const lights = setupLighting(scene, renderer);
   const ground = createGround(lights.sunDir);
@@ -178,8 +179,8 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
 
   const slow = !still && !(await perf.calibrate(draw)); // the first pictures are drawn behind the loading screen
   onProgress(1);
-  const begin = () => { started(); rig.intro(); if (!still) renderer.setAnimationLoop(frame); };
-  if (!slow) begin();
+  const begin = () => { started(); rig.intro(); if (still) return; onEmpty(() => { if (!lost && perf.on) { perf.ignoreFrame(); draw(); } }); renderer.setAnimationLoop(frame); };
+  if (!slow && !lost) begin();
   window.__hero = { obstacles, cars, people, details, forest, hills, get trees() { return trees; }, garden, lawn, ground, renderer, scene, camera, rig, lights, site, perf, heightAt, hotspots, labels, page, post, traffic, birds, fountain, water, motion, detail, partsReady };
   return { onViewChange, slow, begin, complete: partsReady };
 }

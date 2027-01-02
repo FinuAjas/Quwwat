@@ -170,6 +170,7 @@
     <!-- WhatsApp: in the corner of the screen -->
     <a class="wa" href="https://wa.me/918593990207?text=Hello%2C%20I%20would%20like%20to%20know%20more%20about%20Mountain%20Courtyard." target="_blank" rel="noopener" title="Chat on WhatsApp" aria-label="Chat with us on WhatsApp"><img src="./public/assets/icons/whatsapp.svg" width="30" height="30" alt="" /></a>
   </footer>
-  <script type="module" src="./src/pages/site.js"></script>
+  <!-- onerror: should a script not arrive, the page is shown the way it is without scripts; otherwise it would stay empty or go on loading for ever -->
+  <script type="module" src="./src/pages/site.js" onerror="document.documentElement.classList.remove('js')"></script>
 </body>
 </html>

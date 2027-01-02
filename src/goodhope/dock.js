@@ -21,7 +21,7 @@ export function createDock(hero, { onMode, onPlace }) {
   function places(kind, list, active) {
     if (listed !== kind) { listed = kind; track.hidden = !list.length; track.setAttribute('aria-label', kind === 'outside' ? 'Views of the building' : 'Rooms'); track.innerHTML = list.map(([k, t]) => `<button type="button" class="shot" data-preset="${k}" aria-pressed="false" style="background-image:url('${DIR}thumb-${k}.webp')"><span>${t}</span></button>`).join(''); track.scrollLeft = 0; }
     const shots = [...track.children]; press(shots, active); const on = shots.find((s) => s.dataset.preset === active); if (!on) return;
-    const left = on.offsetLeft - track.offsetLeft; if (left < track.scrollLeft || left + on.offsetWidth > track.scrollLeft + track.clientWidth) track.scrollTo({ left: left - (track.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' });
+    const left = on.offsetLeft - track.offsetLeft; if (left < track.scrollLeft || left + on.offsetWidth > track.scrollLeft + track.clientWidth) track.scrollTo({ left: left - (track.clientWidth - on.offsetWidth) / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
   function set({ mode, view, room, flat }) {
     press(tabs, mode === 'outside' ? 'outside' : mode === 'walk' ? 'walk' : 'inside');

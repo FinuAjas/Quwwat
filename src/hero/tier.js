@@ -3,8 +3,8 @@
  * bootstrap script, before any of the 3D code is downloaded.
  *
  *  - `?tier=ultra|high|mid|low` in the address bar always wins.
- *  - Otherwise a short GPU benchmark (well under a second, first visit only — the result is remembered,
- *    except a slow one, which is re-measured on the next visit)
+ *  - Otherwise a short GPU benchmark (well under a second, first visit only — the result is remembered for this
+ *    graphics card, except a slow one, which is re-measured on the next visit)
  *    decides: desktops get any of them, phones and tablets get mid / low. How sharp the picture is does not depend
  *    on the tier: that is measured with the model itself (see performance.js), which also calls `stepDown` when it is
  *    too slow all the same.
@@ -30,11 +30,16 @@ export const getTier = () => chosen ?? fallback;
 /** The model has to do without what needs the most memory: this phone could not hold it (see `markStart`). Try it with ?tier=low&lean. */
 export const isLean = () => lean;
 
+/** What the browser calls the graphics card behind `gl`. */
+const nameOf = (gl) => { const dbg = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); };
+let card = null; // the one in use now. It changes: laptops have two, and after a driver's crash the browser may go on without any
+
 export function hasWebGL2() {
   try {
-    const gl = document.createElement('canvas').getContext('webgl2');
-    gl?.getExtension('WEBGL_lose_context')?.loseContext();
-    return !!gl;
+    const gl = document.createElement('canvas').getContext('webgl2', { powerPreference: 'high-performance' });
+    if (!gl) return false;
+    card = nameOf(gl); gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return true;
   } catch { return false; }
 }
 
@@ -50,8 +55,7 @@ export function benchmark() {
   try { gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' }); } catch { /* blocked */ }
   if (!gl) return null;
   try {
-    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-    const renderer = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    const renderer = nameOf(gl);
     const software = /swiftshader|llvmpipe|software|basic render/i.test(renderer);
     // No GPU at all: the answer is already known, and the workload below would block the page for about a second
     // on a software renderer (Lighthouse measured a 930 ms long task here).
@@ -103,7 +107,7 @@ export function pickTier() {
     const read = () => JSON.parse(sessionStorage.getItem(STORE_KEY) ?? localStorage.getItem(STORE_KEY) ?? 'null');
     let saved = read();
     if (sessionStorage.getItem(BUSY_KEY)) { sessionStorage.removeItem(BUSY_KEY); if (TIERS.includes(saved?.tier)) { chosen = saved.tier; lean = Boolean(saved.lean); } stepDown(true); saved = read(); }
-    if (TIERS.includes(saved?.tier)) { chosen = saved.tier; lean = Boolean(saved.lean); return { ...saved, source: 'remembered' }; }
+    if (TIERS.includes(saved?.tier) && (!card || !saved.renderer || saved.renderer === card)) { chosen = saved.tier; lean = Boolean(saved.lean); return { ...saved, source: 'remembered' }; } // measured on another graphics card: measure again
   } catch { /* storage blocked or corrupt: measure again */ }
   const b = benchmark();
   if (!b) { chosen = fallback; return { tier: chosen, source: 'screen-size rule' }; }
@@ -133,23 +137,39 @@ export function markStart() {
   busy++; look(); let done = false; return () => { if (!done) { done = true; busy--; look(); } };
 }
 
+let left = false;
+/**
+ * Browsers keep a page that was left, to show it at once when the visitor comes back, and with it its model: hundreds of megabytes on the graphics card, where the next page
+ * needs room for a model of its own. Three or four pages later there is none left. So the model lets go of everything when its page is left. The page is told that the graphics
+ * card is gone, as if the browser had taken it away, and `restartAfterLoss` starts the model again for those who come back.
+ */
+export function freeWhenLeft(renderer) { addEventListener('pagehide', (e) => { if (e.persisted) { left = true; renderer.forceContextLoss(); } }); }
+
 const LOST_KEY = 'mc-hero-lost', AGAIN = 10 * 60e3; let awake = -Infinity; // awake = when the page was last brought to the front
 document.addEventListener('visibilitychange', () => { if (!document.hidden) awake = performance.now(); });
 const lostAt = () => { try { return Number(sessionStorage.getItem(LOST_KEY)) || 0; } catch { return 0; } };
 /** The graphics card was taken away from the model a short while ago. (Browsers may then refuse WebGL for some time, although they know it.) */
 export const wasLost = () => Date.now() - lostAt() < AGAIN;
 /**
+ * When the graphics card had trouble twice, browsers refuse 3D to the whole site for a while (Chrome: two minutes). A page cannot end that: if it loads itself again, it is
+ * refused again. Only the visitor can, with the reload button of the browser. Resolves with true as soon as 3D is allowed again, or with false if the trouble is long over.
+ */
+export async function allowedAgain() { while (wasLost()) { await new Promise((done) => setTimeout(done, 5000)); if (hasWebGL2()) return true; } return false; }
+/**
  * The browser has taken the graphics card away. Often that has nothing to do with the model: the driver starts anew, the computer wakes up or changes to its other
  * graphics card, another page asks too much; phones do it to pages in the background. So the page is loaded again by itself, as soon as the model (`hero`) is in view.
- * Returns false if that is no use, because it has happened in the last ten minutes already or there is no simpler model left: then the visitor decides.
- * So they do (`ask` is called) once something is typed into the enquiry form further down: loading the page again would throw it away.
+ * Returns false if that is no use, because it has happened in the last ten minutes already, there is no simpler model left, or the visitor sees pictures anyway: then they decide.
+ * They also do (`ask` is called) once something is typed into the enquiry form further down: loading the page again would throw it away.
  */
 export function restartAfterLoss(hero, ask) {
   const typed = () => [...document.querySelectorAll('form input, form textarea')].some((f) => f.value !== f.defaultValue), again = () => { if (typed()) ask(); else location.reload(); };
+  const inView = () => new IntersectionObserver((seen, watch) => { if (seen.some((e) => e.isIntersecting)) { watch.disconnect(); again(); } }, { threshold: 0.2 }).observe(hero); // somebody who reads further down is not disturbed
+  if (hero.classList.contains('is-static')) return false; // the model was ready, but too slow to be shown
+  if (left) { inView(); return true; } // pages that were left draw nothing, so this waits until the visitor is back
   if (document.hidden) { document.addEventListener('visibilitychange', again, { once: true }); return true; }
   const repeated = wasLost(), last = lean; if (repeated || performance.now() - awake > 5000) stepDown(true); // lost while the page was away, but only told now: not the model's fault
   try { sessionStorage.setItem(LOST_KEY, String(Date.now())); } catch { return false; } // without this note it might go on for ever
   if (repeated || last) return false;
-  setTimeout(() => new IntersectionObserver((seen, watch) => { if (seen.some((e) => e.isIntersecting)) { watch.disconnect(); again(); } }, { threshold: 0.2 }).observe(hero), 1500); // the driver needs a moment; somebody who reads further down is not disturbed
+  setTimeout(inView, 1500); // the driver needs a moment
   return true;
 }

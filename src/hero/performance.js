@@ -59,7 +59,8 @@ export function createPerformance({ renderer, container, camera, post, setShare,
   const least = () => { const page = container.clientWidth * container.clientHeight || 1e6; return clamp(Math.max(0.62, Math.sqrt(3e5 / page)) / full(), 0.3, 1); };
   /** The share at which a picture takes `goal` ms, when it took `ms` with `share`. */
   function fitting(ms, share, goal) { const f = Math.min(fixed, ms * 0.6, goal * 0.7); return clamp(share * Math.sqrt((goal - f) / Math.max(ms - f, 0.1)), least(), 1); }
-  function set(s, m) { still = s; moving = Math.min(m, s); setShare(still); post.setSharpness(resting() ? 1 : moving / still); ignore = 3; }
+  /** Returns whether the canvas is empty now (scene.js): then something has to be drawn. */
+  function set(s, m) { still = s; moving = Math.min(m, s); const empty = setShare(still); post.setSharpness(resting() ? 1 : moving / still); ignore = 3; return empty; }
   /** Would `share` make the picture so blurred that the model should rather get simpler? */
   const blurred = (share) => detail < details && (share * full() < enough(detail) || share <= least() * 1.02), enough = (n) => Math.max(BLURRED[n][0], BLURRED[n][1] * full());
   function simpler() { setDetail(++detail); ignore = 3; }
@@ -118,16 +119,16 @@ export function createPerformance({ renderer, container, camera, post, setShare,
     if (mean <= wanted * LATE) { at.late = at.odd = 0; at.good += took; return sharper(draw, at, quiet); }
     at.good = 0; if (++at.late < 2 && mean < wanted * 2) return draw();
     cost = measure(draw); ignore = 2;
-    if (cost > goal * 0.9 && script < cost * 0.95) return slower(at, quiet, goal);
+    if (cost > goal * 0.9 && script < cost * 0.95) return slower(draw, at, quiet, goal);
     if (++at.odd >= 3) { beat = clamp(mean / Math.max(1, Math.round(gap() / beat)), 4, 34); gaps.length = 0; for (const s of states) Object.assign(s, { late: 0, odd: 0, limit: 9, until: 0, wait: 15000, from: 0 }); Object.assign(more, { until: 0, wait: 30000 }); } // the graphics card is ready in time, and yet they come late: power saving has changed the beat of the screen, or the page is busy. Fewer pixels would not help
   }
   /** They come late because they take too long. */
-  function slower(at, quiet, goal) {
+  function slower(draw, at, quiet, goal) {
     const share = quiet ? still : moving, now = performance.now(), back = at.from && now - at.from.at < 5000 ? at.from.share : 0; at.from = 0; at.late = at.odd = 0;
     at.limit = share; at.until = now + at.wait; at.wait = Math.min(at.wait * 2, 240000);
     const want = Math.max(back, Math.min(fitting(cost, share, goal * 0.95), share * (1 - NOTE)));
     if (share <= least() * 1.02 || (!back && blurred(want))) { if (detail < details) { simpler(); more.until = now + more.wait; more.wait = Math.min(more.wait * 2, 300000); } else if (cost > POOR) stepDown(); return; }
-    if (quiet) set(Math.max(want, least()), Math.min(moving, want)); else set(Math.max(want, Math.min(still, fitting(cost, share, Math.max(goal, RESTING)))), want);
+    if (quiet ? set(Math.max(want, least()), Math.min(moving, want)) : set(Math.max(want, Math.min(still, fitting(cost, share, Math.max(goal, RESTING)))), want)) draw();
   }
   /** They come in time. For long enough? Then with more pixels; and when there are some to spare, with more of the model. */
   function sharper(draw, at, quiet) {
@@ -138,5 +139,5 @@ export function createPerformance({ renderer, container, camera, post, setShare,
   }
   /** The next picture does extra work: it says nothing about how fast the scene runs. */
   const ignoreFrame = () => { ignore = Math.max(ignore, 2); sum = count = longest = 0; };
-  return { tick, frame, look, calibrate, ignoreFrame, setPaused: (v) => { paused = v; }, get state() { return { still, moving, detail, cost, fixed, beat, sharp: resting() }; } };
+  return { tick, frame, look, calibrate, ignoreFrame, setPaused: (v) => { paused = v; }, get on() { return shown && !paused; }, get state() { return { still, moving, detail, cost, fixed, beat, sharp: resting() }; } };
 }

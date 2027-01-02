@@ -95,7 +95,7 @@ export function createUi({ hero, stage, app, dock }) {
   const back = () => { const s = tour.state; if (s.mode === 'outside') tour.outside(s.view); else if (s.mode === 'walk') { rig.stop(); tour.walk({ at: walkStart(), seconds: 0 }); } else if (s.mode === 'opened') tour.open(s.level); else tour.room(s.flat, s.room, { force: true }); };
   const walkStart = () => (innerHeight > innerWidth ? WALK.phone : WALK.start);
   act('reset').addEventListener('click', back); act('zoom-in').addEventListener('click', () => rig.zoom(0.8)); act('zoom-out').addEventListener('click', () => rig.zoom(1.25));
-  if (document.fullscreenEnabled) act('fullscreen').addEventListener('click', () => (document.fullscreenElement ? document.exitFullscreen() : hero.requestFullscreen())); else act('fullscreen').hidden = true;
+  if (document.fullscreenEnabled) act('fullscreen').addEventListener('click', () => (document.fullscreenElement ? document.exitFullscreen() : hero.requestFullscreen())?.catch?.((err) => console.info('Full screen is not available here:', err.message))); else act('fullscreen').hidden = true;
   act('layers').addEventListener('click', () => { const off = layer.classList.toggle('labels--off'); rings.mesh.visible = !off; act('layers').setAttribute('aria-pressed', String(!off)); });
 
   // ---- wheel: turns into zoom once the visitor has touched the model, so that the page still scrolls ----

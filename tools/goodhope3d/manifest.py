@@ -52,7 +52,10 @@ def main():
     text = '\n'.join(['  // <files>'] + [f"  {kind}: {{ " + ', '.join(f"'{json.dumps(n)[1:-1]}': {kb}" for n, kb in files.items()) + ' },' for kind, files in found.items()] + ['  // </files>'])
     new = re.sub(r'  // <files>.*?// </files>', lambda _: text, code, flags=re.S)
     new = re.sub(r'(<packed> \*/).*?(/\* </packed>)', lambda m: m[1] + ', '.join(f"'goodhope3d/{name}'" for name in copies) + m[2], new)
-    new = with_modules(new, modules('goodhope/app.js', {'hero/config.js': 'goodhope/config.js'}))
+    own = {'hero/config.js': 'goodhope/config.js'}
+    first = modules('goodhope/app.js', own)
+    new = with_modules(new, first)
+    new = with_modules(new, [name for name in modules('goodhope/rooms.js', own) if name not in first], 'inside')
     total = {k: sum(v.values()) / 1024 for k, v in found.items()}
     inside = sum(sent(p).stat().st_size for p in OWN.glob('rooms*') if '-small' not in p.name and p.suffix != '.gz') / 1048576
     print(f"desktop {total['all'] + total['full']:.1f} MB, phone {total['all'] + total['small']:.1f} MB, rooms {inside:.1f} MB more")

@@ -223,7 +223,8 @@
       document.getElementById('loader-text').style.cssText = 'text-align:center;line-height:1.8;letter-spacing:.04em';
     }
   </script>
-  <script type="module" src="./src/hero/main.js"></script>
-  <script type="module" src="./src/pages/site.js"></script>
+  <!-- onerror: should a script not arrive, the page is shown the way it is without scripts; otherwise it would stay empty or go on loading for ever -->
+  <script type="module" src="./src/hero/main.js" onerror="document.documentElement.classList.remove('js')"></script>
+  <script type="module" src="./src/pages/site.js" onerror="document.querySelectorAll('.reveal').forEach((e) => e.classList.add('is-in'))"></script>
 </body>
 </html>

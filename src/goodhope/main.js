@@ -1,5 +1,5 @@
 import { bindNav } from '../hero/nav.js';
-import { hasWebGL2, markStart, pickTier, restartAfterLoss, wasLost } from '../hero/tier.js';
+import { allowedAgain, hasWebGL2, markStart, pickTier, restartAfterLoss, wasLost } from '../hero/tier.js';
 import { createDock } from './dock.js';
 
 /**
@@ -42,21 +42,25 @@ function lost() {
 }
 
 async function start() {
-  hero.classList.remove('is-static'); hero.classList.add('is-loading'); text.textContent = 'Loading 3D model…'; Object.assign(book, { mode: 'outside', view: 'front', room: null }); hero.dataset.mode = 'outside'; turnTo('front'); let shown = 0, running = () => {};
+  hero.classList.remove('is-static'); hero.classList.add('is-loading'); text.textContent = 'Loading 3D model…'; Object.assign(book, { mode: 'outside', view: 'front', room: null }); hero.dataset.mode = 'outside'; turnTo('front'); let shown = 0, running = () => {}, gone = false; // gone = the graphics card was taken away while the model was on its way: the pictures stay
   try {
     pickTier(); running = markStart(); const { prefetchModel } = await import('./downloads.js'); prefetchModel(); // the model's files download alongside its code
     const { startGoodHope } = await import('./app.js');
-    app = await startGoodHope({ hero, dock, onProgress: (p) => { if (p > shown) fill.style.width = `${Math.round((shown = p) * 100)}%`; }, onStatus: (msg) => { text.textContent = msg; }, onLost: () => { running(); lost(); } });
-    app.complete.then(() => setTimeout(running, 8000));
-    const live = app, open = () => { app = live; live.perf.setPaused(false); hero.dataset.mode = 'outside'; dock.set({ mode: 'outside', view: 'front', room: null, flat: 0 }); hero.classList.remove('is-loading', 'is-static'); loader.classList.add('is-done'); };
+    const live = await startGoodHope({ hero, dock, onProgress: (p) => { if (p > shown) fill.style.width = `${Math.round((shown = p) * 100)}%`; }, onStatus: (msg) => { text.textContent = msg; }, onLost: () => { gone = true; running(); lost(); } }); if (gone) return;
+    app = live; app.complete.then(() => setTimeout(running, 8000));
+    const open = () => { app = live; live.perf.setPaused(false); hero.dataset.mode = 'outside'; dock.set({ mode: 'outside', view: 'front', room: null, flat: 0 }); hero.classList.remove('is-loading', 'is-static'); loader.classList.add('is-done'); };
     if (live.slow && !asked) { app = null; live.perf.setPaused(true); stayStill('The live 3D model is too slow on this device. You are seeing pictures of it.', 'Show 3D anyway', open); } else open();
-  } catch (err) { console.error(err); app = null; stayStill('The 3D model could not be loaded.', 'Try again', () => location.reload()); }
+  } catch (err) { console.error(err); if (gone) return; app = null; stayStill('The 3D model could not be loaded.', 'Try again', () => location.reload()); }
 }
 
 const saveData = navigator.connection?.saveData === true || matchMedia('(prefers-reduced-data: reduce)').matches;
-if (!hasWebGL2()) wasLost() ? stayStill(...STOPPED) : stayStill('Interactive 3D is not available in this browser.');
-else if (want3d === 'off' || (saveData && want3d === null)) stayStill(saveData ? 'Data saver is on. You are seeing pictures of the model.' : 'You are seeing pictures of the model.', 'Load 3D model');
-else {
-  const tier = pickTier(); if (params.has('debug')) console.info('Quality tier', tier);
-  if (tier.tooSlow && want3d === null) stayStill(`${tier.weak ? 'The live 3D model is too much for this device' : 'This device has no 3D graphics acceleration'}. You are seeing pictures of the model.`, 'Load 3D anyway'); else start();
+/** `able`: the browser can show the live model. */
+function decide(able) {
+  if (!able) stayStill('Interactive 3D is not available in this browser.');
+  else if (want3d === 'off' || (saveData && want3d === null)) stayStill(saveData ? 'Data saver is on. You are seeing pictures of the model.' : 'You are seeing pictures of the model.', 'Load 3D model');
+  else {
+    const tier = pickTier(); if (params.has('debug')) console.info('Quality tier', tier);
+    if (tier.tooSlow && want3d === null) stayStill(`${tier.weak ? 'The live 3D model is too much for this device' : 'This device has no 3D graphics acceleration'}. You are seeing pictures of the model.`, 'Load 3D anyway'); else start();
+  }
 }
+const able = hasWebGL2(); if (able || !wasLost()) decide(able); else { stayStill('Your browser has paused 3D for a few minutes. Reload the page to see the model sooner.'); allowedAgain().then(decide); }

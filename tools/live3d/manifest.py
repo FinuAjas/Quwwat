@@ -63,8 +63,8 @@ def modules(entry, swap={}):
     return found
 
 
-def with_modules(code, names):
-    return re.sub(r'(<modules> \*/).*?(/\* </modules>)', lambda m: m[1] + ', '.join(f"'{name}'" for name in names) + m[2], code, flags=re.S)
+def with_modules(code, names, tag='modules'):
+    return re.sub(rf'(<{tag}> \*/).*?(/\* </{tag}>)', lambda m: m[1] + ', '.join(f"'{name}'" for name in names) + m[2], code, flags=re.S)
 
 
 def lists(copies):
