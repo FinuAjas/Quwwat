@@ -7,7 +7,7 @@ import { REFLECTION_GLSL, createReflections } from './reflections.js';
 import { FLATS, LOBBY, SIDES, place } from './plan.js';
 import { CASTERS } from './plants.js';
 import { NOISE_GLSL } from '../hero/ground.js';
-import { bytes } from '../hero/prefetch.js';
+import { bytes, decode } from '../hero/prefetch.js';
 import { texture } from '../hero/assets.js';
 
 /**
@@ -61,15 +61,15 @@ const COMMON = /* glsl */`
   }`;
 const SURFACE = /* glsl */`
   vec3 an = abs(gn); vec2 q = an.y > 0.7 ? vec2(p.x, -p.z) : an.x > an.z ? vec2(-p.z, p.y) : vec2(p.x, p.y);
-  vec4 more = MORE[id]; vec3 base = BASE[id], second = SECOND[id]; int kind = KIND[id]; c = base; rough = LOOK[id].x; spec = LOOK[id].y; vec2 fw = max(fwidth(q), vec2(1e-6)); float px = max(fw.x, fw.y); tile = uvm;
+  vec4 first = table(id, 0), next = table(id, 1), more = table(id, 3); vec3 base = first.rgb, second = next.rgb; int kind = int(first.a); c = base; rough = fract(first.a) * 2.0; spec = next.a; vec2 fw = max(fwidth(q), vec2(1e-6)); float px = max(fw.x, fw.y); tile = uvm;
   if (kind == ${PAINT}) { c = base * mix(0.97, 1.025, rng(nA(q, 1.1), 0.3, 0.7)); bump = nC(q, 90.0) * 0.00016 * (1.0 - smoothstep(0.001, 0.004, px)); }
   else if (kind == ${OAK}) { // planks 1.25 m long, laid along the house
     vec2 k; float j = joints(uvm, vec2(1.25, 0.148), 0.37, 0.0012, k), r = hash2(k), shade = r < 0.35 ? mix(0.80, 0.96, r / 0.35) : r < 0.7 ? mix(0.96, 1.06, (r - 0.35) / 0.35) : mix(1.06, 1.20, (r - 0.7) / 0.3);
     vec3 t = pow(texture2D(tWood, (uvm + vec2(r * 9.7, r * 5.3)) * vec2(0.62, 0.85)).rgb, vec3(2.2)) / vec3(0.0467, 0.01233, 0.0020);
     c = base * mix(vec3(1.0), mix(vec3(t.g), t, 0.35), 0.85) * shade; c = mix(c, base * 0.22, j); rough = mix(rough - 0.05, rough + 0.10, rng(nB(q, 2.2), 0.3, 0.7)); slope = lean * 0.0005; bump = t.g * 0.00006;
   } else if (kind == ${SLABS}) {
-    vec2 k; float j = joints(uvm, more.xy, more.w, more.z, k), r = hash2(k + float(id)), n = nB(q, 3.5), v = VARY[id];
-    c = mix(base, second, r) * mix(1.0 - v, 1.0 + v * 0.7, rng(n, 0.3, 0.75)); c = mix(c, THIRD[id], j); rough = mix(rough + (n - 0.5) * 0.14, 0.9, j); slope = lean * 0.0006;
+    vec2 k; float j = joints(uvm, more.xy, more.w, more.z, k), r = hash2(k + float(id)), n = nB(q, 3.5); vec4 third = table(id, 2); float v = third.a;
+    c = mix(base, second, r) * mix(1.0 - v, 1.0 + v * 0.7, rng(n, 0.3, 0.75)); c = mix(c, third.rgb, j); rough = mix(rough + (n - 0.5) * 0.14, 0.9, j); slope = lean * 0.0006;
   } else if (kind == ${MARBLE}) {
     vec2 u = q * more.x, w = u + (vec2(nSoft(u, 1.4, 2.0), nSoft(u + 5.0, 1.4, 2.0)) - 0.5) * 0.6; float v = 1.0 - smoothstep(0.0, 0.065, abs(nSoft(w, 1.15, 5.0) - 0.5)), v2 = 1.0 - smoothstep(0.0, 0.04, abs(nSoft(w + 3.7, 2.6, 5.0) - 0.5));
     c = mix(base * 0.9, base * 1.08, nSoft(u, 0.8, 2.0)); c = mix(c, second, v * 0.55); c = mix(c, second, v2 * 0.2);
@@ -136,7 +136,7 @@ function dress(m, uniforms, { key, vertexPars, vertexMain, normal, pars = '', ma
 async function pictures(meta) {
   const name = QUALITY.fullPictures ? 'rooms-pictures' : 'rooms-pictures-small', data = await bytes(`${DIR}${name}.bin`), where = meta.pictures[name];
   return async (key, srgb) => {
-    const [at, n] = where[key], bitmap = await createImageBitmap(new Blob([new Uint8Array(data, at, n)], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), t = new THREE.Texture(bitmap);
+    const [at, n] = where[key], bitmap = await decode(new Blob([new Uint8Array(data, at, n)], { type: 'image/webp' })), t = new THREE.Texture(bitmap);
     t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; return t;
   };
 }
@@ -149,17 +149,18 @@ export async function createRooms({ renderer, scene, camera, post, lights, light
   const wood = QUALITY.fullPictures ? texture(`${DIR}rooms-wood.webp`, { repeat: true, anisotropy: 8 }) : light.uniforms.tWood.value; // sharper than the one the outside uses
   const lamps = { value: 1 }, cut = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000);
   const uniforms = { ...light.uniforms, ...reflections.uniforms, tWood: { value: wood }, tClosed: { value: closed }, tOpen: { value: open }, uOpen: { value: 0 }, uLamps: lamps, uCutLight: { value: 1 }, uCutAt: { value: 1000 }, uHeads: { value: 1e4 } }; // uHeads = where the windows end: above that no sun comes in
-  const tables = `
-    const vec3 BASE[${n}] = vec3[${n}](${mats.map((m) => vec(of(m)[1])).join(', ')}), SECOND[${n}] = vec3[${n}](${mats.map((m) => vec(of(m)[5] ?? [0, 0, 0])).join(', ')}), THIRD[${n}] = vec3[${n}](${mats.map((m) => vec(of(m)[6] ?? [0, 0, 0])).join(', ')});
-    const vec2 LOOK[${n}] = vec2[${n}](${mats.map((m) => vec(of(m).slice(2, 4))).join(', ')}); const vec4 MORE[${n}] = vec4[${n}](${mats.map((m) => vec(of(m)[4] ?? [0, 0, 0, 0])).join(', ')});
-    const float VARY[${n}] = float[${n}](${mats.map((m) => f(of(m)[7] ?? 0)).join(', ')}); const int KIND[${n}] = int[${n}](${mats.map((m) => of(m)[0]).join(', ')});`;
+  // What the materials look like, as a picture with a column for each. As constants in the shaders these tables take more room than the simplest graphics cards have: there the walls would be missing.
+  const looks = new THREE.DataTexture(new Float32Array([
+    ...mats.flatMap((m) => [...of(m)[1], of(m)[0] + of(m)[2] / 2]), ...mats.flatMap((m) => [...(of(m)[5] ?? [0, 0, 0]), of(m)[3]]), ...mats.flatMap((m) => [...(of(m)[6] ?? [0, 0, 0]), of(m)[7] ?? 0]), ...mats.flatMap((m) => of(m)[4] ?? [0, 0, 0, 0]),
+  ]), n, 4, THREE.RGBAFormat, THREE.FloatType); looks.needsUpdate = true; uniforms.tLooks = { value: looks };
+  const tables = `uniform sampler2D tLooks; vec4 table(int id, int row) { return texelFetch(tLooks, ivec2(id, row), 0); } bool isWall(int id) { int kind = int(table(id, 0).a); return kind == ${PAINT} || kind == ${SLABS}; }`; // rows: colour, kind + half the roughness; second colour, shine; colour of the joints, difference; the other numbers
   const ID = (m) => mats.indexOf(m);
 
   // ---- parts made by hand ----
   const info = 'attribute vec4 info; attribute vec2 uvm_; varying vec2 vUvm; varying float vRnd, vIdNo;', infoMain = 'vIdNo = info.z * 127.0; vRnd = info.w; vUvm = uvm_ * 63.998047;';
   const pars = `varying vec2 vUvm; varying float vRnd, vIdNo;\n#define vId int(vIdNo + 0.5)\n${tables}`, start = 'int id = vId; float rnd = vRnd; vec2 uvm = vUvm;';
   const standard = (o) => new THREE.MeshStandardMaterial({ color: 0xffffff, fog: false, clippingPlanes: [cut], clipShadows: true, shadowSide: THREE.DoubleSide, ...o });
-  const walls = `(KIND[vId] == ${PAINT} || KIND[vId] == ${SLABS})`; // cupboards that are cut open show their inside
+  const walls = 'isWall(vId)'; // cupboards that are cut open show their inside
   const bits = (from) => mats.reduce((sum, m, i) => (i >= from && i < from + 32 && [PAINT, SLABS].includes(of(m)[0]) ? sum + 2 ** (i - from) : sum), 0), solid = `(((info.z > ${f(31.5 / 127)} ? ${bits(32)}u >> int(info.z * 127.0 - 31.5) : ${bits(0)}u >> int(info.z * 127.0 + 0.5)) & 1u) == 1u)`; // the same for the vertex shader
   const ofFlat = {
     key: 'flat', polished: true, walls, solid, normal: 'unpackOct(info.xy)', vertexPars: `${info} attribute vec4 lightUv; centroid varying vec4 vLightUv;`, vertexMain: `${infoMain} vLightUv = lightUv;`, pars: `${pars} centroid varying vec4 vLightUv; uniform sampler2D tClosed, tOpen;
@@ -229,7 +230,7 @@ export async function createRooms({ renderer, scene, camera, post, lights, light
   const picture = await pictures(meta), sets = new Map(), waits = [closed.ready, open.ready, wood.ready];
   const lit = `attribute float aFirst; uniform highp usampler2D tPieceClosed, tPieceOpen; centroid varying vec3 vStill;`, litMain = `int i_ = int(aFirst + 0.5) + gl_VertexID; ivec2 at_ = ivec2(i_ % ${wide}, i_ / ${wide}); vStill = rgbe(vec4(uOpen > 0.5 ? texelFetch(tPieceOpen, at_, 0) : texelFetch(tPieceClosed, at_, 0)) / 255.0);`;
   for (const item of meta.items) { if (!sets.has(item.name)) sets.set(item.name, []); sets.get(item.name).push(item); }
-  const pieces = [], seen = [closed, open, wood, uniforms.tPieceClosed.value, uniforms.tPieceOpen.value];
+  const pieces = [], seen = [closed, open, wood, looks, uniforms.tPieceClosed.value, uniforms.tPieceOpen.value];
   for (const [name, items] of sets) {
     await breathe();
     const kind = meta.kinds[name], g = file.geometry(`piece.${name}`), m = file.info(`piece.${name}`), plain = Array.isArray(kind.colour);
@@ -277,7 +278,10 @@ export async function createRooms({ renderer, scene, camera, post, lights, light
       const photograph = () => { if (opened || zone === null) reflections.leave(); else reflections.enter(zone, level, first); }; shade(photograph); photograph();
     },
     hide() { group.visible = false; reflections.leave(); onEnter(null); },
-    update() { if (!group.visible) return 0; if (here !== null) mirrors.update(here); return reflections.update(); },
+    /** Before every picture from a room. `more`: also take the next photograph for the reflections. */
+    update(more = true) { if (!group.visible) return; if (here !== null) mirrors.update(here); if (more) reflections.update(); },
+    /** Takes the next photograph by itself. Returns whether there was one left. */
+    photograph() { if (!group.visible || !reflections.waiting) return false; reflections.update(); return true; }, get waiting() { return reflections.waiting; },
   };
 }
 export { LOBBY };

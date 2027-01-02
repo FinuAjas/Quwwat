@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CONFIG, isNarrowView as isNarrow } from './config.js';
+import { isWeak } from './tier.js';
 
 const deg = THREE.MathUtils.degToRad;
 // Camera ease: speed peaks a third of the way in, then a long soft tail — the move "settles" instead of stopping.
 const settle = (t) => 1 - (1 - t) ** 3 * (1 + 3 * t);
 // Intro ease: already moving when the loader fades (like a film cut), gliding to rest.
 const glide = (t) => 1 - (1 - t) ** 2.2;
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reducedMotion = isWeak() || matchMedia('(prefers-reduced-motion: reduce)').matches; // on the weakest devices a flight would be three or four blurred pictures
 
 /**
  * Camera rig around OrbitControls:
@@ -142,7 +143,7 @@ export function createCameraRig(camera, dom, heightAt, obstacles) {
   }
   function stepTween(now) {
     if (!tween) return;
-    const k = Math.min(1, (now - tween.start) / tween.dur), e = settle(k);
+    const k = clamp((now - tween.start) / tween.dur, 0, 1), e = settle(k);
     controls.target.lerpVectors(tween.t0, tween.t1, settle(Math.min(1, k * c.targetLead)));
     const s = new THREE.Spherical(
       THREE.MathUtils.lerp(tween.from.r, tween.to.r, e) + tween.rise * Math.sin(Math.PI * e),
@@ -181,8 +182,8 @@ export function createCameraRig(camera, dom, heightAt, obstacles) {
     done();
   }
   function stepIntro(now) {
-    const dt = Math.min(100, now - intro.last); // a paused tab resumes the flight instead of jumping to the end
-    intro.last = now;
+    const dt = clamp(now - intro.last, 0, 100); // a paused tab resumes the flight instead of jumping to the end; `update` may ask for a moment before it began
+    intro.last += Math.max(0, now - intro.last);
     intro.k = Math.min(1, intro.k + (dt * intro.rate) / intro.dur);
     const e = glide(intro.k);
     intro.pos.getPointAt(e, camera.position);
@@ -203,7 +204,9 @@ export function createCameraRig(camera, dom, heightAt, obstacles) {
   // ---------- per-frame constraints ----------
   const b = c.panBounds, sight = { end: new THREE.Vector3(), close: 0 };
   let lift = 0, before = performance.now(); // metres the camera is above the visitor's own orbit, because something is in the way
-  function update(now = performance.now()) {
+  /** The glide after a drag gets weaker with every step: 60 of them a second, also where there are fewer pictures, or the view would never come to rest on slow devices. */
+  function update(now = performance.now()) { for (let t = Math.max(before + 1000 / 60, now - 500); t < now - 8; t += 1000 / 60) move(t); move(now); }
+  function move(now) {
     const dt = clamp((now - before) / 1000, 0, 0.1), p = camera.position, t = controls.target; before = now;
     if (intro) {
       // The path runs outside the orbit limits (low and far out), so OrbitControls is bypassed until it lands.

@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { createScene } from './scene.js';
-import { freeWhenLeft } from './tier.js';
+import { freeWhenLeft, isCalm, isWeak } from './tier.js';
 import { setupLighting } from './lighting.js';
 import { createHills } from './hills.js';
 import { loadSite } from './loader.js';
 import { json, onDownload, prefetchLater, LIVE } from './prefetch.js';
-import { createPerformance } from './performance.js';
+import { createPerformance, steadily } from './performance.js';
 import { createBreath, createPreparation } from './prepare.js';
 import { createHeightSampler } from './terrainHeight.js';
 import { createObstacles } from './obstacles.js';
@@ -53,7 +53,7 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   const post = createPost(renderer, scene, camera);
   onResize(() => post.setSize());
   let share = 1; // of the distances at which things get simpler; less on devices that are too slow (see performance.js)
-  const perf = createPerformance({ renderer, container: stage, camera, post, setShare, details: 2, setDetail(n) { share = [1, 0.62, 0.36][n]; post.setGlow(!n); } }), prepare = createPreparation({ renderer, scene, camera, post }), still = new URLSearchParams(location.search).has('still');
+  const perf = createPerformance({ renderer, container: stage, camera, post, setShare, details: 2, setDetail(n) { share = [1, 0.62, 0.36, 0.22][n]; post.setGlow(!n); } }), prepare = createPreparation({ renderer, scene, camera, post }), still = new URLSearchParams(location.search).has('still');
 
   // The scenery is static and the sun never moves: render the shadow map once, on demand.
   // (Moving cars do not cast into it: the ground works their shadows out by itself, see ground.js.)
@@ -106,11 +106,11 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   lights.fitShadows([site.root.getObjectByName('Structures'), site.root.getObjectByName('Roads'), ...site.clickable]);
   renderer.shadowMap.needsUpdate = true;
 
-  const clock = new THREE.Clock();
+  const clock = new THREE.Clock(); let time = 0, before = 0; // time = seconds that people, cars and leaves have moved: it stands still while the weakest devices show a resting view
   /** Pick the level of detail of everything for a camera position. `sight`: which trees make way when it is close to something (controls.js). */
-  function detail(cam, sight) { const t = clock.elapsedTime; forest.clear(cam, sight); cars.update(cam, share); trees.update(t, cam, share); forest.update(cam); garden.update(t, cam, share); lawn.update(t, cam, share, post.picture.height, !sight); details.update(cam, share, !!sight); people.update(t, cam, share, !!sight); }
+  function detail(cam, sight) { const t = time; forest.clear(cam, sight); cars.update(cam, share); trees.update(t, cam, share); forest.update(cam); garden.update(t, cam, share); lawn.update(t, cam, share, post.picture.height, !sight); details.update(cam, share, !!sight); people.update(t, cam, share, !!sight); }
 
-  // Large pictures of the trees and people in full detail follow once the scene is on screen, on phones the trees with real leaves: nobody waits for them.
+  // Large pictures of the trees and people in full detail follow once the scene is on screen, on phones the trees with real leaves: nobody waits for them. (Where the graphics card has to be spared they come before, see `isCalm`.)
   const poster = new URLSearchParams(location.search).get('poster');
   let started; const running = new Promise((done) => { started = done; }); if (still || poster !== null) started();
   const partsReady = forest.finer(createBreath(5, perf.ignoreFrame)).then(people.loadNear).then(details.loadNear).then(() => cars.finer(createBreath(5, perf.ignoreFrame), { renderer, prepare })).then(growTrees).catch((err) => console.warn('A part for close views could not be loaded', err));
@@ -120,7 +120,7 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
     scene.add(models.group); prepare.order([models.group]); await prepare.ready(); await prepare.warm([models.group], { breathe }); trees = models; // drawn from the next picture on
   }
 
-  const shots = [...hero.querySelectorAll('.shot')], gallery = Boolean(hero.querySelector('.views__tab'));
+  const shots = [...hero.querySelectorAll('.shot')], gallery = Boolean(hero.querySelector('.views__tab')) && !isWeak();
   function sharp() { const s = post.sharpness; post.setSharpness(1); post.render(); post.setSharpness(s); } // with every pixel, even while the view moves
   // Developer step: open the page with ?poster to draw the images again that are shown before the 3D loads, and the small pictures of
   // the views (these alone: ?poster=thumbs). Needs serve.py. Visitors get them as files: drawing nine views cost them a slow start.
@@ -150,7 +150,7 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
 
   let lastDrawn = 0;
   function draw() {
-    const t = clock.getElapsedTime();
+    const at = clock.getElapsedTime(); if (!perf.holds) time += Math.min(at - before, 1); before = at; const t = time;
     renderer.info.reset(); // count draw calls across all post-processing passes of this frame
     detail(camera, rig.sight);
     traffic.update(t);
@@ -168,7 +168,7 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   function frame() {
     if (!perf.tick()) return;
     if (toDraw.length && clock.getElapsedTime() - lastDrawn > 0.25) { lastDrawn = clock.elapsedTime; drawNext(); perf.ignoreFrame(); }
-    perf.frame(draw);
+    perf.frame(draw, () => { rig.update(); hotspots.update(time); return hotspots.sign; });
   }
 
   const onViewChange = (view) => {
@@ -177,9 +177,10 @@ export async function startHero({ hero, page, onProgress = () => {}, onStatus = 
   };
   onViewChange(hero.classList.contains('view-2d') ? '2d' : '3d'); // a panel may already be open
 
+  if (isCalm()) await partsReady;
   const slow = !still && !(await perf.calibrate(draw)); // the first pictures are drawn behind the loading screen
   onProgress(1);
-  const begin = () => { started(); rig.intro(); if (still) return; onEmpty(() => { if (!lost && perf.on) { perf.ignoreFrame(); draw(); } }); renderer.setAnimationLoop(frame); };
+  const begin = () => { started(); rig.intro(); if (still) return; onEmpty(() => { if (!lost && perf.on) { perf.ignoreFrame(); draw(); } }); renderer.setAnimationLoop(steadily(frame)); };
   if (!slow && !lost) begin();
   window.__hero = { obstacles, cars, people, details, forest, hills, get trees() { return trees; }, garden, lawn, ground, renderer, scene, camera, rig, lights, site, perf, heightAt, hotspots, labels, page, post, traffic, birds, fountain, water, motion, detail, partsReady };
   return { onViewChange, slow, begin, complete: partsReady };

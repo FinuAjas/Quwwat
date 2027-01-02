@@ -4,7 +4,7 @@
  * together. The modules then ask for their files with `bytes()`, `json()` and `bitmap()`: they get the early download
  * when there is one, and a request of their own otherwise.
  */
-import { getTier } from './tier.js';
+import { getTier, isStrong } from './tier.js';
 
 export const LIVE = './public/live3d/';
 
@@ -131,7 +131,7 @@ async function unpack(buffer) {
 const final = (err) => Object.assign(err, { final: true });
 
 /** Start the downloads of the Mountain Courtyard scene and its code. Safe to call more than once. */
-export const prefetchHero = () => prefetchFiles(LIVE, { ...FILES.all, ...(getTier() === 'low' ? FILES.small : FILES.full) }, { order: ORDER, modules: MODULES.map((name) => `./src/hero/${name}`) });
+export const prefetchHero = () => prefetchFiles(LIVE, { ...FILES.all, ...(getTier() === 'low' && !isStrong() ? FILES.small : FILES.full) }, { order: ORDER, modules: MODULES.map((name) => `./src/hero/${name}`) });
 
 /**
  * The same for any list of files in `folder`: { name: size in KB }. Only the first list counts. `order` = beginnings of names: what comes
@@ -209,7 +209,8 @@ export async function bytes(path, hurry = true) {
 }
 export const json = async (path) => JSON.parse(new TextDecoder().decode(await bytes(path)));
 /** A picture, decoded off the main thread, with its stored values untouched (no colour management, no alpha multiplication). */
-export async function bitmap(path) {
-  const blob = new Blob([await bytes(path, false)]); // most pictures only have to be there in the end
+export const bitmap = async (path) => decode(new Blob([await bytes(path, false)])); // most pictures only have to be there in the end
+/** The same for one that is here already. */
+export async function decode(blob) {
   try { return await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); } catch { return createImageBitmap(blob); }
 }

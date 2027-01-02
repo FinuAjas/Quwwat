@@ -93,6 +93,8 @@ export function createReflections({ renderer, scene, sky, leaveOut = [], outside
     leave() { todo = []; side = 0; visit++; uniforms.uFlat.value = -1; },
     /** The other rooms follow while the visitor looks round: one direction per frame. */
     update() { if (todo.length) { look(todo[0], side++); if (side === 6) { side = 0; keep(todo.shift()); } } return todo.length; },
+    /** Are there any left? */
+    get waiting() { return todo.length > 0; },
     again(name) { const k = ROOMS.indexOf(name); if (k >= 0) photograph(k); },
     order: (prepare) => prepare.order([quad], { target: atlas, within: flat }), // see hero/prepare.js
   };

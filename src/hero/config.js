@@ -1,5 +1,5 @@
 // Central tuning for the hero scene. World units are metres; site centre ≈ (15, 0, 0).
-import { getTier, isComputer, isLean } from './tier.js';
+import { getTier, isCalm, isComputer, isLean, isStrong, isWeak } from './tier.js';
 import { LIVE } from './prefetch.js';
 
 // 'ultra' | 'high' | 'mid' | 'low' — chosen by a GPU benchmark before this file loads (see tier.js).
@@ -18,7 +18,12 @@ export const QUALITY = {
   low: { pixelRatio: 2.5, maxPixels: 2.6e6, calm: 30, msaa: 4, packed: true, bloom: false, fine: false, shadows: true, shadowMapSize: [3072, 1360], cars: 3, tufts: 0, lawn: [2000, 4.5, 24, 1], nearPeople: 13, nearTrees: 330, treesLater: true, hillTrees: 0.3, treePx: 64, fullPictures: false },
 }[TIER];
 // The safest one, after a device has stopped the model (tier.js): blurrier, trees are photographs only. together = shader programs that may be translated at the same time (prepare.js).
-if (isLean()) Object.assign(QUALITY, { pixelRatio: 1.5, maxPixels: isComputer ? 2.2e6 : 1.2e6, msaa: isComputer ? 4 : 2, together: 2, nearPeople: 0, nearTrees: 0, treesLater: false, lawn: null });
+// On a strong card it is nearly as good as `high`, but with plain shadows, no blades of grass and only two cars on the road (the ground works out the shadow of each): no more than the version of 31 December asked for, which ran where later ones were stopped.
+if (isLean()) Object.assign(QUALITY, isStrong()
+  ? { pixelRatio: 2, maxPixels: 4.2e6, calm: 0, packed: false, bloom: true, fine: true, shadowMapSize: [4608, 2048], cars: 2, tufts: 3600, nearPeople: 27, nearTrees: 80, treesLater: false, treePx: 128, hillTrees: 0.8, fullPictures: true, lawn: null, together: 2 }
+  : { pixelRatio: 1.5, maxPixels: isComputer ? 2.2e6 : 1.2e6, msaa: isComputer ? 4 : 2, together: 2, nearPeople: 0, nearTrees: 0, treesLater: false, lawn: null });
+if (isWeak()) Object.assign(QUALITY, { maxPixels: isComputer ? 1.1e6 : 8e5, msaa: 0, cars: 2, hillTrees: 0.2, early: true }); // the weakest devices: what costs most there are the extra points for smooth edges
+else QUALITY.early = QUALITY.fine || isCalm(); // the parts for close views come with the model, not only when somebody is near
 
 // ---------- light, sky and colour ----------
 // Late afternoon, as in the design pictures: low warm sun from the south-west behind the camera, blue sky with golden clouds.

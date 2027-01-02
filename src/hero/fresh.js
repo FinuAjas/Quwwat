@@ -4,6 +4,7 @@
  * This file imports nothing, or it might be part of the trouble itself, and keeps to what older browsers can read too: some of them cannot read the other scripts.
  */
 const root = new URL('../..', import.meta.url).href, NOTE = 'mc-fresh';
+if (![].at) Object.defineProperty(Array.prototype, 'at', { value(i) { return this[i < 0 ? this.length + i : i]; }, writable: true, configurable: true }); // Safari has it since 15.4, and this is the first script of every page
 
 let running = false, looking = false;
 /** Called by the first script of a page once it runs. From then on it looks after its faults itself. */

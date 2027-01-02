@@ -1,5 +1,6 @@
-import { getTier } from '../hero/tier.js';
+import { getTier, isStrong } from '../hero/tier.js';
 import { prefetchFiles, prefetchLater } from '../hero/prefetch.js';
+import { load } from '../hero/modules.js';
 
 // What the first picture of the model needs, with sizes in KB for the progress bar. tools/goodhope3d/manifest.py writes
 // this list. full = every tier but low, small = only the tier low.
@@ -20,13 +21,13 @@ const INSIDE = [/* <inside> */'goodhope/rooms.js', 'goodhope/mirrors.js', 'goodh
 const ORDER = ['goodhope3d/shell.', 'goodhope3d/balconies', 'live3d/trees/64/trees.json', 'goodhope3d/trees.bin', 'live3d/trees/64/', 'goodhope3d/sky/', 'live3d/plants/', 'goodhope3d/plants', 'live3d/cars', 'goodhope3d/cars', 'goodhope3d/grass', 'goodhope3d/litter', 'live3d/birds', 'goodhope3d/walk', 'goodhope3d/people', ''];
 
 /** Fetches the files of the model at the same time as its code. */
-export const prefetchModel = () => prefetchFiles('./public/', { ...FILES.all, ...(getTier() === 'low' ? FILES.small : FILES.full) }, { order: ORDER, modules: MODULES.map((name) => `./src/${name}`), without: /OrbitControls|CSS2DRenderer/, packed: PACKED });
+export const prefetchModel = () => prefetchFiles('./public/', { ...FILES.all, ...(getTier() === 'low' && !isStrong() ? FILES.small : FILES.full) }, { order: ORDER, modules: MODULES.map((name) => `./src/${name}`), without: /OrbitControls|CSS2DRenderer/, packed: PACKED });
 
 /** The code of the rooms. Safari never forgets that it could not fetch a module, and then trying again is of no use: so its files are fetched first, and only asked for as modules once they are there. */
 export async function roomsCode() {
   await Promise.all(INSIDE.map(async (name) => { const file = await fetch(`./src/${name}`); if (!file.ok) throw new Error(`${name}: ${file.status}`); await file.arrayBuffer(); }));
-  return import('./rooms.js');
+  return load('./src/goodhope/rooms.js');
 }
 
 /** Fetches the files of the rooms for phones, where the rooms are only put together when somebody looks inside. */
-export function prefetchRooms() { roomsCode().catch(() => {}); prefetchLater(['rooms.json', 'rooms.bin', 'rooms-light-small.webp', 'rooms-open-small.webp', 'rooms-pictures-small.bin', 'rooms-walk.json', 'rooms-walk.png'].map((name) => `./public/goodhope3d/${name}`)); }
+export function prefetchRooms() { const small = isStrong() ? '' : '-small'; roomsCode().catch(() => {}); prefetchLater(['rooms.json', 'rooms.bin', `rooms-light${small}.webp`, `rooms-open${small}.webp`, `rooms-pictures${small}.bin`, 'rooms-walk.json', 'rooms-walk.png'].map((name) => `./public/goodhope3d/${name}`)); }
