@@ -45,7 +45,7 @@ import { CONFIG, QUALITY } from './config.js';
 export async function startHero({ hero, page, onProgress = () => {}, onStatus = () => {}, onLost = () => {} }) {
   const stage = hero.querySelector('#stage');
   const { renderer, scene, camera, setShare, onResize, onEmpty } = createScene(stage);
-  let lost = false; renderer.domElement.addEventListener('webglcontextlost', () => { lost = true; renderer.setAnimationLoop(null); onLost(); }); freeWhenLeft(renderer);
+  let lost = false; renderer.domElement.addEventListener('webglcontextlost', (e) => { lost = true; renderer.setAnimationLoop(null); onLost(e.statusMessage); }); freeWhenLeft(renderer);
   onDownload((share) => onProgress(share * 0.85));
   const lights = setupLighting(scene, renderer);
   const ground = createGround(lights.sunDir);

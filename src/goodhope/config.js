@@ -1,7 +1,7 @@
 // Settings of the Good Hope Flats 3D model. The shared modules in src/hero read them too: the import map in
 // good-hope-flats.html sends their './config.js' here. Metres; x runs along the front of the building from its left
 // corner, y is up, z points from the building to the road (the front wall is z = 0).
-import { getTier, isLean } from '../hero/tier.js';
+import { getTier, isComputer, isLean } from '../hero/tier.js';
 
 // 'ultra' | 'high' | 'mid' | 'low', chosen by a short test of the graphics card (see src/hero/tier.js); ?tier=low forces one.
 export const TIER = getTier();
@@ -14,8 +14,8 @@ export const QUALITY = {
   mid: { pixelRatio: 2, maxPixels: 2.6e6, calm: 30, msaa: 4, bloom: false, fine: true, shadows: true, softShadows: [4, 2, 2.5], shadowMapSize: 3072, nearTrees: 200, fullPictures: true, ahead: true, plants: 0.5, grass: 24000, lawn: [1800, 5, 27, 1], tufts: 1, moving: 1024, reach: 300 },
   low: { pixelRatio: 2.25, maxPixels: 2.2e6, calm: 30, msaa: 4, bloom: false, fine: false, shadows: true, shadowMapSize: 2048, nearTrees: 220, treePx: 64, fullPictures: false, plants: 0.36, grass: 12000, lawn: [1900, 4.5, 23, 1], tufts: 1, moving: 768, reach: 240 },
 }[TIER];
-// for phones that could not hold the model in their memory (see `markStart` in src/hero/tier.js): blurrier, and only the nearest trees are real
-if (isLean()) Object.assign(QUALITY, { pixelRatio: 1.5, maxPixels: 1.2e6, msaa: 2, nearTrees: 36, plants: 0.25, grass: 6000, lawn: null, tufts: 0.6 });
+// The safest one, after a device has stopped the model (src/hero/tier.js), phones with little memory for instance: blurrier, and only the nearest trees are real. together = shader programs that may be translated at the same time (src/hero/prepare.js).
+if (isLean()) Object.assign(QUALITY, { pixelRatio: 1.5, maxPixels: isComputer ? 2.2e6 : 1.2e6, msaa: isComputer ? 4 : 2, together: 2, nearTrees: 36, plants: 0.25, grass: 6000, lawn: null, tufts: 0.6 });
 
 export const LOOKS = {}, LOOK_NAME = 'day', DESKTOP_ZOOM = 1;
 export const isNarrowView = () => innerHeight >= innerWidth; // = (orientation: portrait), like the first picture

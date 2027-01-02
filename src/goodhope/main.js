@@ -1,6 +1,6 @@
 import { begun, renew } from '../hero/fresh.js';
 import { bindNav } from '../hero/nav.js';
-import { allowedAgain, hasWebGL2, markStart, pickTier, restartAfterLoss, tooOld, wasLost, watchLine } from '../hero/tier.js';
+import { SWITCHED_OFF, allowedAgain, hadCard, hasWebGL2, markStart, nowLive, pickTier, restartAfterLoss, smallPrint, tooOld, tryAgain, wasLost, watchLine } from '../hero/tier.js';
 import { VIEWS, createDock } from './dock.js';
 
 /**
@@ -36,14 +36,14 @@ function offer(action, run) {
   loader.querySelector('.loader__action')?.remove(); if (!action) return;
   const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn--sand loader__action', textContent: action }); b.addEventListener('click', () => { asked = true; b.remove(); run(); }); text.after(b);
 }
-/** Keep the pictures. `action` adds a button that starts the live model. */
-function stayStill(message, action, run = start) { hero.classList.remove('is-loading'); hero.classList.add('is-static'); text.textContent = message; show(); offer(action, run); }
+/** Keep the pictures. `action` adds a button that starts the live model. `why`: with the small print. */
+function stayStill(message, action, run = start, why = false) { hero.classList.remove('is-loading'); hero.classList.add('is-static'); text.textContent = message; show(); offer(action, run); smallPrint(text.parentNode, why); }
 
-const STOPPED = ['The live 3D model was stopped by the device. You are seeing pictures of it.', 'Show it again', () => location.reload()];
+const STOPPED = ['The live 3D model was stopped by the device. You are seeing pictures of it.', 'Show it again', tryAgain, true];
 /** The browser has taken the graphics card away: the pictures come back, and the model by itself if that makes sense (see tier.js). */
-function lost() {
-  app = null; loader.classList.remove('is-done'); Object.assign(book, { mode: 'outside', view: 'front', room: null });
-  if (restartAfterLoss(hero, () => stayStill(...STOPPED))) stayStill('The live 3D model is starting again…'); else stayStill(...STOPPED);
+function lost(reason) {
+  const why = `${app ? 'on screen' : 'starting'}, ${Math.round(performance.now() / 1000)} s${reason ? `: ${reason}` : ''}`; app = null; loader.classList.remove('is-done'); Object.assign(book, { mode: 'outside', view: 'front', room: null });
+  if (restartAfterLoss(hero, () => stayStill(...STOPPED), why)) stayStill('The live 3D model is starting again…'); else stayStill(...STOPPED);
 }
 
 async function start() {
@@ -51,22 +51,23 @@ async function start() {
   try {
     pickTier(); running = markStart(); const { prefetchModel } = await import('./downloads.js'); prefetchModel(); // the model's files download alongside its code
     const { startGoodHope } = await import('./app.js');
-    const live = await startGoodHope({ hero, dock, onProgress: (p) => { arrived(p >= 0.85); if (p > shown) fill.style.width = `${Math.round((shown = p) * 100)}%`; }, onStatus: (msg) => { if (!gone) text.textContent = msg; }, onLost: () => { gone = true; arrived(true); running(); lost(); } }); if (gone) return;
+    const live = await startGoodHope({ hero, dock, onProgress: (p) => { arrived(p >= 0.85); if (p > shown) fill.style.width = `${Math.round((shown = p) * 100)}%`; }, onStatus: (msg) => { if (!gone) text.textContent = msg; }, onLost: (reason) => { gone = true; arrived(true); running(); lost(reason); } }); if (gone) return;
     app = live; app.complete.then(() => setTimeout(running, 8000));
-    const open = () => { app = live; live.perf.setPaused(false); hero.dataset.mode = 'outside'; dock.set({ mode: 'outside', view: 'front', room: null, flat: 0 }); hero.classList.remove('is-loading', 'is-static'); loader.classList.add('is-done'); };
+    const open = () => { app = live; live.perf.setPaused(false); hero.dataset.mode = 'outside'; dock.set({ mode: 'outside', view: 'front', room: null, flat: 0 }); hero.classList.remove('is-loading', 'is-static'); loader.classList.add('is-done'); nowLive(); };
     if (live.slow && !asked) { app = null; live.perf.setPaused(true); stayStill('The live 3D model is too slow on this device. You are seeing pictures of it.', 'Show 3D anyway', open); } else open();
-  } catch (err) { console.error(err); arrived(true); if (gone) return; app = null; if (tooOld(err)) decide(false); else { stayStill('The 3D model could not be loaded.', 'Try again', () => location.reload()); renew(); } }
+  } catch (err) { console.error(err); arrived(true); if (gone) return; app = null; if (tooOld(err)) decide(false, true); else { stayStill('The 3D model could not be loaded.', 'Try again', () => location.reload()); renew(); } }
 }
 
 const saveData = navigator.connection?.saveData === true || matchMedia('(prefers-reduced-data: reduce)').matches;
-/** `able`: the browser can show the live model. */
-function decide(able) {
-  if (!able) stayStill('Interactive 3D is not available in this browser.');
+/** `able`: the browser can show the live model. `old`: it is too old for it. */
+function decide(able, old = false) {
+  if (!able) stayStill(!old && hadCard() ? SWITCHED_OFF : 'Interactive 3D is not available in this browser.', '', start, !old);
   else if (want3d === 'off' || (saveData && want3d === null)) stayStill(saveData ? 'Data saver is on. You are seeing pictures of the model.' : 'You are seeing pictures of the model.', 'Load 3D model');
   else {
     const tier = pickTier(); if (params.has('debug')) console.info('Quality tier', tier);
-    if (tier.tooSlow && want3d === null) stayStill(`${tier.weak ? 'The live 3D model is too much for this device' : 'This device has no 3D graphics acceleration'}. You are seeing pictures of the model.`, 'Load 3D anyway'); else start();
+    if (tier.stopped && want3d === null) stayStill(...STOPPED); else if (tier.off && want3d === null) stayStill(SWITCHED_OFF, 'Load 3D anyway', start, true);
+    else if (tier.tooSlow && want3d === null) stayStill(`${tier.weak ? 'The live 3D model is too much for this device' : 'This device has no 3D graphics acceleration'}. You are seeing pictures of the model.`, 'Load 3D anyway'); else start();
   }
 }
-const able = hasWebGL2(); if (able || !wasLost()) decide(able); else { stayStill('Your browser has paused 3D for a few minutes. Reload the page to see the model sooner.'); allowedAgain().then(decide); }
+const able = hasWebGL2(); if (able || !wasLost()) decide(able); else { stayStill('Your browser has paused 3D for a few minutes. Reload the page to see the model sooner.', '', start, true); allowedAgain().then((able) => decide(able)); }
 begun();
