@@ -1,5 +1,5 @@
 // Central tuning for the hero scene. World units are metres; site centre ≈ (15, 0, 0).
-import { getTier, isLean } from './tier.js';
+import { getTier, isComputer, isLean } from './tier.js';
 import { LIVE } from './prefetch.js';
 
 // 'ultra' | 'high' | 'mid' | 'low' — chosen by a GPU benchmark before this file loads (see tier.js).
@@ -17,7 +17,8 @@ export const QUALITY = {
   mid: { pixelRatio: 2, maxPixels: 2.6e6, calm: 30, msaa: 4, packed: true, bloom: false, fine: true, shadows: true, softShadows: [4, 2, 2.5], shadowMapSize: [4608, 2048], cars: 4, tufts: 2400, lawn: [1800, 5, 28, 1], nearPeople: 27, nearTrees: 130, hillTrees: 0.6, fullPictures: true },
   low: { pixelRatio: 2.5, maxPixels: 2.6e6, calm: 30, msaa: 4, packed: true, bloom: false, fine: false, shadows: true, shadowMapSize: [3072, 1360], cars: 3, tufts: 0, lawn: [2000, 4.5, 24, 1], nearPeople: 13, nearTrees: 330, treesLater: true, hillTrees: 0.3, treePx: 64, fullPictures: false },
 }[TIER];
-if (isLean()) Object.assign(QUALITY, { pixelRatio: 1.5, maxPixels: 1.2e6, msaa: 2, nearPeople: 0, nearTrees: 0, treesLater: false, lawn: null });
+// The safest one, after a device has stopped the model (tier.js): blurrier, trees are photographs only. together = shader programs that may be translated at the same time (prepare.js).
+if (isLean()) Object.assign(QUALITY, { pixelRatio: 1.5, maxPixels: isComputer ? 2.2e6 : 1.2e6, msaa: isComputer ? 4 : 2, together: 2, nearPeople: 0, nearTrees: 0, treesLater: false, lawn: null });
 
 // ---------- light, sky and colour ----------
 // Late afternoon, as in the design pictures: low warm sun from the south-west behind the camera, blue sky with golden clouds.

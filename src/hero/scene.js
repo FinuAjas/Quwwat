@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG, QUALITY } from './config.js';
+import { power } from './tier.js';
 
 /** Fit the camera's projection to a w × h frame (also used to render the poster stills at fixed sizes). */
 export function frameCamera(camera, w, h) {
@@ -18,7 +19,8 @@ export function frameCamera(camera, w, h) {
 /** Creates renderer, scene and camera inside `container` and keeps them sized to it. */
 export function createScene(container) {
   // the scene is drawn into a picture with smooth edges first (post.js): the canvas only shows it and needs neither those nor a depth
-  const renderer = new THREE.WebGLRenderer({ antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+  const options = { antialias: false, depth: false, stencil: false }; let renderer;
+  try { renderer = new THREE.WebGLRenderer({ ...options, powerPreference: power() }); } catch { renderer = new THREE.WebGLRenderer(options); } // where there are two graphics cards and one is not to be had, the other one
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping; // the film curve is part of the last pass (post.js), which also reads the exposure from here
   renderer.toneMappingExposure = CONFIG.exposure;

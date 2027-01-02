@@ -227,6 +227,9 @@ function installSoftShadows() {
   const soft = ([around, close, reach], width = 2 * Math.ceil(2 * reach) + 2, gap = (CONFIG.shadows.gap ?? 0.0004).toFixed(6), high = 'softFar') => /* glsl */`
 	${cells}
 	float softFar( float cone ) { return smoothstep( 1.5, 4.0, cone ); } // does a thing belong to the far layer, if it blurs over this many dots?
+	// How many of all dots this pixel looks at, when it begins with the one numbered own and takes every n-th. All loops below count up to this number one by one, and none
+	// skips a turn: that way nobody, the translator in the graphics driver included, can take them for endless.
+	int softTurns( int all, int own, int n ) { return clamp( ( all - own + n - 1 ) / n, 0, ( all + 2 ) / 3 ); }
 	// Every pixel looks at the same dots of the shadow map, a grid that is fixed to the map, and gives each a weight that changes smoothly with its
 	// distance. So neither the dots nor the grid show up on a plain wall, nothing is grainy, and nothing crawls when the camera moves.
 	float softShadow( sampler2D map, vec2 mapSize, float packed, vec3 coord, bool asked ) {
@@ -246,14 +249,16 @@ function installSoftShadows() {
 		// what the near layer does behind a leaf is taken from the dots around it.
 		vec3 found = vec3( 0.0 ); vec4 near = vec4( 0.0 ), nearLean = vec4( 0.0 ), lean = vec4( 0.0 );
 		if ( asked ) for ( int pass = 0; pass < 2; pass ++ ) {
+			int side = pass > 0 ? ${2 * close} : ${2 * around}, turns = softTurns( side * side, own, n );
 			float gap = pass > 0 ? 1.0 : max( 1.0, floor( maxR * ${(0.6 / (around - 1)).toFixed(4)} ) ), far = gap * ( pass > 0 ? ${(close - 1).toFixed(1)} : ${(around - 1).toFixed(1)} ); vec2 first = floor( at / gap );
-			for ( int i = own, side = pass > 0 ? ${2 * close} : ${2 * around}; i < side * side; i += n ) {
-				vec2 spot = ( first + vec2( float( i % side ), float( i / side ) ) - float( side / 2 - 1 ) ) * gap, o = spot - at;
+			for ( int turn = 0; turn < turns; turn ++ ) {
+				int i = own + turn * n; vec2 spot = ( first + vec2( float( i % side ), float( i / side ) ) - float( side / 2 - 1 ) ) * gap, o = spot - at;
 				float away = length( o ), w = clamp( ( far - away ) / gap , 0.0, 1.0 ), k = pass > 0 ? max( 1.0 - away * away / ${(Math.min(2.68, close - 0.05) ** 2).toFixed(3)}, 0.0 ) : 0.0;
-				if ( w + k <= 0.0 ) continue;
-				float above = z + clamp( dot( slope, o ), -0.02, 0.02 ) - margin - unpackRGBAToDepth( texelFetch( map, ivec2( clamp( spot, vec2( 0.0 ), last ) ), 0 ) ), cone = above * spread, high = ${high}( cone );
-				vec2 low = ( 1.0 - high ) * vec2( step( -${gap}, above ), 1.0 ); if ( pass > 0 ) { near.xy += k * low; if ( k > 0.0 ) nearLean += vec4( o * low.x, o * low.y ); } else near.zw += w * low;
-				found.xy += w * high * clamp( cone - away + 1.5, 0.0, 1.0 ) * vec2( 1.0, above ); found.z += w * low.y; // only what lies inside the sun's cone counts
+				if ( w + k > 0.0 ) {
+					float above = z + clamp( dot( slope, o ), -0.02, 0.02 ) - margin - unpackRGBAToDepth( texelFetch( map, ivec2( clamp( spot, vec2( 0.0 ), last ) ), 0 ) ), cone = above * spread, high = ${high}( cone );
+					vec2 low = ( 1.0 - high ) * vec2( step( -${gap}, above ), 1.0 ); if ( pass > 0 ) { near.xy += k * low; if ( k > 0.0 ) nearLean += vec4( o * low.x, o * low.y ); } else near.zw += w * low;
+					found.xy += w * high * clamp( cone - away + 1.5, 0.0, 1.0 ) * vec2( 1.0, above ); found.z += w * low.y; // only what lies inside the sun's cone counts
+				}
 			}
 		}
 		found.xy = softShare( found.xy, cell ); found.z = softShare( found.zz, cell ).x; near = vec4( softShare( near.xy, cell ), softShare( near.zw, cell ) );
@@ -263,13 +268,14 @@ function installSoftShadows() {
 			float open = max( min( found.z * float( n ), 1.0 ), smoothstep( 0.42, 0.6, radius / maxR ) ); // 0: everything around is blocked. Full shade, no need to look closer
 			if ( open > 1e-3 ) {
 				// for a wide blur every second, fourth, … dot; the dots that the next wider grid leaves out fade away before it takes over
-				radius = max( radius * 1.22, pixel * 1.4 ); float level = max( 0.0, log2( radius / ${reach.toFixed(2)} ) ), gap = exp2( floor( level ) ), fade = 1.0 - fract( level ); vec2 first = floor( at / gap ); lit = vec2( 0.0 );
-				for ( int i = own; i < ${width * width}; i += n ) {
-					vec2 k = first + vec2( float( i % ${width} ), float( i / ${width} ) ) - ${(width / 2 - 1).toFixed(1)}, spot = k * gap, o = spot - at; float w = 1.0 - dot( o, o ) / ( radius * radius );
-					if ( w <= 0.0 ) continue;
-					vec2 odd = mod( k, 2.0 ); float part = odd.x + odd.y > 0.5 ? fade : 1.0;
-					float above = z + clamp( dot( slope, o ), -0.02, 0.02 ) - margin + ${gap} - unpackRGBAToDepth( texelFetch( map, ivec2( clamp( spot, vec2( 0.0 ), last ) ), 0 ) );
-					vec2 light = part * vec2( 1.0 - ${high}( above * spread ), 1.0 ); lit += w * light; lean += vec4( o * light.x, o * light.y );
+				radius = max( radius * 1.22, pixel * 1.4 ); float level = max( 0.0, log2( radius / ${reach.toFixed(2)} ) ), gap = exp2( floor( level ) ), fade = 1.0 - fract( level ); vec2 first = floor( at / gap ); int turns = softTurns( ${width * width}, own, n ); lit = vec2( 0.0 );
+				for ( int turn = 0; turn < turns; turn ++ ) {
+					int i = own + turn * n; vec2 k = first + vec2( float( i % ${width} ), float( i / ${width} ) ) - ${(width / 2 - 1).toFixed(1)}, spot = k * gap, o = spot - at; float w = 1.0 - dot( o, o ) / ( radius * radius );
+					if ( w > 0.0 ) {
+						vec2 odd = mod( k, 2.0 ); float part = odd.x + odd.y > 0.5 ? fade : 1.0;
+						float above = z + clamp( dot( slope, o ), -0.02, 0.02 ) - margin + ${gap} - unpackRGBAToDepth( texelFetch( map, ivec2( clamp( spot, vec2( 0.0 ), last ) ), 0 ) );
+						vec2 light = part * vec2( 1.0 - ${high}( above * spread ), 1.0 ); lit += w * light; lean += vec4( o * light.x, o * light.y );
+					}
 				}
 				lit.x *= open; lean.xy *= open;
 			}

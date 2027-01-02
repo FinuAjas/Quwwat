@@ -41,8 +41,8 @@ export function createPerformance({ renderer, container, camera, post, setShare,
   let beat = 1000 / 60, before = 0, watching = true; const gaps = [];
   function learn(gap) { if (gap > 2 && gap < 60) gaps.push(gap); if (gaps.length < 8) return; if (gaps.length > 24) gaps.shift(); let near = []; for (const a of gaps) { const same = gaps.filter((g) => Math.abs(g - a) < a * 0.08); if (same.length > near.length) near = same; } beat = clamp(near.reduce((a, g) => a + g, 0) / near.length, 4, 34); } // the most common one: work on the page makes some longer and the next ones shorter
   (function watch() { if (!watching) return; const now = performance.now(); if (before) learn(now - before); before = now; requestAnimationFrame(watch); }()); // while the model is on its way
-  const calm = () => rest > 30 && Boolean(QUALITY.calm);
-  const pace = () => (calm() ? 1000 / QUALITY.calm - 4 : TIER === 'ultra' ? 0 : 9); // ms between two pictures at least: very fast screens get every second one, and so do phones at rest, which keeps them cool
+  const calmly = () => rest > 30, calm = () => calmly() && Boolean(QUALITY.calm);
+  const pace = () => (calm() ? 1000 / QUALITY.calm - 4 : TIER === 'ultra' && !calmly() ? 0 : 9); // ms between two pictures at least: very fast screens get every second one (the strongest cards only once the view rests), and so do phones at rest, which keeps them cool
   const gap = () => beat * Math.max(1, Math.ceil(pace() / beat - 0.05));
 
   // ---- does the view move? ----

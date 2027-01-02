@@ -7,7 +7,9 @@ import { QUALITY } from './config.js';
  * Left alone, a program is translated for the graphics card when something is first drawn with it, and everything stands
  * still until that is done: on Windows up to half a second for each of the large ones, several seconds in all. Here they
  * are ordered as soon as the parts they belong to exist. The browser works on several at a time in the background, while
- * the rest of the model is still being downloaded; `ready` waits for the last one.
+ * the rest of the model is still being downloaded; `ready` waits for the last one. But never on all of them at once: every
+ * program that is being translated keeps a processor core busy and takes its share of memory, and with eighty of them together
+ * the graphics driver of some computers gives up, and the browser takes the model away. So the others wait in a queue.
  *
  * three.js builds a different program for the same material depending on where it draws to, on the lights, and on whether
  * something is cut open. So all of that has to be as it will be later: `order` for what is drawn into the picture
@@ -32,10 +34,23 @@ export function createPreparation({ renderer, scene, camera, post }) {
     const local = renderer.localClippingEnabled; renderer.localClippingEnabled = cut; if (cut) stage.add(probe); else stage.remove(probe);
     renderer.setRenderTarget(tiny); renderer.render(stage, eye); renderer.localClippingEnabled = local;
   }
-  function compile(list, target, within, cut) {
-    if (!list.length) return; const before = renderer.getRenderTarget(), local = renderer.localClippingEnabled, shadows = renderer.shadowMap.needsUpdate;
-    renderer.shadowMap.needsUpdate = false; planes(cut); renderer.localClippingEnabled = cut; renderer.setRenderTarget(target);
-    try { renderer.compile({ traverse: (fn) => list.forEach(fn), traverseVisible() {} }, camera, within); } finally { renderer.setRenderTarget(before); renderer.localClippingEnabled = local; renderer.shadowMap.needsUpdate = shadows; }
+  const queue = [], atOnce = QUALITY.together ?? THREE.MathUtils.clamp((navigator.hardwareConcurrency || 4) / 2, 3, 8); let next = 0;
+  const underWay = () => renderer.info.programs.reduce((n, p) => n + !p.isReady(), 0);
+  /** Goes on as soon as there is room. (Pages in the background may only look once a second: they order more at a time.) */
+  function work() {
+    next = 0;
+    while (queue.length && underWay() < atOnce * (document.hidden ? 4 : 1)) try { queue.shift()(); } catch (err) { console.warn('A shader program could not be prepared', err); } // it is tried once more when it is needed; the others must not wait for it
+    if (queue.length) next = setTimeout(work, 8);
+  }
+  /** `clear`: without haze. */
+  function compile(list, target, within, cut, clear = false) {
+    const groups = new Map(); for (const o of list) { const key = materials(o).map((m) => m?.uuid).join(); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(o); } // those that look the same share a program, as a rule
+    for (const group of groups.values()) queue.push(() => {
+      const before = renderer.getRenderTarget(), local = renderer.localClippingEnabled, shadows = renderer.shadowMap.needsUpdate, { fog } = scene;
+      renderer.shadowMap.needsUpdate = false; planes(cut); renderer.localClippingEnabled = cut; renderer.setRenderTarget(target); if (clear) scene.fog = null;
+      try { renderer.compile({ traverse: (fn) => group.forEach(fn), traverseVisible() {} }, camera, within); } finally { renderer.setRenderTarget(before); renderer.localClippingEnabled = local; renderer.shadowMap.needsUpdate = shadows; scene.fog = fog; }
+    });
+    if (!next) work();
   }
   /** What stands for `o` when it is drawn with another material. */
   const as = (o, material) => Object.create(o, { material: { value: material } });
@@ -75,16 +90,13 @@ export function createPreparation({ renderer, scene, camera, post }) {
     /** `objects`: groups or meshes. `within`: the scene they are drawn in, if it is not the main one. */
     order(objects, { cut = false, target = post.picture, within = scene } = {}) { const list = parts(objects); if (cut) { compile(list.filter(cutting), target, within, true); compile(list.filter((o) => !cutting(o)), target, within, false); } else compile(list, target, within, false); return api; },
     orderShadows(objects, { cut = false } = {}) {
-      const { fog } = scene; scene.fog = null; // shadow maps know no haze
-      try {
-        const list = parts(objects).filter((o) => o.castShadow).map((o) => { const m = materials(o)[0]; if (o.customDepthMaterial) o.customDepthMaterial.side = lit(m); return as(o, o.customDepthMaterial ?? depth(m, cut)); });
-        if (cut) { compile(list.filter(cutting), tiny, scene, true); compile(list.filter((o) => !cutting(o)), tiny, scene, false); } else compile(list, tiny, scene, false);
-      } finally { scene.fog = fog; }
+      const list = parts(objects).filter((o) => o.castShadow).map((o) => { const m = materials(o)[0]; if (o.customDepthMaterial) o.customDepthMaterial.side = lit(m); return as(o, o.customDepthMaterial ?? depth(m, cut)); });
+      if (cut) { compile(list.filter(cutting), tiny, scene, true, true); compile(list.filter((o) => !cutting(o)), tiny, scene, false, true); } else compile(list, tiny, scene, false, true); // shadow maps know no haze
       return api;
     },
     orderPasses() { for (const [pass, target] of post.passes) compile([pass.mesh], target, pass.mesh, false); return api; },
     /** Resolves when all programs that were ordered are there. */
-    ready: () => new Promise((done) => { const look = () => (renderer.info.programs.every((p) => p.isReady()) ? done() : setTimeout(look, 8)); look(); }),
+    ready: () => new Promise((done) => { const look = () => (!queue.length && renderer.info.programs.every((p) => p.isReady()) ? done() : setTimeout(look, 8)); look(); }),
     /** Puts pictures and parts into the graphics card's memory, a few at a time (see `createBreath`). Their programs should be ready. When somebody is waiting it stops: the first real picture does the rest. */
     async warm(objects, { cut = false, pictures = [], breathe }) {
       for (const t of pictures) { if (breathe.hurried) return; if (t?.isTexture && t.image) await hand(t, breathe); await breathe(); }

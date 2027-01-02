@@ -39,7 +39,7 @@ function siteHeight() {
 export async function startGoodHope({ hero, dock = null, onProgress = () => {}, onStatus = () => {}, onLost = () => {} }) {
   const stage = hero.querySelector('#stage');
   const { renderer, scene, camera, setShare, onResize, onEmpty } = createScene(stage);
-  let lost = false, leave = () => {}; renderer.domElement.addEventListener('webglcontextlost', () => { lost = true; renderer.setAnimationLoop(null); leave(); onLost(); }); freeWhenLeft(renderer);
+  let lost = false, leave = () => {}; renderer.domElement.addEventListener('webglcontextlost', (e) => { lost = true; renderer.setAnimationLoop(null); leave(); onLost(e.statusMessage); }); freeWhenLeft(renderer);
   onDownload((share) => onProgress(share * 0.85));
   const lights = setupLighting(scene, renderer); lights.sunLight = lights.sun.color.clone().multiplyScalar(lights.sun.intensity / Math.PI); // shared by plants, grass and people
   const post = createPost(renderer, scene, camera);

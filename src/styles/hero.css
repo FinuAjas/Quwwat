@@ -99,9 +99,11 @@ button { font: inherit; color: inherit; }
   padding: 14px 22px; border-radius: 16px; background: var(--glass-strong); backdrop-filter: blur(8px); }
 .loader__bar { width: 220px; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .15); overflow: hidden; }
 .loader__bar i { display: block; height: 100%; width: 0; background: var(--sand); transition: width .2s; }
-.loader p { margin: 0; font-size: 13px; letter-spacing: .12em; color: var(--ink-soft); text-align: center; }
-.hero:not(.hero--flats) .loader p { max-width: 43em; text-wrap: balance; } /* clear of the name on the left */
+.loader p { margin: 0; font-size: 13px; letter-spacing: .12em; color: var(--ink-soft); text-align: center; text-wrap: balance; }
+.hero:not(.hero--flats) .loader p, .hero:not(.hero--flats) .loader__why { max-width: 468px; } /* clear of the name on the left */
 .loader__action { border: 0; cursor: pointer; padding: 9px 18px; font-size: 14px; }
+.loader__why { max-width: 520px; font-size: 11px; line-height: 1.45; letter-spacing: .02em; color: var(--ink-soft); opacity: .75; text-align: center; text-wrap: balance; overflow-wrap: anywhere; } /* what is known about a stop (tier.js) */
+.hero:not(.is-static) .loader__why { display: none; }
 /* 3D controls only make sense once the scene is running */
 .hero.is-loading .shots, .hero.is-loading .map-controls, .hero.is-static .shots, .hero.is-static .map-controls { visibility: hidden; }
 .hero.is-static .loader__bar { display: none; }
