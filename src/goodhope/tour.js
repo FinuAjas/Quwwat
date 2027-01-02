@@ -4,6 +4,7 @@ import { DEPTH, FLATS, LOBBY, roomAt } from './plan.js';
 import { WALK, opened, outsideView, roomView, roomViews } from './views.js';
 import { loadMap } from './walkmap.js';
 import { shadeInView } from './eyes.js';
+import { renew } from '../hero/fresh.js';
 
 /**
  * Where the visitor is, and what that changes: `outside` (turning round the building), `walk` (on foot around it),
@@ -53,7 +54,7 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
   /** The furnished floor; false if it cannot be loaded. */
   async function need() {
     if (rooms) return true; onStatus('Loading the rooms…');
-    try { const [a, b] = await Promise.all([loadRooms(), loadMap('rooms-walk')]); rooms = a; roomMap = b; onMap(b); onStatus(''); return true; } catch (err) { console.error(err); onStatus('The rooms could not be loaded. Please try again.', 7); return false; }
+    try { const [a, b] = await Promise.all([loadRooms(), loadMap('rooms-walk')]); rooms = a; roomMap = b; onMap(b); onStatus(''); return true; } catch (err) { console.error(err); onStatus('The rooms could not be loaded. Please try again.', 7); renew(); return false; } // renew: the site was updated while this page was open, and the new rooms do not fit the old page
   }
   const blocked = (x, z) => (traffic.covers(x, z) ? 1 : 0) | (people.covers(x, z) ? 2 : 0), onFoot = { ...map, blocked }; // what moves on the plot is not in the map
   const still = () => gone; // a newer wish has come in meanwhile: then nothing may change any more, also not behind the veil

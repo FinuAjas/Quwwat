@@ -1,5 +1,6 @@
+import { begun, renew } from './fresh.js';
 import { bindPage } from './page.js';
-import { allowedAgain, hasWebGL2, markStart, pickTier, restartAfterLoss, wasLost, watchLine } from './tier.js';
+import { allowedAgain, hasWebGL2, markStart, pickTier, restartAfterLoss, tooOld, wasLost, watchLine } from './tier.js';
 import { prefetchHero } from './prefetch.js';
 
 /**
@@ -73,7 +74,7 @@ async function start() {
     else { if (app.slow) app.begin(); open(); }
   } catch (err) {
     console.error(err); arrived(true); if (gone) return;
-    showStatic('The 3D model could not be loaded.', 'Try again', () => location.reload());
+    if (tooOld(err)) decide(false); else { showStatic('The 3D model could not be loaded.', 'Try again', () => location.reload()); renew(); }
   }
 }
 
@@ -92,3 +93,4 @@ function decide(able) {
 const able = hasWebGL2();
 if (able || !wasLost()) decide(able);
 else { showStatic('Your browser has paused 3D for a few minutes. Reload the page to see the model sooner.'); allowedAgain().then(decide); }
+begun();

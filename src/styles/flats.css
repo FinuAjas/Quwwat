@@ -123,7 +123,7 @@
 @media (max-width: 560px), (max-width: 760px) and (min-height: 481px) { /* a phone held upright */
   .hero--flats { min-height: 530px; } /* small ones show little more than that between the browser's own bars */
   .hero--flats .hero__vignette { background: linear-gradient(180deg, rgba(8, 14, 9, .66) 0%, transparent 22%, transparent 50%, rgba(8, 14, 9, .74) 100%); }
-  .hero--flats .hero__copy { left: 18px; right: 18px; bottom: 194px; }
+  .hero--flats .hero__copy { left: 18px; right: 18px; bottom: 204px; }
   .hero--flats .hero__logo { height: 104px; }
   .hero--flats .hero__lead { font-size: 15px; margin-top: 10px; }
   .hero--flats .map-controls { top: 88px; right: 12px; }
@@ -135,7 +135,7 @@
   .dock .shot { width: 112px; height: 76px; }
   .minimap { left: auto; right: 14px; top: auto; bottom: 116px; width: 142px; padding: 9px; }
   .minimap h2, .where .plan, .where__all, .where .stack > div > span, .look p { display: none; }
-  .where, .look { left: 12px; right: 12px; top: auto; bottom: 194px; width: auto; padding: 11px 12px; }
+  .where, .look { left: 12px; right: 12px; top: auto; bottom: 198px; width: auto; padding: 11px 12px; }
   .where h2 { margin-bottom: 9px; }
   .where .stack { grid-template-columns: 5fr 4fr; gap: 14px; margin-top: 0; }
   .where .seg, .look .seg { gap: 5px; }

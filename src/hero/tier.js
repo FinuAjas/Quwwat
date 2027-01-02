@@ -12,6 +12,8 @@
  *  - Devices with no graphics acceleration (software rendering) are flagged `tooSlow`: main.js keeps the poster
  *    for them and offers the 3D scene behind a button, because it would crawl or crash the tab.
  */
+import { typed } from './fresh.js';
+
 const TIERS = ['ultra', 'high', 'mid', 'low'];
 const STORE_KEY = 'mc-hero-tier-v3';
 // Median milliseconds for one benchmark batch (see `benchmark`) that ultra, high and mid may take; slower than that = low.
@@ -29,6 +31,9 @@ let chosen = TIERS.includes(forced) ? forced : null, lean = new URLSearchParams(
 export const getTier = () => chosen ?? fallback;
 /** The model has to do without what needs the most memory: this phone could not hold it (see `markStart`). Try it with ?tier=low&lean. */
 export const isLean = () => lean;
+
+/** Older browsers (Safari before 16.4) do not know import maps: for them nothing goes by the name `three`, and trying again is of no use. `err` = what importing the scene failed with. */
+export const tooOld = (err) => /specifier|not resolve/i.test(err?.message);
 
 /** What the browser calls the graphics card behind `gl`. */
 const nameOf = (gl) => { const dbg = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); };
@@ -165,7 +170,7 @@ export async function allowedAgain() { while (wasLost()) { await new Promise((do
  * They also do (`ask` is called) once something is typed into the enquiry form further down: loading the page again would throw it away.
  */
 export function restartAfterLoss(hero, ask) {
-  const typed = () => [...document.querySelectorAll('form input, form textarea')].some((f) => f.value !== f.defaultValue), again = () => { if (typed()) ask(); else location.reload(); };
+  const again = () => { if (typed()) ask(); else location.reload(); };
   const inView = () => new IntersectionObserver((seen, watch) => { if (seen.some((e) => e.isIntersecting)) { watch.disconnect(); again(); } }, { threshold: 0.2 }).observe(hero); // somebody who reads further down is not disturbed
   if (hero.classList.contains('is-static')) return false; // the model was ready, but too slow to be shown
   if (left) { inView(); return true; } // pages that were left draw nothing, so this waits until the visitor is back

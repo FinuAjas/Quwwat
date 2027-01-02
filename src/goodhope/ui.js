@@ -48,7 +48,7 @@ export function createUi({ hero, stage, app, dock }) {
   let taken = []; const measure = () => {
     const o = stage.getBoundingClientRect(), pin = pins.find((p) => !p.flat)?.el, foot = pin ? pin.offsetHeight - pin.firstElementChild.offsetHeight : 36;
     taken = [where, look, here, controls, bar, down, ...(hero.dataset.mode === 'outside' ? title : []), ...(document.fullscreenElement ? [] : header)].filter((el) => el.offsetParent !== null && el.offsetWidth && getComputedStyle(el).visibility !== 'hidden').map((el) => {
-      const b = box(el), up = header.includes(el) ? 0 : o.top; /* the header does not move with the page, and the model is at the top of it */ return { left: b.left - o.left, right: b.right - o.left, top: b.top - up + (el === bar ? foot : 0), bottom: b.bottom - up };
+      const b = box(el), up = header.includes(el) ? 0 : o.top; /* the header does not move with the page, and the model is at the top of it */ return { left: b.left - o.left, right: b.right - o.left, top: b.top - up, bottom: b.bottom - up, foot: el === bar ? foot : 0 };
     });
   };
   // Two labels in the same place move aside, each as far as its stem reaches; where that is not enough, only the nearer one stays.
@@ -64,12 +64,21 @@ export function createUi({ hero, stage, app, dock }) {
       const left = push(a, -s * lack / 2), right = push(b, s * lack / 2); if (left) push(b, -left); if (right) push(a, -right);
     }
   }
+  const beside = (p, y, b) => y - p.high + p.tall > b.top && y - p.high < b.bottom + 3; // are the words of `p` at the height of this box?
+  /** Would the label of `p` lie over this box of `taken`? Its words must not, and neither its stem and dot. */
+  const meets = (p, x, y) => (b) => (beside(p, y, b) && x + p.dx + p.half + 6 > b.left && x + p.dx - p.half - 6 < b.right) || (!b.foot && x > b.left - 9 && x < b.right + 9 && y > b.top && y - p.high < b.bottom);
   function placePins() {
     const [w, h] = size(); shown.length = 0; for (const p of pins) {
       v.copy(p.at).project(camera); const on = v.z < 1 && Math.abs(v.x) < 1.02 && v.y < 1.0 && v.y > -1.02 && p.when(camera.position); if (on !== p.shown) { p.shown = on; p.el.classList.toggle('is-hidden', !on); p.el.tabIndex = on ? 0 : -1; }
-      if (!on) continue; const x = Math.round((v.x * 0.5 + 0.5) * w * 2) / 2, y = Math.round((0.5 - v.y * 0.5) * h * 2) / 2, m = p.flat ? 14 : 60, under = (!p.flat && (x < 9 || x > w - 9)) || taken.some((b) => x > b.left - m && x < b.right + m && y > b.top && y < b.bottom + (p.flat ? 0 : 70)); if (under !== p.under) { p.under = under; p.el.classList.toggle('is-under', under); } if (x !== p.x || y !== p.y) { p.x = x; p.y = y; p.el.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, ${p.flat ? '-50%' : '-100%'})`; }
-      if (p.flat || under) continue; const label = p.el.firstElementChild, half = p.half ||= label.offsetWidth / 2, most = Math.max(0, half - 3); p.tall ||= label.offsetHeight; p.far = v.z;
-      p.lo = clamp(half + 8 - x, -most, most); p.hi = Math.max(p.lo, clamp(w - half - 8 - x, -most, most)); p.dx = clamp(0, p.lo, p.hi); shown.push(p); // at the edge of the screen the label moves in, its stem stays
+      if (!on) continue; const x = Math.round((v.x * 0.5 + 0.5) * w * 2) / 2, y = Math.round((0.5 - v.y * 0.5) * h * 2) / 2;
+      if (!p.flat) {
+        const label = p.el.firstElementChild, half = p.half ||= label.offsetWidth / 2, most = Math.max(0, half - 3); p.tall ||= label.offsetHeight; p.high ||= p.el.offsetHeight; p.far = v.z;
+        p.lo = clamp(half + 8 - x, -most, most); p.hi = Math.max(p.lo, clamp(w - half - 8 - x, -most, most)); p.dx = clamp(0, p.lo, p.hi); // at the edge of the screen the label moves in, its stem stays
+      }
+      const under = p.flat ? taken.some((b) => x > b.left - 14 && x < b.right + 14 && y > b.top + b.foot && y < b.bottom) : x < 9 || x > w - 9 || taken.some(meets(p, x, y)); if (under !== p.under) { p.under = under; p.el.classList.toggle('is-under', under); } if (x !== p.x || y !== p.y) { p.x = x; p.y = y; p.el.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, ${p.flat ? '-50%' : '-100%'})`; }
+      if (p.flat || under) continue;
+      for (const b of taken) if (beside(p, y, b)) { if (b.left > x) p.hi = Math.min(p.hi, b.left - p.half - 2 - x); else p.lo = Math.max(p.lo, b.right + p.half + 2 - x); } // when it makes room for another one, it stops there as well
+      shown.push(p);
     }
     spread(); for (const p of shown) { const dx = Math.round(p.dx); if (dx !== p.was) { p.was = dx; p.el.firstElementChild.style.transform = dx ? `translateX(${dx}px)` : ''; } }
   }

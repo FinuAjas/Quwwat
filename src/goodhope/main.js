@@ -1,5 +1,6 @@
+import { begun, renew } from '../hero/fresh.js';
 import { bindNav } from '../hero/nav.js';
-import { allowedAgain, hasWebGL2, markStart, pickTier, restartAfterLoss, wasLost, watchLine } from '../hero/tier.js';
+import { allowedAgain, hasWebGL2, markStart, pickTier, restartAfterLoss, tooOld, wasLost, watchLine } from '../hero/tier.js';
 import { VIEWS, createDock } from './dock.js';
 
 /**
@@ -54,7 +55,7 @@ async function start() {
     app = live; app.complete.then(() => setTimeout(running, 8000));
     const open = () => { app = live; live.perf.setPaused(false); hero.dataset.mode = 'outside'; dock.set({ mode: 'outside', view: 'front', room: null, flat: 0 }); hero.classList.remove('is-loading', 'is-static'); loader.classList.add('is-done'); };
     if (live.slow && !asked) { app = null; live.perf.setPaused(true); stayStill('The live 3D model is too slow on this device. You are seeing pictures of it.', 'Show 3D anyway', open); } else open();
-  } catch (err) { console.error(err); arrived(true); if (gone) return; app = null; stayStill('The 3D model could not be loaded.', 'Try again', () => location.reload()); }
+  } catch (err) { console.error(err); arrived(true); if (gone) return; app = null; if (tooOld(err)) decide(false); else { stayStill('The 3D model could not be loaded.', 'Try again', () => location.reload()); renew(); } }
 }
 
 const saveData = navigator.connection?.saveData === true || matchMedia('(prefers-reduced-data: reduce)').matches;
@@ -68,3 +69,4 @@ function decide(able) {
   }
 }
 const able = hasWebGL2(); if (able || !wasLost()) decide(able); else { stayStill('Your browser has paused 3D for a few minutes. Reload the page to see the model sooner.'); allowedAgain().then(decide); }
+begun();

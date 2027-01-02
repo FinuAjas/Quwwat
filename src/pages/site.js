@@ -1,3 +1,4 @@
+import { begun } from '../hero/fresh.js';
 import { bindNav } from '../hero/nav.js';
 
 /** Behaviour for the content below the hero, the project pages and the About / Contact pages:
@@ -111,3 +112,4 @@ if (form) {
     status.hidden = false; status.scrollIntoView({ block: 'nearest' }); // the button may have been at the very bottom of the screen
   });
 }
+if (!hasHero) begun(); // beside a model only its script counts
