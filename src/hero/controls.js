@@ -78,7 +78,7 @@ export function createCameraRig(camera, dom, heightAt, obstacles) {
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) dom.addEventListener(type, (e) => { fingers.delete(e.pointerId); span = 0; });
 
   // ---------- zoom ----------
-  let left = 0, pace = 10; // what is left of the zoom (logarithm of the factor), and how quickly it is done (share per second)
+  let left = 0, pace = 10, lastZoom = 0; // what is left of the zoom (logarithm of the factor), and how quickly it is done (share per second)
   const fixed = new THREE.Vector3(), way = new THREE.Vector3(), seen = new THREE.Vector3();
   const onSite = ({ x, z }) => x > c.panBounds.minX && x < c.panBounds.maxX && z > c.panBounds.minZ && z < c.panBounds.maxZ;
   /**
@@ -87,10 +87,10 @@ export function createCameraRig(camera, dom, heightAt, obstacles) {
    */
   function zoomBy(factor, x, y, speed = 10) {
     if (intro) return;
-    const now = performance.now(), p = camera.position, t = controls.target;
+    const now = performance.now(), p = camera.position, t = controls.target, flying = !!tween;
     cancelTween(); lift = 0; controls.autoRotate = false; // the height gained above a roof is kept
-    if (now - lastInput > 200) emit('userstart');
-    lastInput = now; pace = speed;
+    if (flying || now - lastZoom > 200) emit('userstart'); // once for a turn of the wheel, and whenever it breaks off a flight
+    lastInput = lastZoom = now; pace = speed;
     if (factor < 1 && obstacles.hit(p, way.subVectors(t, p).normalize(), c.maxDistance, seen) && onSite(seen)) t.copy(p).addScaledVector(way, Math.max(c.minDistance, seen.distanceTo(p)));
     fixed.copy(t);
     if (x !== undefined) {
@@ -251,6 +251,8 @@ export function createCameraRig(camera, dom, heightAt, obstacles) {
     update,
     /** Does the view only turn slowly by itself? */
     get drifts() { return controls.autoRotate && !tween && !intro; },
+    /** On the way to a view? */
+    get flying() { return !!(tween || intro); },
     flyTo,
     /** Target and position of a preset on this screen. */
     preset: presetFor,

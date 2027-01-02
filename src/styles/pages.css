@@ -207,6 +207,7 @@ main .section:not(.section--dark) .btn--sand:hover { background: #333a31; }
 .wa:hover { transform: scale(1.06); }
 .wa.is-away { opacity: 0; visibility: hidden; transform: translateY(8px); }
 .wa img { display: block; }
+.wa, .ctl--wa { forced-color-adjust: none; } /* in high contrast mode the white sign would stand on white */
 
 /* back to top */
 .to-top { position: fixed; z-index: 15; right: calc(var(--gutter) + 66px); bottom: 29px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 2px;
@@ -243,4 +244,16 @@ main .section:not(.section--dark) .btn--sand:hover { background: #333a31; }
   html { scroll-behavior: auto; }
   .js .reveal { opacity: 1; transform: none; }
   .banner__inner > * { animation: none !important; }
+}
+
+/* ---------- on paper, also "Save as PDF": a picture in place of the model, no buttons, and all there is to read, also what nobody has scrolled to yet ---------- */
+@media print {
+  .nav, .skip, .wa, .to-top, .loader__status, .hero > :not(.loader):not(.hero__copy) { display: none !important; }
+  .hero { height: 125mm !important; min-height: 0 !important; }
+  .hero .hero__copy { display: block !important; opacity: 1 !important; visibility: visible !important; top: auto !important; bottom: 8mm !important; }
+  .hero .loader { display: block !important; opacity: 1 !important; visibility: visible !important; transition: none !important; }
+  .js .reveal { opacity: 1 !important; transform: none !important; transition: none !important; animation: none !important; }
+  .hero, .banner, .section--dark, .footer { -webkit-print-color-adjust: exact; print-color-adjust: exact; } /* they have light letters: without their dark ground nothing would be left of them */
+  .section { padding: 10mm 0; } .footer { padding-top: 10mm; padding-bottom: 10mm; }
+  h2, h3 { break-after: avoid; } figure, img, .cta, .footer { break-inside: avoid; }
 }

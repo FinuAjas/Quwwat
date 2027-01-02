@@ -22,8 +22,9 @@ export function bindUI(rig, { hero }) {
   const needle = compass.querySelector('i');
   compass.setAttribute('role', 'button');
   compass.tabIndex = 0;
-  compass.addEventListener('click', () => rig.faceNorth());
-  compass.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); rig.faceNorth(); } });
+  const north = () => { setActiveShot(null); rig.faceNorth(); };
+  compass.addEventListener('click', north);
+  compass.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); north(); } });
   let lastDeg = NaN;
   rig.on('change', () => {
     const d = Math.round((rig.heading() * 180) / Math.PI * 10) / 10;

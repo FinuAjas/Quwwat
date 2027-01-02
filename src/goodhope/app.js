@@ -39,7 +39,7 @@ function siteHeight() {
 export async function startGoodHope({ hero, dock = null, onProgress = () => {}, onStatus = () => {}, onLost = () => {} }) {
   const stage = hero.querySelector('#stage');
   const { renderer, scene, camera, setShare, onResize, onEmpty } = createScene(stage);
-  let lost = false; renderer.domElement.addEventListener('webglcontextlost', () => { lost = true; renderer.setAnimationLoop(null); onLost(); }); freeWhenLeft(renderer);
+  let lost = false, leave = () => {}; renderer.domElement.addEventListener('webglcontextlost', () => { lost = true; renderer.setAnimationLoop(null); leave(); onLost(); }); freeWhenLeft(renderer);
   onDownload((share) => onProgress(share * 0.85));
   const lights = setupLighting(scene, renderer); lights.sunLight = lights.sun.color.clone().multiplyScalar(lights.sun.intensity / Math.PI); // shared by plants, grass and people
   const post = createPost(renderer, scene, camera);
@@ -113,7 +113,7 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
     if (now) breathe.hurry(); if (loading) return loading; const running = still || QUALITY.ahead ? () => {} : markStart(); // on phones the rooms may be too much for the memory
     return (loading = makeRooms().catch((err) => { loading = null; throw err; }).finally(() => setTimeout(running, 6000)));
   }
-  const tour = createTour({ renderer, scene, camera, lights, post, light, shell, glass, windows, plants, people, traffic: vehicles.traffic, rig, map, loadRooms, fitSun, soften, drawShadows, onMap: (m) => outlook.learn(m.sight), onStatus: (...note) => ui?.status(...note) });
+  const tour = createTour({ renderer, scene, camera, lights, post, light, shell, glass, windows, plants, people, traffic: vehicles.traffic, rig, map, loadRooms, fitSun, soften, drawShadows, onMap: (m) => outlook.learn(m.sight), onStatus: (...note) => { if (!lost) ui?.status(...note); } });
 
   vehicles.traffic.guest = people.guest = () => (tour.state.mode === 'walk' ? rig.eye.at : null); // cars and people heed a visitor on foot
   const clock = new THREE.Clock(); let now = 0;
@@ -127,7 +127,7 @@ export async function startGoodHope({ hero, dock = null, onProgress = () => {}, 
   let due = 0; // seconds since the last picture: not every refresh of the screen gets one, and everything has to move at the same speed all the same
   function frame() { due = Math.min(due + clock.getDelta(), 0.1); if (!perf.tick()) return; let dt = due; due = 0; now += dt; perf.frame(() => { draw(now, dt); dt = 0; }); } // dt = 0: now and then the same moment is drawn more than once, to time it
   const app = { THREE, CONFIG, QUALITY, OUTSIDE, renderer, scene, camera, lights, light, shell, glass, windows, forest, trees, plants, grass, lawn, vehicles, people, map, birds, post, perf, rig, tour, outlook, draw, drawShadows, fit, fitSun, get rooms() { return rooms; }, get ui() { return ui; } };
-  if (dock) { ui = createUi({ hero, stage, app, dock }); prepare.order([ui.rings.mesh]); }
+  if (dock && !lost) { ui = createUi({ hero, stage, app, dock }); prepare.order([ui.rings.mesh]); leave = () => { tour.end(); ui.status(''); }; } // without the graphics card the page shows pictures: what is still under way here must not change it
   if (!still) app.slow = !(await perf.calibrate(() => draw(0, 0))); // the first pictures are drawn behind the loading screen
   /** What nobody needs for the first look follows while the model is on screen: large pictures of the trees, all leaves of plants close by, people in full detail. */
   async function finer() { for (const part of [forest, plants, people, vehicles.cars]) if (!lost) await part.finer(breathe, { renderer, prepare }).catch((err) => console.warn('A part for close views could not be loaded', err)); }

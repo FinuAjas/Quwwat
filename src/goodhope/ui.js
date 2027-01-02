@@ -114,8 +114,8 @@ export function createUi({ hero, stage, app, dock }) {
   dom.addEventListener('pointerdown', () => { rig.wheel = true; hint.classList.remove('is-visible'); }); hero.addEventListener('pointerleave', () => { rig.wheel = false; });
   dom.addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); else if (!rig.wheel) { hint.classList.add('is-visible'); clearTimeout(hintTimer); hintTimer = setTimeout(() => hint.classList.remove('is-visible'), 1600); } }, { capture: true, passive: false });
   dom.tabIndex = 0; dom.setAttribute('role', 'application'); dom.setAttribute('aria-label', 'Interactive 3D model of Good Hope Flats. Drag to look round, arrow keys or W A S D to turn or walk.');
-  // keys only steer while the model is in use, never while somebody reads the page below
-  const inUse = () => document.activeElement === dom || hero.contains(document.activeElement) || (hero.matches(':hover') && scrollY < innerHeight * 0.4); Object.defineProperty(rig, 'keys', { get: inUse, set() {} });
+  // keys only steer while the model is in use, never while somebody reads the page below or sees pictures in its place
+  const inUse = () => !hero.matches('.is-static, .is-loading') && (document.activeElement === dom || hero.contains(document.activeElement) || (hero.matches(':hover') && scrollY < innerHeight * 0.4)); Object.defineProperty(rig, 'keys', { get: inUse, set() {} });
 
   // ---- choosing a spot on the ground ----
   const pointer = new THREE.Vector2(), at2 = (x, y) => { const b = dom.getBoundingClientRect(); return pointer.set(((x - b.left) / b.width) * 2 - 1, 1 - ((y - b.top) / b.height) * 2); };

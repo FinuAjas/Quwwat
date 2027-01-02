@@ -50,7 +50,7 @@ async function start() {
   try {
     pickTier(); running = markStart(); const { prefetchModel } = await import('./downloads.js'); prefetchModel(); // the model's files download alongside its code
     const { startGoodHope } = await import('./app.js');
-    const live = await startGoodHope({ hero, dock, onProgress: (p) => { arrived(p >= 0.85); if (p > shown) fill.style.width = `${Math.round((shown = p) * 100)}%`; }, onStatus: (msg) => { text.textContent = msg; }, onLost: () => { gone = true; arrived(true); running(); lost(); } }); if (gone) return;
+    const live = await startGoodHope({ hero, dock, onProgress: (p) => { arrived(p >= 0.85); if (p > shown) fill.style.width = `${Math.round((shown = p) * 100)}%`; }, onStatus: (msg) => { if (!gone) text.textContent = msg; }, onLost: () => { gone = true; arrived(true); running(); lost(); } }); if (gone) return;
     app = live; app.complete.then(() => setTimeout(running, 8000));
     const open = () => { app = live; live.perf.setPaused(false); hero.dataset.mode = 'outside'; dock.set({ mode: 'outside', view: 'front', room: null, flat: 0 }); hero.classList.remove('is-loading', 'is-static'); loader.classList.add('is-done'); };
     if (live.slow && !asked) { app = null; live.perf.setPaused(true); stayStill('The live 3D model is too slow on this device. You are seeing pictures of it.', 'Show 3D anyway', open); } else open();

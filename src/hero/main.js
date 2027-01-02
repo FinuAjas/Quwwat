@@ -62,7 +62,7 @@ async function start() {
     const live = await startHero({
       hero, page,
       onProgress: (p) => { arrived(p >= 0.85); if (p > shown) fill.style.width = `${Math.round((shown = p) * 100)}%`; },
-      onStatus: (msg) => { text.textContent = msg; },
+      onStatus: (msg) => { if (!gone) text.textContent = msg; },
       onLost: () => { gone = true; arrived(true); running(); lost(); },
     });
     if (gone) return;

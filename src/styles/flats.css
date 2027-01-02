@@ -129,7 +129,7 @@
   .hero--flats .map-controls { top: 88px; right: 12px; }
   .hero--flats .map-controls .ctl-group, .hero--flats .map-controls [data-action="layers"] { display: none; } /* two fingers do that */
   .dock { left: 12px; right: 12px; bottom: 30px; max-width: none; padding: 9px; overflow: hidden; }
-  .hero--flats .hero__down { left: calc(50% - 60px); bottom: 0; width: 120px; height: 30px; border: 0; background: none; filter: drop-shadow(0 0 3px rgba(0, 0, 0, .8)); } /* the arrow to the page below: under the bar */
+  .hero--flats .hero__down { left: calc(50% - 60px); bottom: 0; width: 120px; height: 30px; border: 0; background: none; } .hero--flats .hero__down svg { filter: drop-shadow(0 0 3px rgba(0, 0, 0, .8)); } /* the arrow to the page below: under the bar */
   .dock .views__tab { padding: 10px 8px; font-size: 13.5px; gap: 7px; }
   .dock .shots__track { margin-top: 9px; gap: 8px; }
   .dock .shot { width: 112px; height: 76px; }
