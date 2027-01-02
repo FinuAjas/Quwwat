@@ -16,6 +16,8 @@ const { clamp } = THREE.MathUtils;
  */
 const make = (tag, cls, html = '') => { const el = document.createElement(tag); el.className = cls; el.innerHTML = html; return el; };
 const touch = matchMedia('(pointer: coarse)').matches, still = matchMedia('(prefers-reduced-motion: reduce)').matches, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Is the pointer on this element? (never true for a click by keyboard) */
+const within = (el, { clientX: x, clientY: y }) => { const b = el.getBoundingClientRect(); return x > b.left && x < b.right && y > b.top && y < b.bottom; };
 const DOOR = { pos: [15.2, -6.0, 1.62], target: [15.0, 3, 1.62], mm: 20, shift: 0.05 }, SIDE = { pos: [32.3, -7.4, 1.62], target: [24, 6, 2.6], mm: 18, shift: 0.05 };
 // stops on the way round the building: x along the front, y into the plot
 const STOPS = [[7.84, -3.51], [11.85, -2.6], [18.2, -3.35], [24.5, -3.9], [30.8, -4.6], [32.6, 0.5], [32.6, 6], [32.4, 11.5], [32.0, 17], [27, 19], [21, 19], [14.5, 19], [8, 19], [2, 18.8], [-4.6, 17.4], [-6.0, 12], [-6.1, 6.5], [-5.8, 1.2], [-3.6, -3.6], [2.4, -4.4], [8.6, -7.2]];
@@ -36,10 +38,19 @@ export function createUi({ hero, stage, app, dock }) {
   let pins = [];
   function addPin({ at, text, sub, icon, go, onPick, when = () => true, flat }) {
     const el = make('button', flat ? 'flat' : `pin ${go ? 'pin--go' : ''}`, flat ? `<b>${text}</b><span>${sub}</span>` : `<span class="pin__label">${icon ? ICON[icon] : ''}${text}</span><span class="pin__stem"></span><span class="pin__dot"></span>`);
-    el.type = 'button'; el.addEventListener('click', onPick); layer.append(el); const pin = { el, at: new THREE.Vector3(...at), when, flat, shown: null, crowd: false, was: 0, x: NaN, y: NaN }; pins.push(pin); return pin;
+    el.type = 'button'; layer.append(el); const pin = { el, onPick, at: new THREE.Vector3(...at), when, flat, shown: null, crowd: false, was: 0, x: NaN, y: NaN }; pins.push(pin);
+    const hit = (p, e) => p.shown && !p.under && !p.crowd && !p.flat && within(p.el.firstElementChild, e); // the button is a rectangle: where its label has moved aside, one may see another one
+    el.addEventListener('click', (e) => ((!hit(pin, e) && pins.find((p) => hit(p, e))) || pin).onPick()); return pin;
   }
-  const words = document.createRange(), title = [...hero.querySelectorAll('.hero__logo, .hero__lead')], box = (el) => { if (!el.matches('.hero__lead')) return el.getBoundingClientRect(); words.selectNodeContents(el); return words.getBoundingClientRect(); };
-  let taken = []; const measure = () => { const o = stage.getBoundingClientRect(); taken = [where, look, here, controls, ...(hero.dataset.mode === 'outside' ? title : [])].filter((el) => el.offsetParent !== null && el.offsetWidth).map((el) => { const b = box(el); return { left: b.left - o.left, right: b.right - o.left, top: b.top - o.top, bottom: b.bottom - o.top }; }); }; // no labels half under a panel or the buttons, or across the name of the building
+  const bar = hero.querySelector('.dock'), down = hero.querySelector('.hero__down'), words = document.createRange(), title = [...hero.querySelectorAll('.hero__logo, .hero__lead')], box = (el) => { if (!el.matches('.hero__lead')) return el.getBoundingClientRect(); words.selectNodeContents(el); return words.getBoundingClientRect(); };
+  // no labels half under a panel, the buttons or the header, or across the name of the building; the bar at the bottom may cover the foot of a label (stem and dot)
+  const header = [...document.querySelectorAll('.nav__brand, .nav__links, .nav__cta, .nav__toggle')];
+  let taken = []; const measure = () => {
+    const o = stage.getBoundingClientRect(), pin = pins.find((p) => !p.flat)?.el, foot = pin ? pin.offsetHeight - pin.firstElementChild.offsetHeight : 36;
+    taken = [where, look, here, controls, bar, down, ...(hero.dataset.mode === 'outside' ? title : []), ...(document.fullscreenElement ? [] : header)].filter((el) => el.offsetParent !== null && el.offsetWidth && getComputedStyle(el).visibility !== 'hidden').map((el) => {
+      const b = box(el), up = header.includes(el) ? 0 : o.top; /* the header does not move with the page, and the model is at the top of it */ return { left: b.left - o.left, right: b.right - o.left, top: b.top - up, bottom: b.bottom - up, foot: el === bar ? foot : 0 };
+    });
+  };
   // Two labels in the same place move aside, each as far as its stem reaches; where that is not enough, only the nearer one stays.
   const shown = [], apart = (a, b) => Math.abs(a.y - b.y) > a.tall + 3, side = (a, b) => (b.x >= a.x ? 1 : -1), room = (p, s) => (s > 0 ? p.hi - p.dx : p.dx - p.lo), need = (a, b) => a.half + b.half + 6;
   const push = (p, by) => { const to = clamp(p.dx + by, p.lo, p.hi), rest = by - (to - p.dx); p.dx = to; return rest; };
@@ -53,12 +64,21 @@ export function createUi({ hero, stage, app, dock }) {
       const left = push(a, -s * lack / 2), right = push(b, s * lack / 2); if (left) push(b, -left); if (right) push(a, -right);
     }
   }
+  const beside = (p, y, b) => y - p.high + p.tall > b.top && y - p.high < b.bottom + 3; // are the words of `p` at the height of this box?
+  /** Would the label of `p` lie over this box of `taken`? Its words must not, and neither its stem and dot. */
+  const meets = (p, x, y) => (b) => (beside(p, y, b) && x + p.dx + p.half + 6 > b.left && x + p.dx - p.half - 6 < b.right) || (!b.foot && x > b.left - 9 && x < b.right + 9 && y > b.top && y - p.high < b.bottom);
   function placePins() {
     const [w, h] = size(); shown.length = 0; for (const p of pins) {
       v.copy(p.at).project(camera); const on = v.z < 1 && Math.abs(v.x) < 1.02 && v.y < 1.0 && v.y > -1.02 && p.when(camera.position); if (on !== p.shown) { p.shown = on; p.el.classList.toggle('is-hidden', !on); p.el.tabIndex = on ? 0 : -1; }
-      if (!on) continue; const x = Math.round((v.x * 0.5 + 0.5) * w * 2) / 2, y = Math.round((0.5 - v.y * 0.5) * h * 2) / 2, m = p.flat ? 14 : 60, under = (!p.flat && (x < 9 || x > w - 9)) || taken.some((b) => x > b.left - m && x < b.right + m && y > b.top && y < b.bottom + (p.flat ? 0 : 70)); if (under !== p.under) { p.under = under; p.el.classList.toggle('is-under', under); } if (x !== p.x || y !== p.y) { p.x = x; p.y = y; p.el.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, ${p.flat ? '-50%' : '-100%'})`; }
-      if (p.flat || under) continue; const label = p.el.firstElementChild, half = p.half ||= label.offsetWidth / 2, most = Math.max(0, half - 3); p.tall ||= label.offsetHeight; p.far = v.z;
-      p.lo = clamp(half + 8 - x, -most, most); p.hi = Math.max(p.lo, clamp(w - half - 8 - x, -most, most)); p.dx = clamp(0, p.lo, p.hi); shown.push(p); // at the edge of the screen the label moves in, its stem stays
+      if (!on) continue; const x = Math.round((v.x * 0.5 + 0.5) * w * 2) / 2, y = Math.round((0.5 - v.y * 0.5) * h * 2) / 2;
+      if (!p.flat) {
+        const label = p.el.firstElementChild, half = p.half ||= label.offsetWidth / 2, most = Math.max(0, half - 3); p.tall ||= label.offsetHeight; p.high ||= p.el.offsetHeight; p.far = v.z;
+        p.lo = clamp(half + 8 - x, -most, most); p.hi = Math.max(p.lo, clamp(w - half - 8 - x, -most, most)); p.dx = clamp(0, p.lo, p.hi); // at the edge of the screen the label moves in, its stem stays
+      }
+      const under = p.flat ? taken.some((b) => x > b.left - 14 && x < b.right + 14 && y > b.top + b.foot && y < b.bottom) : x < 9 || x > w - 9 || taken.some(meets(p, x, y)); if (under !== p.under) { p.under = under; p.el.classList.toggle('is-under', under); } if (x !== p.x || y !== p.y) { p.x = x; p.y = y; p.el.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, ${p.flat ? '-50%' : '-100%'})`; }
+      if (p.flat || under) continue;
+      for (const b of taken) if (beside(p, y, b)) { if (b.left > x) p.hi = Math.min(p.hi, b.left - p.half - 2 - x); else p.lo = Math.max(p.lo, b.right + p.half + 2 - x); } // when it makes room for another one, it stops there as well
+      shown.push(p);
     }
     spread(); for (const p of shown) { const dx = Math.round(p.dx); if (dx !== p.was) { p.was = dx; p.el.firstElementChild.style.transform = dx ? `translateX(${dx}px)` : ''; } }
   }
@@ -70,7 +90,7 @@ export function createUi({ hero, stage, app, dock }) {
 
   // ---- panels ----
   const seg = (list, label) => `<div><span>${label}</span><div class="seg" role="group" aria-label="${label}">${list.map(([k, short, long]) => `<button type="button" data-k="${k}" aria-label="${long}">${short}</button>`).join('')}</div></div>`;
-  const floors = seg(FLOORS.map((n, i) => [i, i || 'G', n]), 'Floor'), flats = seg(FLATS.map((f, i) => [i, f.name.slice(-1), f.name]), 'Flat');
+  const floors = seg(FLOORS.map((n, i) => [i, i || 'G', i ? `${i}, ${n}` : n]), 'Floor'), flats = seg(FLATS.map((f, i) => [i, f.name.slice(-1), f.name]), 'Flat');
   const here = make('div', 'panel-glass minimap', '<h2>You are here</h2>'), plot = plotPlan(); here.append(plot.el);
   const keys = make('div', 'panel-glass keys', '<div class="keys__pad" aria-hidden="true"><i>W</i><i>A</i><i>S</i><i>D</i></div><p><b>Walk</b> with the arrow keys or W A S D<br><b>Look round</b> by dragging<br><b>Jump</b> by choosing a circle on the ground</p>');
   const look = make('div', 'panel-glass look', `<h2>Look inside</h2><p>The building opens at the floor you choose. Choose a flat to step in.</p><div class="stack">${floors}${flats}</div>`);
@@ -95,7 +115,7 @@ export function createUi({ hero, stage, app, dock }) {
   const back = () => { const s = tour.state; if (s.mode === 'outside') tour.outside(s.view); else if (s.mode === 'walk') { rig.stop(); tour.walk({ at: walkStart(), seconds: 0 }); } else if (s.mode === 'opened') tour.open(s.level); else tour.room(s.flat, s.room, { force: true }); };
   const walkStart = () => (innerHeight > innerWidth ? WALK.phone : WALK.start);
   act('reset').addEventListener('click', back); act('zoom-in').addEventListener('click', () => rig.zoom(0.8)); act('zoom-out').addEventListener('click', () => rig.zoom(1.25));
-  if (document.fullscreenEnabled) act('fullscreen').addEventListener('click', () => (document.fullscreenElement ? document.exitFullscreen() : hero.requestFullscreen())); else act('fullscreen').hidden = true;
+  if (document.fullscreenEnabled) act('fullscreen').addEventListener('click', () => (document.fullscreenElement ? document.exitFullscreen() : hero.requestFullscreen())?.catch?.((err) => console.info('Full screen is not available here:', err.message))); else act('fullscreen').hidden = true;
   act('layers').addEventListener('click', () => { const off = layer.classList.toggle('labels--off'); rings.mesh.visible = !off; act('layers').setAttribute('aria-pressed', String(!off)); });
 
   // ---- wheel: turns into zoom once the visitor has touched the model, so that the page still scrolls ----
@@ -103,8 +123,8 @@ export function createUi({ hero, stage, app, dock }) {
   dom.addEventListener('pointerdown', () => { rig.wheel = true; hint.classList.remove('is-visible'); }); hero.addEventListener('pointerleave', () => { rig.wheel = false; });
   dom.addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); else if (!rig.wheel) { hint.classList.add('is-visible'); clearTimeout(hintTimer); hintTimer = setTimeout(() => hint.classList.remove('is-visible'), 1600); } }, { capture: true, passive: false });
   dom.tabIndex = 0; dom.setAttribute('role', 'application'); dom.setAttribute('aria-label', 'Interactive 3D model of Good Hope Flats. Drag to look round, arrow keys or W A S D to turn or walk.');
-  // keys only steer while the model is in use, never while somebody reads the page below
-  const inUse = () => document.activeElement === dom || hero.contains(document.activeElement) || (hero.matches(':hover') && scrollY < innerHeight * 0.4); Object.defineProperty(rig, 'keys', { get: inUse, set() {} });
+  // keys only steer while the model is in use, never while somebody reads the page below or sees pictures in its place
+  const inUse = () => !hero.matches('.is-static, .is-loading') && (document.activeElement === dom || hero.contains(document.activeElement) || (hero.matches(':hover') && scrollY < innerHeight * 0.4)); Object.defineProperty(rig, 'keys', { get: inUse, set() {} });
 
   // ---- choosing a spot on the ground ----
   const pointer = new THREE.Vector2(), at2 = (x, y) => { const b = dom.getBoundingClientRect(); return pointer.set(((x - b.left) / b.width) * 2 - 1, 1 - ((y - b.top) / b.height) * 2); };

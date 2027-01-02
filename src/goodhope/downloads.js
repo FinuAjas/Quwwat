@@ -15,11 +15,18 @@ const PACKED = [/* <packed> */'goodhope3d/people-near.bin', 'goodhope3d/people.b
 
 // The code of this page (written by the tool as well), and the order in which the model is put together: beginnings of names, '' = the
 // rest, pictures that only have to be there in the end.
-const MODULES = [/* <modules> */'goodhope/app.js', 'goodhope/config.js', 'hero/scene.js', 'hero/tier.js', 'hero/lighting.js', 'hero/post.js', 'hero/performance.js', 'hero/prepare.js', 'hero/forest.js', 'hero/trees.js', 'hero/life.js', 'hero/prefetch.js', 'goodhope/downloads.js', 'hero/assets.js', 'goodhope/files.js', 'goodhope/light.js', 'goodhope/shell.js', 'goodhope/glass.js', 'goodhope/plants.js', 'goodhope/grass.js', 'goodhope/lawn.js', 'goodhope/vehicles.js', 'goodhope/people.js', 'goodhope/walkmap.js', 'goodhope/rig.js', 'goodhope/outlook.js', 'goodhope/tour.js', 'goodhope/ui.js', 'goodhope/windows.js', 'goodhope/views.js', 'hero/view.js', 'hero/terrainHeight.js', 'hero/ground.js', 'goodhope/plan.js', 'hero/lawn.js', 'hero/loader.js', 'hero/cars.js', 'goodhope/traffic.js', 'goodhope/eyes.js', 'goodhope/rings.js', 'goodhope/smallplans.js', 'goodhope/icons.js'/* </modules> */];
+const MODULES = [/* <modules> */'goodhope/app.js', 'goodhope/config.js', 'hero/scene.js', 'hero/tier.js', 'hero/lighting.js', 'hero/post.js', 'hero/performance.js', 'hero/prepare.js', 'hero/forest.js', 'hero/trees.js', 'hero/life.js', 'hero/prefetch.js', 'goodhope/downloads.js', 'hero/assets.js', 'goodhope/files.js', 'goodhope/light.js', 'goodhope/shell.js', 'goodhope/glass.js', 'goodhope/plants.js', 'goodhope/grass.js', 'goodhope/lawn.js', 'goodhope/vehicles.js', 'goodhope/people.js', 'goodhope/walkmap.js', 'goodhope/rig.js', 'goodhope/outlook.js', 'goodhope/tour.js', 'goodhope/ui.js', 'goodhope/windows.js', 'goodhope/views.js', 'hero/fresh.js', 'hero/view.js', 'hero/terrainHeight.js', 'hero/ground.js', 'goodhope/plan.js', 'hero/lawn.js', 'hero/loader.js', 'hero/cars.js', 'goodhope/traffic.js', 'goodhope/eyes.js', 'goodhope/rings.js', 'goodhope/smallplans.js', 'goodhope/icons.js'/* </modules> */];
+const INSIDE = [/* <inside> */'goodhope/rooms.js', 'goodhope/mirrors.js', 'goodhope/reflections.js', 'goodhope/sight.js'/* </inside> */]; // what the rooms need on top of that
 const ORDER = ['goodhope3d/shell.', 'goodhope3d/balconies', 'live3d/trees/64/trees.json', 'goodhope3d/trees.bin', 'live3d/trees/64/', 'goodhope3d/sky/', 'live3d/plants/', 'goodhope3d/plants', 'live3d/cars', 'goodhope3d/cars', 'goodhope3d/grass', 'goodhope3d/litter', 'live3d/birds', 'goodhope3d/walk', 'goodhope3d/people', ''];
 
 /** Fetches the files of the model at the same time as its code. */
 export const prefetchModel = () => prefetchFiles('./public/', { ...FILES.all, ...(getTier() === 'low' ? FILES.small : FILES.full) }, { order: ORDER, modules: MODULES.map((name) => `./src/${name}`), without: /OrbitControls|CSS2DRenderer/, packed: PACKED });
 
+/** The code of the rooms. Safari never forgets that it could not fetch a module, and then trying again is of no use: so its files are fetched first, and only asked for as modules once they are there. */
+export async function roomsCode() {
+  await Promise.all(INSIDE.map(async (name) => { const file = await fetch(`./src/${name}`); if (!file.ok) throw new Error(`${name}: ${file.status}`); await file.arrayBuffer(); }));
+  return import('./rooms.js');
+}
+
 /** Fetches the files of the rooms for phones, where the rooms are only put together when somebody looks inside. */
-export function prefetchRooms() { import('./rooms.js').catch(() => {}); prefetchLater(['rooms.json', 'rooms.bin', 'rooms-light-small.webp', 'rooms-open-small.webp', 'rooms-pictures-small.bin', 'rooms-walk.json', 'rooms-walk.png'].map((name) => `./public/goodhope3d/${name}`)); }
+export function prefetchRooms() { roomsCode().catch(() => {}); prefetchLater(['rooms.json', 'rooms.bin', 'rooms-light-small.webp', 'rooms-open-small.webp', 'rooms-pictures-small.bin', 'rooms-walk.json', 'rooms-walk.png'].map((name) => `./public/goodhope3d/${name}`)); }

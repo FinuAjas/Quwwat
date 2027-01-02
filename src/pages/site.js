@@ -1,7 +1,9 @@
+import { begun } from '../hero/fresh.js';
 import { bindNav } from '../hero/nav.js';
 
 /** Behaviour for the content below the hero, the project pages and the About / Contact pages:
  *  header menu, solid header on scroll, back-to-top, reveal-on-scroll, enquiry form. */
+document.documentElement.classList.add('has-site'); // from here on this script shows the hidden parts, see .reveal in pages.css
 const hasHero = !!document.getElementById('hero');
 if (!hasHero) bindNav(document, { idlePrefetch: true }); // the pages with the 3D model bind their own header in page.js
 
@@ -86,12 +88,14 @@ if (form) {
     return !msg;
   };
   const inputs = [...form.querySelectorAll('input, select, textarea')];
+  let pressed = -1e4; form.querySelector('[type="submit"]').addEventListener('pointerdown', (e) => { pressed = e.timeStamp; });
   inputs.forEach((el) => {
-    el.addEventListener('blur', () => check(el));
+    // not while the button is being pressed: a message that comes up then moves it away under the finger, and the press is lost
+    el.addEventListener('blur', (e) => { if (e.timeStamp - pressed > 1000) check(el); });
     el.addEventListener('input', () => { if (el.closest('.field').classList.contains('is-invalid')) check(el); });
   });
   form.addEventListener('submit', (e) => {
-    e.preventDefault();
+    e.preventDefault(); pressed = -1e4;
     const bad = inputs.filter((el) => !check(el));
     if (bad.length) { bad[0].focus(); status.hidden = true; return; }
     const d = Object.fromEntries(new FormData(form));
@@ -105,6 +109,7 @@ if (form) {
     location.href = `mailto:${ENQUIRY_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replace(/\r?\n/g, '\r\n'))}`; // mail wants both characters at the end of a line
     const instead = Object.assign(document.createElement('a'), { href: `${WHATSAPP}?text=${encodeURIComponent(`${subject}\n\n${body.trim()}`)}`, target: '_blank', rel: 'noopener', textContent: 'send it on WhatsApp' });
     status.replaceChildren('Opening your email app with your enquiry. If nothing opens, ', instead, ' instead.');
-    status.hidden = false;
+    status.hidden = false; status.scrollIntoView({ block: 'nearest' }); // the button may have been at the very bottom of the screen
   });
 }
+if (!hasHero) begun(); // beside a model only its script counts

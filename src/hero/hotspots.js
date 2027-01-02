@@ -154,7 +154,7 @@ export function createHotspots({ camera, dom, hero, site, rig, heightAt }) {
     else if (fly) {
       // whoever is already there, and closer, stays where they are; "there" = no other place is nearer to what one is looking at
       const far = Math.hypot(...view.position.map((v, i) => v - view.target[i])), off = offset(spot);
-      const there = camera.position.distanceTo(rig.controls.target) < far * 1.05 && off < Math.min(spot.sphere.radius * 1.2, far / 2) && spots.every((s) => offset(s) >= off);
+      const there = !rig.flying && camera.position.distanceTo(rig.controls.target) < far * 1.05 && off < Math.min(spot.sphere.radius * 1.2, far / 2) && spots.every((s) => offset(s) >= off);
       if (!there) { rig.flyTo(view); flown = name; }
     }
     hero.dispatchEvent(new CustomEvent('hotspot:select', { detail: { id: spot.id, view: flown } }));

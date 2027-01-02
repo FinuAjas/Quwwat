@@ -201,7 +201,7 @@ export function createCars({ model, places, open }) {
   function crowd(name, shape, n, look = material) {
     const g = shape.clone(); g.setAttribute('aCar', new THREE.InstancedBufferAttribute(new Float32Array(n), 1));
     const m = new THREE.InstancedMesh(g, look, n); if (look === material) m.setColorAt(0, new THREE.Color(1, 1, 1));
-    m.boundingSphere = sphere; m.name = `Cars_${name}`; m.castShadow = m.receiveShadow = true; m.count = 0; group.add(m); return m;
+    m.boundingSphere = sphere; m.name = `Cars_${name}`; m.castShadow = m.receiveShadow = true; m.count = 0; m.visible = false; group.add(m); return m; // even of something that is there zero times, three.js asks for the program: the picture would stand still until that is translated
   }
   const meshes = KINDS.map((kind, k) => [0, 1, 2].map((lod) => [crowd(`${kind}_${lod}`, geometry[kind + lod], many[k])])); // per kind and level: the meshes that make up the car
   const last = new THREE.Vector3(Infinity, 0, 0), driving = [], levelAt = (d) => (close && d < CLOSE ? -1 : d < NEAR[0] ? 0 : d < NEAR[1] ? 1 : 2), shape = (kind, lod) => geometry[KINDS[kind] + (lod < 0 ? 'Near' : lod)];

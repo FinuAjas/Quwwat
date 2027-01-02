@@ -6,6 +6,94 @@ forward until they are fixed.
 
 ---
 
+## Run 12 — 2027-01-02
+
+**Reason:** after Run 11 the whole project was to be checked again for faults like "The live 3D model was stopped by the device", or any other.
+**Scope:** all five pages; **both 3D models** (Mountain Courtyard on `index.html` and `mountain-courtyard.html`, Good Hope on `good-hope-flats.html`) in every test below.
+**Note:** scripted, in Chromium, in Firefox 162 and in WebKitGTK (the engine of Safari), all **without a graphics card**. Not tested: a real graphics card, a real iPhone or
+Android phone, Safari itself. Why the browser took the graphics card away in the case of Run 11 is still not known; the faults marked with * could make it more likely, but that is not proven.
+
+### Found and repaired: the live model stops, or does not come back
+
+| Fault | Now | Files |
+|---|---|---|
+| Both: the graphics card was taken away while the model was still loading: an empty picture, or "Preparing…" for ever beside "Show it again" | The pictures, the message and the button stay | both `main.js`, both `app.js` |
+| Both *: pages one had left kept their model on the graphics card; with both models visited, 1,175 MB | Given back when the page is left (404 MB); going back starts the model again in 4 seconds | `src/hero/tier.js`, both `app.js` |
+| Both *: while the window was being resized, 5,100 MB (Good Hope) and 2,900 MB (Mountain Courtyard) of graphics memory were asked for in 40 steps; most pictures in between were empty | 460 and 210 MB, no empty pictures; sharp again after moving the window to a finer screen | `src/hero/scene.js`, `performance.js`, both `app.js` |
+| Both *: the quality chosen for one graphics card was kept when the browser ran on another one, or on none | Chosen again | `src/hero/tier.js` |
+| Good Hope *: entering a room gave the graphics card one very long job | Cut into parts, the longest about a third | `src/goodhope/reflections.js`, `app.js` |
+| Both: after two crashes of the graphics process Chrome blocks 3D for two minutes; "Show it again" then did nothing | The page says so, and the model comes back by itself when Chrome allows it | `src/hero/tier.js`, both `main.js` |
+| Good Hope: taken away while one changed places, the tour went on behind the picture: the bar said "Inside", a panel without function lay over the picture | The tour ends with the model | `src/goodhope/app.js`, `tour.js` |
+| Good Hope: with pictures in place of the model the arrow keys still went to the model, the page could not be scrolled with them | They scroll the page | `src/goodhope/ui.js` |
+| Both: within ten minutes after an update of the site a browser could still have some of the old scripts, which did not fit the new ones: "Loading 3D model…" for ever, without a button | The page fetches the current files and starts again by itself; the same when a flat is opened on a page that was open during the update | `src/hero/fresh.js` (new), all pages, both `main.js`, `src/goodhope/tour.js` |
+| Both: browsers too old for the scripts also went on loading for ever, or offered a "Try again" that never helped | The page with its picture, or "Interactive 3D is not available in this browser" | `src/hero/fresh.js`, `tier.js`, both `main.js`, all pages |
+| Both: a line that fell silent left "Loading 3D model…" for ever; so did a start script that did not arrive | "Try again" after 45 seconds, or at once | both `main.js`, `src/hero/tier.js`, all pages |
+| Good Hope in Safari: if the rooms could not be fetched once, "try again" failed until the page was loaded again | Works | `src/goodhope/downloads.js` |
+
+### Found and repaired: use
+
+| Fault | Now | Files |
+|---|---|---|
+| Both: the title and the header lay invisibly over the model and its labels; a press where labels touch went to the wrong one | What one sees is what one presses | `hero.css`, `pages.css`, `src/hero/labels.js`, `src/goodhope/ui.js` |
+| Both: drags, two fingers and the mouse wheel did nothing, or zoomed the whole page, when they began on a label | Work everywhere | `src/hero/scene.js` |
+| Good Hope: two quick presses (a small picture right after "Inside", a label or "Walk around" twice) led to the wrong place, an error, or buttons that did not fit the place | The last press counts | `src/goodhope/main.js`, `tour.js` |
+| Mountain Courtyard: zooming or the compass during a flight stopped it half-way, but the small picture stayed marked; a label pressed during a flight could leave the view half-way | The mark goes; the label always leads to its place | `src/hero/controls.js`, `ui.js`, `hotspots.js` |
+| Good Hope: until the first change of place the view could be pushed far off the plot; the sit-out of flat B could not be reached on foot | Limits from the start; reachable | `src/goodhope/tour.js`, `tools/goodhope3d/walkmap.py`, `public/goodhope3d/rooms-walk.png` |
+| Good Hope on phones: no way to see that the page goes on below the model | The same arrow as on Mountain Courtyard | `flats.css`, `src/goodhope/dock.js` |
+| Good Hope on phones: the sentence under the name touched the bar (2 pixels); labels were hidden although there was room for them, "Go inside" on the front view of small phones for instance | 12 pixels; in 372 places looked at, nine labels more and none less | `flats.css`, `src/goodhope/ui.js` |
+| Both on phones held sideways with the browser's bars on the screen, and on very small ones: parts over each other, WhatsApp cut off, the last links of the menu out of reach | Nothing overlaps, the menu scrolls | `hero.css`, `flats.css`, `pages.css` |
+| Forms: the first press on "Send" was lost when the field before it had a mistake; on phones the answer could be below the edge of the screen | Never lost, always visible | `src/pages/site.js`, `pages.css` |
+| Jumps inside the site ended with the first line under the header | Below it | `pages.css` |
+| The page script never arrives: the text below the model stayed invisible | It shows after 8 seconds | `pages.css`, `src/pages/site.js` |
+| Good Hope: the menu was hard to read over bright clouds (contrast 2.7 to 3.8) | 3.8 to 6.1 | `pages.css` |
+| All pages, printed or saved as PDF: empty sheets, only what one had already scrolled to, and no picture | A picture in place of the model, all text, plans and maps | `pages.css` |
+| High contrast mode: the WhatsApp button was a white square | Green with its sign | `pages.css` |
+
+### Checked
+
+| | Checked, both models unless stated | Result |
+|---|---|---|
+| ✅ | Graphics card taken away in 71 tests: at six moments of loading, outside, on foot, on an opened floor, in a room, during a change of place or a flight, while typing, in a hidden tab, after waking up; for the first and for the second time | First time: the model starts again by itself. Second time within ten minutes: pictures, message and a button that works. Typed text is kept |
+| ✅ | The same in Firefox and in the engine of Safari, also going back to a page with a model | The same |
+| ✅ | The browser's graphics process really ended, twice | First time back by itself; second time the message, and back by itself after 116 (Good Hope) and 119 seconds |
+| ✅ | Each file of the models missing once (61 and 70 files), start scripts missing, downloads that hang or break off, slow line, data saver, WebGL switched off, JavaScript switched off | The model runs without the part, or pictures with a message that is true |
+| ✅ | The site updated while somebody is on it: from either model to the other, loading the page again, a flat on an open page; a site that changes all the time; scripts a browser cannot read. In Chromium, Firefox and the engine of Safari, each with its cache | Live again by itself after 4 to 15 seconds; never more than five new starts in ten minutes; text typed into the form is not lost |
+| ✅ | Graphics memory (estimate from the WebGL calls, 2 pixels per point) | Long tours: the same after the first round and after the fourth; while resizing see above |
+| ✅ | Good Hope, every control as a visitor uses it: 6 views, 5 floors, all rooms of 4 flats and the lobby, on foot, phone | 730 checks |
+| ✅ | Mountain Courtyard, the same: 9 views, labels, mouse, keys, phone, on both pages | 272 checks |
+| ✅ | Two presses in a row, every pair of controls, also into the middle of a change | 434 pairs on Good Hope, 489 on Mountain Courtyard |
+| ✅ | Random use: 33 runs, more than 10,000 actions, computer and phone, all qualities | No error, no growth |
+| ✅ | 1,550 points on labels pressed | 0 led somewhere else |
+| ✅ | All five pages at phone, tablet and computer sizes in all three browsers, with the site's own typefaces (earlier runs had used replacements) | Nothing cut off, covered or wider than the screen; no errors |
+| ✅ | Menu (155 checks), forms (104, and 96 presses on "Send"), jumps (30), arrow to the page below (96), 57 links inside the site | All right |
+| ✅ | Sharing and contact details on all five pages: preview pictures, titles, descriptions, telephone, mail, WhatsApp | The same everywhere, every picture exists |
+| ✅ | Accessibility (axe-core) | Only contrast of the menu over the picture, which the tool cannot judge; measured beside the letters 3.8 or more |
+| ✅ | Printed in Chromium and Firefox, from every place in the models | Complete |
+| ✅ | Look of both models: 24 places photographed in the published version and now, 17 as on a computer, 7 as on a phone | The models are the same. Changed on purpose: clearer menu letters; on phones Good Hope's arrow and a little more space |
+
+**Open, not changed:** `about.html` still says "Placeholder copy — to be replaced with approved text before launch"; "Full address to be confirmed" stands on `index.html`,
+`mountain-courtyard.html` and `contact.html`; the enquiry forms open the visitor's mail program or WhatsApp, there is no server that keeps them. The Google map on the pages could not be loaded in the test
+environment, only the frame around it was checked. New faults were looked for until a complete round of the final code (158 jobs) brought none.
+
+---
+
+## Run 11 — 2027-01-02
+
+**Reason:** on a computer, Good Hope showed "The live 3D model was stopped by the device" and stayed on pictures until the button was clicked.
+**Cause:** the browser took the graphics card away from the page. Why it did so is not known; it did not happen in the test browser.
+**Note:** scripted in headless Chromium **without a graphics card**; the loss was brought about with `WEBGL_lose_context`.
+
+| | Checked | Result |
+|---|---|---|
+| ✅ | Graphics memory asked for by Good Hope (estimate from the WebGL calls, 2000 x 975 page, 2 pixels per point) | mid 0.44 GB, with the opened floor 0.60 GB; ultra 0.98 and 1.14 GB |
+| ✅ | Graphics card taken away once, both projects | the model starts again by itself, in a simpler version |
+| ✅ | A second time within ten minutes, both projects | pictures with the button, no endless loading; the button brings the model back |
+| ✅ | While the visitor reads further down (Good Hope) | the page is left alone until the model is in view again |
+| ✅ | With something typed into the enquiry form (Good Hope) | not loaded again by itself: the button appears, the text stays |
+| ✅ | The browser refuses WebGL after the loss (Good Hope) | pictures with the button, not "not available in this browser" |
+
+---
+
 ## Run 10 — 2027-01-01
 
 **Build:** pull request 29 (branch `claude/lucid-bardeen-bmotya`) merged with `main` after pull request 28 (Run 9). Both had rebuilt the drawing of

@@ -1,5 +1,6 @@
+import { begun, renew } from './fresh.js';
 import { bindPage } from './page.js';
-import { hasWebGL2, markStart, pickTier, stepDown } from './tier.js';
+import { allowedAgain, hasWebGL2, markStart, pickTier, restartAfterLoss, tooOld, wasLost, watchLine } from './tier.js';
 import { prefetchHero } from './prefetch.js';
 
 /**
@@ -22,61 +23,74 @@ const want3d = params.get('3d'); // ?3d=off previews the poster-only page (as da
 let app = null, asked = want3d !== null; // asked = the visitor wants the 3D scene in any case
 const page = bindPage(hero, { onViewChange: (view) => app?.onViewChange(view) });
 
+/** The button under the message, or none. */
+function offer(action, run) {
+  loaderEl.querySelector('.loader__action')?.remove();
+  if (!action) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn btn--sand loader__action';
+  btn.textContent = action;
+  btn.addEventListener('click', () => { asked = true; btn.remove(); run(); });
+  text.after(btn);
+}
 /** Keep the poster as the hero image. `action` adds a button (by default it starts the 3D scene). */
 function showStatic(message, action, run = start) {
   hero.classList.remove('is-loading');
   hero.classList.add('is-static');
   text.textContent = message;
-  loaderEl.querySelector('.loader__action')?.remove();
-  if (action) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn btn--sand loader__action';
-    btn.textContent = action;
-    btn.addEventListener('click', () => { asked = true; btn.remove(); run(); });
-    text.after(btn);
-  }
+  offer(action, run);
 }
 
-/** The browser has taken the graphics card away: phones do that to pages in the background, and computers when a picture takes far too long. */
+const STOPPED = ['The live 3D model was stopped by the device.', 'Show it again', () => location.reload()];
+/** The browser has taken the graphics card away: the poster comes back, and the model by itself if that makes sense (see tier.js). */
 function lost() {
-  const again = () => location.reload();
-  if (document.hidden) document.addEventListener('visibilitychange', again, { once: true }); else stepDown(true);
-  loaderEl.classList.remove('is-done'); showStatic('The live 3D model was stopped by the device.', 'Show it again', again);
+  loaderEl.classList.remove('is-done');
+  if (restartAfterLoss(hero, () => showStatic(...STOPPED))) showStatic('The live 3D model is starting again…'); else showStatic(...STOPPED);
 }
 
 async function start() {
   hero.classList.remove('is-static');
   hero.classList.add('is-loading');
   text.textContent = 'Loading 3D model…';
-  let shown = 0, running = () => {}; // shown: the bar never goes back
+  const arrived = watchLine(() => offer('Try again', () => location.reload()));
+  let shown = 0, running = () => {}, gone = false; // shown: the bar never goes back; gone: the graphics card was taken away while the model was on its way, the poster stays
   try {
     pickTier(); // already decided unless the visitor came through the poster-only page
     running = markStart(); // only now: pickTier looks for the mark of the last try
     prefetchHero(); // model files + three.js download alongside app.js instead of after it
     const { startHero } = await import('./app.js');
-    app = await startHero({
+    const live = await startHero({
       hero, page,
-      onProgress: (p) => { if (p > shown) fill.style.width = `${Math.round((shown = p) * 100)}%`; },
-      onStatus: (msg) => { text.textContent = msg; },
-      onLost: () => { running(); lost(); },
+      onProgress: (p) => { arrived(p >= 0.85); if (p > shown) fill.style.width = `${Math.round((shown = p) * 100)}%`; },
+      onStatus: (msg) => { if (!gone) text.textContent = msg; },
+      onLost: () => { gone = true; arrived(true); running(); lost(); },
     });
+    if (gone) return;
+    app = live;
     app.complete.then(() => setTimeout(running, 8000));
     const open = () => { hero.classList.remove('is-loading', 'is-static'); loaderEl.classList.add('is-done'); };
     if (app.slow && !asked) showStatic('The live 3D model is too slow on this device — showing a still image.', 'Show 3D anyway', () => { app.begin(); open(); });
     else { if (app.slow) app.begin(); open(); }
   } catch (err) {
-    console.error(err);
-    showStatic('The 3D model could not be loaded.', 'Try again', () => location.reload());
+    console.error(err); arrived(true); if (gone) return;
+    if (tooOld(err)) decide(false); else { showStatic('The 3D model could not be loaded.', 'Try again', () => location.reload()); renew(); }
   }
 }
 
 const saveData = navigator.connection?.saveData === true || matchMedia('(prefers-reduced-data: reduce)').matches;
-if (!hasWebGL2()) showStatic('Interactive 3D is not available in this browser.');
-else if (want3d === 'off' || (saveData && want3d === null)) showStatic(saveData ? 'Data saver is on — showing a still image.' : 'Showing a still image.', 'Load 3D model');
-else {
-  const tier = pickTier();
-  if (params.has('debug')) console.info('Quality tier', tier);
-  if (tier.tooSlow && want3d === null) showStatic(tier.weak ? 'The live 3D model is too much for this device — showing a still image.' : 'This device has no 3D graphics acceleration — showing a still image.', 'Load 3D anyway');
-  else start();
+/** `able`: the browser can show the live scene. */
+function decide(able) {
+  if (!able) showStatic('Interactive 3D is not available in this browser.');
+  else if (want3d === 'off' || (saveData && want3d === null)) showStatic(saveData ? 'Data saver is on — showing a still image.' : 'Showing a still image.', 'Load 3D model');
+  else {
+    const tier = pickTier();
+    if (params.has('debug')) console.info('Quality tier', tier);
+    if (tier.tooSlow && want3d === null) showStatic(tier.weak ? 'The live 3D model is too much for this device — showing a still image.' : 'This device has no 3D graphics acceleration — showing a still image.', 'Load 3D anyway');
+    else start();
+  }
 }
+const able = hasWebGL2();
+if (able || !wasLost()) decide(able);
+else { showStatic('Your browser has paused 3D for a few minutes. Reload the page to see the model sooner.'); allowedAgain().then(decide); }
+begun();

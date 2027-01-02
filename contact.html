@@ -29,7 +29,7 @@
   <link rel="modulepreload" href="./src/pages/site.js" />
   <link rel="stylesheet" href="./src/styles/hero.css" />
   <link rel="stylesheet" href="./src/styles/pages.css" />
-  <script>document.documentElement.classList.add('js')</script>
+  <script>if ('noModule' in HTMLScriptElement.prototype) document.documentElement.classList.add('js'); // older browsers cannot run the scripts of this page: they show it the way it is without scripts</script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -170,6 +170,8 @@
     <!-- WhatsApp: in the corner of the screen -->
     <a class="wa" href="https://wa.me/918593990207?text=Hello%2C%20I%20would%20like%20to%20know%20more%20about%20Mountain%20Courtyard." target="_blank" rel="noopener" title="Chat on WhatsApp" aria-label="Chat with us on WhatsApp"><img src="./public/assets/icons/whatsapp.svg" width="30" height="30" alt="" /></a>
   </footer>
-  <script type="module" src="./src/pages/site.js"></script>
+  <!-- fresh.js: a page that does not start may have old files of the site from the browser's store, then they are fetched again. onerror: should a script not arrive, the page is shown the way it is without scripts; otherwise it would stay empty or go on loading for ever -->
+  <script type="module" src="./src/hero/fresh.js"></script>
+  <script type="module" src="./src/pages/site.js" onerror="document.documentElement.classList.remove('js')"></script>
 </body>
 </html>

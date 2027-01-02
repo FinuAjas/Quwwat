@@ -41,7 +41,7 @@
   <link rel="modulepreload" href="./src/hero/nav.js" />
   <link rel="modulepreload" href="./src/hero/tier.js" />
   <link rel="modulepreload" href="./src/hero/prefetch.js" />
-  <script>document.documentElement.classList.add('js')</script>
+  <script>if ('noModule' in HTMLScriptElement.prototype) document.documentElement.classList.add('js'); // older browsers cannot run the scripts of this page: they show it the way it is without scripts</script>
 </head>
 <body>
   <a class="skip" href="#details">Skip to content</a>
@@ -247,9 +247,12 @@
       document.getElementById('loader-text').innerHTML =
         'This page must be served over http.<br>Double-click <b>start.bat</b> in the project folder (or run <code>python serve.py</code>)<br>and open <b>http://localhost:5173</b>.';
       document.getElementById('loader-text').style.cssText = 'text-align:center;line-height:1.8;letter-spacing:.04em';
+      document.querySelector('.loader__status').style.display = 'grid'; // pages without scripts hide it
     }
   </script>
-  <script type="module" src="./src/hero/main.js"></script>
-  <script type="module" src="./src/pages/site.js"></script>
+  <!-- fresh.js: a page that does not start may have old files of the site from the browser's store, then they are fetched again. onerror: should a script not arrive, the page is shown the way it is without scripts; otherwise it would stay empty or go on loading for ever -->
+  <script type="module" src="./src/hero/fresh.js"></script>
+  <script type="module" src="./src/hero/main.js" onerror="document.documentElement.classList.remove('js')"></script>
+  <script type="module" src="./src/pages/site.js" onerror="document.querySelectorAll('.reveal').forEach((e) => e.classList.add('is-in'))"></script>
 </body>
 </html>

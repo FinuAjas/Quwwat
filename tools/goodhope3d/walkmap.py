@@ -153,7 +153,8 @@ def rooms():
             if not (side == 'R' and back):
                 block &= ~((u > d['door'][0] + .06) & (u < d['door'][1] - .06) & (v > 2.3) & (v < 2.95))
             block &= ~((u > .24 + .05) & (u < 1.18 - .05) & (v > 1.45) & (v < 1.95)) & ~((v > .42 + .05) & (v < 1.18 - .05) & (u > d['b'] - .12) & (u < d['b'] + .30))
-    ok = distance_transform_edt(~block) * s > .215
+    room = distance_transform_edt(~block) * s
+    ok = (room > .215) | ((room > .20) & (np.abs(xx - 17.1) < .05) & (np.abs(yy - 2.45) < .05))  # the second: flat B, out to the sit-out past the chair beside the door
     ok &= (xx > 0) & (xx < 29) & (yy > -1.9) & (yy < 17.8)
     ok &= ~((xx > 12.4) & (xx < 15.0) & (yy > 1.5) & (yy < 5.72))  # the stairs
     ok &= ~((xx > X0 - .3) & (xx < XE + .2) & (yy > WALL) & (yy < PARAPET))  # the stairs at the back, and the opening in the floor beside them

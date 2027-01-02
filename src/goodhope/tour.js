@@ -4,6 +4,7 @@ import { DEPTH, FLATS, LOBBY, roomAt } from './plan.js';
 import { WALK, opened, outsideView, roomView, roomViews } from './views.js';
 import { loadMap } from './walkmap.js';
 import { shadeInView } from './eyes.js';
+import { renew } from '../hero/fresh.js';
 
 /**
  * Where the visitor is, and what that changes: `outside` (turning round the building), `walk` (on foot around it),
@@ -18,7 +19,7 @@ const lookIn = (room, z) => LOOKS[room === 'sitout' && z < -DEPTH / 2 ? 'shadySi
 
 export function createTour({ renderer, scene, camera, lights, post, light, shell, glass, windows, plants, people, traffic, rig, map, loadRooms, fitSun, soften, drawShadows, veil = async (fn) => fn(), onMap = () => {}, onStatus = () => {} }) {
   const state = { mode: 'outside', view: 'front', level: 2, flat: 0, room: null }, listeners = new Set(), look = { ...OUT }, grade = post.grade.uniforms; let want = OUT, rooms = null, roomMap = null, sunNow = 'day', gone = 0;
-  const say = () => listeners.forEach((fn) => fn({ ...state }));
+  const say = () => listeners.forEach((fn) => fn({ ...state })); // after every change, also when a newer wish has come in: that one may find nothing left to do and say nothing
 
   // ---- mood ----
   function wear() {
@@ -53,7 +54,7 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
   /** The furnished floor; false if it cannot be loaded. */
   async function need() {
     if (rooms) return true; onStatus('Loading the rooms…');
-    try { const [a, b] = await Promise.all([loadRooms(), loadMap('rooms-walk')]); rooms = a; roomMap = b; onMap(b); onStatus(''); return true; } catch (err) { console.error(err); onStatus('The rooms could not be loaded. Please try again.', 7); return false; }
+    try { const [a, b] = await Promise.all([loadRooms(), loadMap('rooms-walk')]); rooms = a; roomMap = b; onMap(b); onStatus(''); return true; } catch (err) { console.error(err); onStatus('The rooms could not be loaded. Please try again.', 7); renew(); return false; } // renew: the site was updated while this page was open, and the new rooms do not fit the old page
   }
   const blocked = (x, z) => (traffic.covers(x, z) ? 1 : 0) | (people.covers(x, z) ? 2 : 0), onFoot = { ...map, blocked }; // what moves on the plot is not in the map
   const still = () => gone; // a newer wish has come in meanwhile: then nothing may change any more, also not behind the veil
@@ -61,10 +62,10 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
   /** Turn round the building. */
   async function outside(view = 'front', { seconds = 2.4 } = {}) {
     const to = outsideView(view), from = state.mode, me = ++gone, jump = from === 'room' || from === 'walk', set = () => {
-      rooms?.hide(); cutAt(null); storey(null); if (glass.back) glass.back.visible = false; near(1); setSun('day'); drawShadows(); rig.setWalkable(null); Object.assign(rig.limits, { minPitch: 0.02, maxPitch: 1.5, minDist: 14, maxDist: 150, floor: 1.1, box: BUILDING, area: AREA });
+      rooms?.hide(); cutAt(null); storey(null); if (glass.back) glass.back.visible = false; near(1); setSun('day'); drawShadows(); rig.setWalkable(null); Object.assign(rig.limits, ROUND);
     };
     onStatus(''); const now = () => { want = OUT; Object.assign(state, { mode: 'outside', view, room: null }); }; // both at once: as long as `state` says room, update() wants the look of a room
-    if (jump) { await veil(async () => { if (me !== still()) return; set(); now(); await rig.go(to, { mode: 'orbit', seconds: 0 }); adapt(Infinity); }); if (me === still()) say(); return; }
+    if (jump) { await veil(async () => { if (me !== still()) return; set(); now(); await rig.go(to, { mode: 'orbit', seconds: 0 }); adapt(Infinity); }); say(); return; }
     if (from === 'outside') near(1); else set(); now(); say(); await rig.go(to, { mode: 'orbit', seconds });
   }
   /** On foot around the building; `from` = 'gate', 'door' or a view. */
@@ -72,14 +73,14 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
     const me = ++gone, was = state.mode, to = at ?? (isNarrowView() ? WALK.phone : WALK.start), set = () => { rooms?.hide(); cutAt(null); storey(null); if (glass.back) glass.back.visible = false; near(0.1); setSun('day'); drawShadows(); };
     const now = async () => { want = LOOKS.walk; Object.assign(state, { mode: 'walk', view: null, room: null }); rig.setWalkable(onFoot); rig.eye.height = 1.62; rig.eye.ground = map.at(to.pos.x, to.pos.z) ?? 0; rig.eye.speed = 2.6; await rig.go(to, { mode: 'eye', seconds: 0 }); };
     onStatus(''); if (was === 'walk' && !at) return; if (was === 'outside' && seconds) { near(0.3); await rig.go(to, { mode: 'orbit', seconds, arc: 1.5 }); if (me !== still()) return; near(0.1); }
-    else if (was !== 'walk') { await veil(async () => { if (me !== still()) return; set(); await now(); adapt(Infinity); }); if (me === still()) say(); return; }
+    else if (was !== 'walk') { await veil(async () => { if (me !== still()) return; set(); await now(); adapt(Infinity); }); say(); return; }
     await now(); say();
   }
   /** The building opened at a floor, seen from above. */
   async function open(level = state.level, { seconds = 1.8 } = {}) {
     const me = ++gone; if (!(await need()) || me !== still()) return; const was = state.mode, set = () => { rooms.show(level, null, { opened: true }); cutAt(level); storey(level); if (glass.back) glass.back.visible = false; near(1); setSun('high'); drawShadows(); rig.setWalkable(null); const y = floorHeight(level); Object.assign(rig.limits, { minPitch: 0.5, maxPitch: 1.52, minDist: 9, maxDist: 75, floor: y + 4, box: null, area: new THREE.Box3(new THREE.Vector3(2, y, -14), new THREE.Vector3(27, y + 1, -1)) }); };
     const first = was !== 'opened'; Object.assign(state, { mode: 'opened', view: null, level, room: null }); want = LOOKS.opened;
-    if (first) { await veil(async () => { if (me !== still()) return; set(); adapt(Infinity); await rig.go(opened(level), { mode: 'orbit', seconds: 0 }); }); if (me === still()) say(); } else { say(); set(); await rig.go(opened(level), { mode: 'orbit', seconds }); }
+    if (first) { await veil(async () => { if (me !== still()) return; set(); adapt(Infinity); await rig.go(opened(level), { mode: 'orbit', seconds: 0 }); }); say(); } else { say(); set(); await rig.go(opened(level), { mode: 'orbit', seconds }); }
   }
   /** In a room of a flat (or the lift lobby) on a floor. Within the same flat the visitor walks there. */
   async function room(flat = state.flat, name = flat === LOBBY ? 'lobby' : 'living', { level = state.level, seconds = 1, force = false } = {}) {
@@ -89,7 +90,7 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
       if (me !== still()) return; cutAt(null); storey(level, flat); setSun('day'); near(0.05); if (glass.back) glass.back.visible = flat === LOBBY; rooms.show(level, flat, { first: ['sitout'].includes(name) ? 'living' : name, shade: drawShadows });
       const y = floorHeight(level); const door = (x, z) => level === 0 && x > 12.1 && x < 16.3 && z < -13.97; /* on the ground floor the lobby ends at the back door */ rig.setWalkable({ at: (x, z) => (roomMap.at(x, z) === null || door(x, z) ? null : y), snap: roomMap.snap }); rig.eye.height = view.pos.y - y; rig.eye.ground = y; rig.eye.speed = 1.7;
       Object.assign(state, { mode: 'room', view: null, level, flat, room: name }); want = lookIn(name, view.pos.z); await rig.go(view, { mode: 'eye', seconds: 0 }); adapt(Infinity);
-    }); if (me === still()) say();
+    }); say();
   }
 
   function update(dt) {
@@ -98,8 +99,9 @@ export function createTour({ renderer, scene, camera, lights, post, light, shell
     }
     if (dt) adapt(dt);
   }
-  adapt(Infinity);
-  return { state, blocked, on: (fn) => { listeners.add(fn); return () => listeners.delete(fn); }, outside, walk, open, room, update, look, LOOKS, setSun, get rooms() { return rooms; }, get roomMap() { return roomMap; }, set veil(fn) { veil = fn; }, need, wear, adapt };
+  Object.assign(rig.limits, ROUND); adapt(Infinity);
+  return { state, blocked, on: (fn) => { listeners.add(fn); return () => listeners.delete(fn); }, outside, walk, open, room, end() { gone++; listeners.clear(); }, update, look, LOOKS, setSun, get rooms() { return rooms; }, get roomMap() { return roomMap; }, set veil(fn) { veil = fn; }, need, wear, adapt };
 }
 const BUILDING = new THREE.Box3(new THREE.Vector3(-1.5, -1, -18.5), new THREE.Vector3(30.5, 21, 3)), AREA = new THREE.Box3(new THREE.Vector3(-14, 0, -28), new THREE.Vector3(38, 17, 18));
+const ROUND = { minPitch: 0.02, maxPitch: 1.5, minDist: 14, maxDist: 150, floor: 1.1, box: BUILDING, area: AREA }; // how far one may go in the views from outside
 export { FLATS, LOBBY };

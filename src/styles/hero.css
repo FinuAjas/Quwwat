@@ -19,7 +19,7 @@ button { font: inherit; color: inherit; }
 .hero { position: relative; height: 100vh; height: 100svh; min-height: 560px; overflow: hidden; isolation: isolate; }
 .hero__stage { position: absolute; inset: 0; z-index: 0; }
 .hero__stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-.hero__stage .labels { position: absolute; inset: 0; pointer-events: none; }
+.hero__stage .labels { position: absolute; inset: 0; pointer-events: none; } .hero__stage .labels button { touch-action: none; } /* fingers that begin here go on to the canvas: see scene.js */
 .hero__vignette { position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background:
     linear-gradient(90deg, rgba(8, 14, 9, .55) 0%, rgba(8, 14, 9, .18) 32%, transparent 55%),
@@ -45,7 +45,8 @@ button { font: inherit; color: inherit; }
 
 /* ---------- hero copy ---------- */
 .hero__copy { position: absolute; z-index: 2; left: var(--gutter); bottom: 34px; max-width: 460px; pointer-events: none; }
-.hero__copy > * { pointer-events: auto; }
+.hero__copy :is(a, button) { pointer-events: auto; } /* not the title: its box is wider than the logo and would lie over the model and its labels */
+@media (pointer: coarse) { .hero__copy > * { width: fit-content; pointer-events: auto; } .hero:fullscreen .hero__copy > * { pointer-events: none; } } /* only a finger on the words moves the page: on a phone there are few other places for that */
 .eyebrow { display: flex; align-items: center; gap: 14px; margin: 0 0 18px; font-size: 13px; letter-spacing: .38em; text-transform: uppercase; color: var(--ink-soft); }
 .eyebrow::after { content: ""; width: 64px; height: 1px; background: var(--ink-soft); }
 .hero__title { margin: 0; font: 400 clamp(44px, 5.4vw, 86px)/.92 var(--font-display); letter-spacing: -.01em; text-shadow: 0 2px 24px rgba(0, 0, 0, .35); }
@@ -99,6 +100,7 @@ button { font: inherit; color: inherit; }
 .loader__bar { width: 220px; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .15); overflow: hidden; }
 .loader__bar i { display: block; height: 100%; width: 0; background: var(--sand); transition: width .2s; }
 .loader p { margin: 0; font-size: 13px; letter-spacing: .12em; color: var(--ink-soft); text-align: center; }
+.hero:not(.hero--flats) .loader p { max-width: 43em; text-wrap: balance; } /* clear of the name on the left */
 .loader__action { border: 0; cursor: pointer; padding: 9px 18px; font-size: 14px; }
 /* 3D controls only make sense once the scene is running */
 .hero.is-loading .shots, .hero.is-loading .map-controls, .hero.is-static .shots, .hero.is-static .map-controls { visibility: hidden; }
@@ -150,6 +152,10 @@ html:not(.js) .loader__status, html:not(.js) .nav__toggle { display: none; } /* 
   .hero:not(.hero--flats) .loader__status { margin-right: 52px; } /* beside WhatsApp */
   .hero:not(.hero--flats) .intro-skip { left: 50%; right: auto; top: auto; bottom: 20px; transform: translateX(-50%); }
 }
+@media (min-width: 561px) and (max-height: 350px) { /* the same with the browser's own bars on the screen: the header as on a phone held upright, and everything a little smaller */
+  .nav { padding-top: 14px; } .nav__logo--group { height: 20px; } .nav__logo--project { height: 38px; } .nav__divider { height: 28px; }
+  .hero:not(.hero--flats) .map-controls { top: 66px; gap: 4px; } .hero:not(.hero--flats) .compass { width: 40px; height: 40px; } .hero:not(.hero--flats) .ctl { width: 36px; height: 36px; }
+}
 @media (min-width: 761px) and (max-height: 480px) { .hero:not(.hero--flats) .intro-skip { bottom: 102px; } } /* above the small pictures, which smaller phones do not have */
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
@@ -180,7 +186,7 @@ html:not(.js) .loader__status, html:not(.js) .nav__toggle { display: none; } /* 
 .compass { cursor: pointer; }
 .compass i { transition: none; }
 .hero:fullscreen .hero__down { display: none; }
-.hero:fullscreen .nav, .hero:fullscreen .hero__copy { opacity: .0; pointer-events: none; }
+.hero:fullscreen .nav { opacity: 0; visibility: hidden; } .hero:fullscreen .hero__copy { opacity: 0; pointer-events: none; }
 
 /* ---------- hotspot labels (CSS2D) ---------- */
 .labels { z-index: 1; }
@@ -233,6 +239,7 @@ html:not(.js) .loader__status, html:not(.js) .nav__toggle { display: none; } /* 
   .nav .nav__cta { margin-left: auto; }
   .nav__links { position: absolute; top: 100%; right: var(--gutter); left: auto; display: flex; flex-direction: column; gap: 2px; min-width: 220px;
     padding: 10px; border-radius: 16px; background: rgba(14, 22, 16, .9); border: 1px solid var(--line); backdrop-filter: blur(12px);
+    max-height: calc(100vh - 110px); max-height: calc(100svh - 110px); overflow-y: auto; overscroll-behavior: contain; /* a phone held sideways is too low for all of it */
     opacity: 0; visibility: hidden; transform: translateY(-6px); transition: opacity .2s, transform .2s, visibility .2s; }
   .nav__links a { padding: 10px 12px; border: 0; border-radius: 10px; }
   .nav__links a:hover, .nav__links a.is-active { background: rgba(255, 255, 255, .1); }

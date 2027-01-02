@@ -120,20 +120,22 @@
   .hero--flats .hero__logo { height: 118px; }
   .keys { bottom: 126px; }
 }
-@media (max-width: 760px) and (min-height: 481px) {
+@media (max-width: 560px), (max-width: 760px) and (min-height: 481px) { /* a phone held upright */
+  .hero--flats { min-height: 530px; } /* small ones show little more than that between the browser's own bars */
   .hero--flats .hero__vignette { background: linear-gradient(180deg, rgba(8, 14, 9, .66) 0%, transparent 22%, transparent 50%, rgba(8, 14, 9, .74) 100%); }
-  .hero--flats .hero__copy { left: 18px; right: 18px; bottom: 194px; }
+  .hero--flats .hero__copy { left: 18px; right: 18px; bottom: 204px; }
   .hero--flats .hero__logo { height: 104px; }
   .hero--flats .hero__lead { font-size: 15px; margin-top: 10px; }
   .hero--flats .map-controls { top: 88px; right: 12px; }
   .hero--flats .map-controls .ctl-group, .hero--flats .map-controls [data-action="layers"] { display: none; } /* two fingers do that */
   .dock { left: 12px; right: 12px; bottom: 30px; max-width: none; padding: 9px; overflow: hidden; }
+  .hero--flats .hero__down { left: calc(50% - 60px); bottom: 0; width: 120px; height: 30px; border: 0; background: none; } .hero--flats .hero__down svg { filter: drop-shadow(0 0 3px rgba(0, 0, 0, .8)); } /* the arrow to the page below: under the bar */
   .dock .views__tab { padding: 10px 8px; font-size: 13.5px; gap: 7px; }
   .dock .shots__track { margin-top: 9px; gap: 8px; }
   .dock .shot { width: 112px; height: 76px; }
   .minimap { left: auto; right: 14px; top: auto; bottom: 116px; width: 142px; padding: 9px; }
   .minimap h2, .where .plan, .where__all, .where .stack > div > span, .look p { display: none; }
-  .where, .look { left: 12px; right: 12px; top: auto; bottom: 194px; width: auto; padding: 11px 12px; }
+  .where, .look { left: 12px; right: 12px; top: auto; bottom: 198px; width: auto; padding: 11px 12px; }
   .where h2 { margin-bottom: 9px; }
   .where .stack { grid-template-columns: 5fr 4fr; gap: 14px; margin-top: 0; }
   .where .seg, .look .seg { gap: 5px; }
@@ -147,6 +149,7 @@
   .hero--flats.is-static .loader__status { top: 96px; right: auto; }
   .hero--flats.is-static .map-controls { top: 144px; } /* only WhatsApp is left of it: below that message */
 }
+@media (max-width: 350px) { .dock .views__tab svg { display: none; } } /* without the signs the three words have room */
 @media (max-width: 760px) and (max-height: 700px) { .hero--flats .hero__logo { height: 78px; } .hero--flats .hero__lead { display: none; } }
 @media (min-width: 761px) and (max-height: 800px) { .hero--flats .ctl { width: 44px; height: 44px; } } /* low windows (hero.css): there is room for a little more here */
 @media (min-width: 761px) and (max-width: 980px) and (min-height: 481px) and (max-height: 700px) { .where .plan { display: none; } }
@@ -159,5 +162,15 @@
   .where .stack > div > span { display: none; } .where .stack { gap: 8px; margin-top: 0; }
   .where .seg, .look .seg { gap: 5px; } .where .seg button, .look .seg button { min-width: 0; }
   .minimap { width: 120px; top: 84px; } .where, .look { top: 84px; bottom: auto; width: 210px; padding: 10px; } .stick { bottom: 24px; left: 24px; }
+  [data-mode="walk"] > .hero__down { left: 152px; } /* beside the joystick */
 }
+@media (max-height: 350px) and (min-width: 561px) { /* the same with the browser's own bars on the screen: one row at the bottom, and all of it a little smaller */
+  .dock { display: flex; align-items: center; gap: 8px; bottom: 10px; padding: 6px; max-width: calc(100% - 2 * var(--gutter) - 56px); }
+  .dock .views { flex: none; } .dock .shots__track { flex: 0 1 auto; min-width: 0; margin: 0; padding: 2px; }
+  .hero--flats .map-controls, .minimap, .where, .look { top: 66px; } .minimap { width: 104px; padding: 8px; } .stick { bottom: 14px; width: 96px; height: 96px; }
+  [data-mode="opened"] > .hero__down { display: none; }
+  .hero--flats.is-static .loader__status { top: 66px; }
+}
+@media (max-height: 350px) and (min-width: 561px) and (max-width: 659px) { .dock { max-width: calc(100% - 2 * var(--gutter)); } .dock .views__tab svg { display: none; } }
+@media (max-height: 480px) and (min-width: 561px) and (max-width: 659px) { .hero--flats .hero__down { display: none; } } /* there the bar is as wide as the screen; a finger on it moves the page */
 @media (prefers-reduced-motion: reduce) { .dock, .panel-glass { animation: none; } }

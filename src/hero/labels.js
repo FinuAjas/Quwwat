@@ -22,6 +22,8 @@ const PILL = 34, EDGE = 8, GAP = 6, GIVE = 30, OVER = 46; // pixels: height of a
 // Desktop presets sit DESKTOP_ZOOM times closer than authored (config.js): scale the distances the same way, so the
 // same labels show at each preset as on the authored framing.
 
+/** Is the pointer on this element? (never true for a click by keyboard) */
+const within = (el, { clientX: x, clientY: y }) => { const b = el.getBoundingClientRect(); return x > b.left && x < b.right && y > b.top && y < b.bottom; };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /**
@@ -45,10 +47,10 @@ export function createLabels({ scene, camera, stage, hero, hotspots, onResize })
     el.setAttribute('aria-label', `Go to ${name}`);
     el.addEventListener('click', (e) => {
       e.stopPropagation();
-      // The button is a rectangle. Beside its thin stem one sees, and on a touch screen means, what is behind it.
-      const pill = el.firstElementChild.getBoundingClientRect(), dot = el.lastElementChild.getBoundingClientRect();
+      // The button is a rectangle. Where its own pill has moved aside, another one may be seen; beside its thin stem one sees, and on a touch screen means, what is behind it.
+      const pill = el.firstElementChild.getBoundingClientRect(), dot = el.lastElementChild.getBoundingClientRect(), other = !within(el.firstElementChild, e) && labels.find((l) => !l.el.classList.contains('is-hidden') && within(l.el.firstElementChild, e));
       const beside = touch.matches && e.clientY > pill.bottom + 6 && Math.abs(e.clientX - (dot.left + dot.right) / 2) > 16;
-      hotspots.select(((beside && hotspots.at(e.clientX, e.clientY)) || spot).id);
+      hotspots.select((other ? other.spot : (beside && hotspots.at(e.clientX, e.clientY)) || spot).id);
     });
     css.domElement.appendChild(el); // at once, so its size is known before it shows for the first time
     const obj = new CSS2DObject(el);

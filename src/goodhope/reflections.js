@@ -77,7 +77,7 @@ export function createReflections({ renderer, scene, sky, leaveOut = [], outside
     renderer.autoClear = auto; renderer.setRenderTarget(before); uniforms.uRoomMid.value[k].w = 1;
     const now = visit; isEmpty(renderer, atlas, { x: (k % 2) * 512, y: Math.floor(k / 2) * 256 + 128, width: 256 }).then((lost) => { if (lost && now === visit && tries > 0) { tries--; photograph(k); } });
   }
-  const photograph = (k) => { for (let i = 0; i < 6; i++) look(k, i); keep(k); };
+  const photograph = (k) => { for (let i = 0; i < 6; i++) { look(k, i); renderer.getContext().flush(); } keep(k); }; // handed over one by one: Windows takes a graphics card away that is busy with one piece of work for two seconds
 
   const api = {
     uniforms, gain: sky.uniforms.gain.value,
