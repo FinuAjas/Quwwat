@@ -102,7 +102,7 @@ export function createPerformance({ renderer, container, camera, post, setShare,
   }
 
   // ---- the weakest devices: one picture at a time, and none while nothing changes ----
-  let under = null, from = 0, sharp = false, holds = false, jumped = false, sign = '', again = Infinity; // under = what the graphics card is busy with, since `from` (0: not a picture); sharp = the last picture was one of a resting view; holds = the view stands still, and with it people, cars and leaves; sign = what was to be seen in it besides (null: whatever is to be seen now); again = when a resting view is drawn once more
+  let under = null, from = 0, sharp = false, holds = false, jumped = false, failed = false, sign = '', again = Infinity; // under = what the graphics card is busy with, since `from` (0: not a picture); sharp = the last picture was one of a resting view; holds = the view stands still, and with it people, cars and leaves; failed = there was an error in the last one; sign = what was to be seen in it besides (null: whatever is to be seen now); again = when a resting view is drawn once more
   /** Parts have arrived, or the model is on screen again. */
   function wake() { again = performance.now() + 300; }
   function hand() { under = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
@@ -116,8 +116,8 @@ export function createPerformance({ renderer, container, camera, post, setShare,
   /** `aim` moves the camera on and returns in a word what is to be seen besides; `extra` does a piece of other work for the graphics card, if there is some left: it waits until the view rests. */
   function sparingly(draw, aim, extra) {
     const word = aim(); sign ??= word; camera.updateMatrixWorld(); const now = performance.now(), turns = moves();
-    if (!turns && now - moved < WEAK.pause) return; if (!turns && sharp && word === sign && now < again) { if (extra?.()) hand(); return; }
-    if (now >= again) again = Infinity; sign = word; holds = !turns; from = now; post.setSharpness(turns && moving < still ? moving / still : fine / still); draw(); hand(); // the sharpness first: how detailed the plants are depends on it, and there may be no other picture
+    if (!turns && now - moved < WEAK.pause) return; if (!turns && sharp && !failed && word === sign && now < again) { if (extra?.()) hand(); return; }
+    if (now >= again) again = Infinity; sign = word; holds = !turns; from = now; post.setSharpness(turns && moving < still ? moving / still : fine / still); failed = true; draw(); failed = false; hand(); // the sharpness first: how detailed the plants are depends on it, and there may be no other picture
   }
   /** The view has jumped to another place behind a curtain. Resolves once it may be lifted: on the weakest devices when the picture is there, a sharp one. */
   async function arrive(draw) {
